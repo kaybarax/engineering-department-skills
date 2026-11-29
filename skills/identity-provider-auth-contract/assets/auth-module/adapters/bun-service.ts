@@ -1,5 +1,6 @@
 // Own service behind the gateway or BFF: GATEWAY_ROUTES=/api/v1/auth=http://auth:3019
 import { Redis } from 'ioredis';
+
 import { authModuleFromEnv } from '../src/wire';
 
 const redis = process.env['REDIS_URL'] ? new Redis(process.env['REDIS_URL'], { maxRetriesPerRequest: 2 }) : undefined;
@@ -21,10 +22,9 @@ const server = Bun.serve({
   },
 });
 console.log(JSON.stringify({ msg: 'listening', port: server.port }));
-for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-  process.once(signal, async () => {
-    await Promise.race([server.stop(false), Bun.sleep(10_000)]);
-    redis?.disconnect();
-    process.exit(0);
-  });
+async function stop(): Promise<never> {
+  await Promise.race([server.stop(false), Bun.sleep(10_000)]);
+  redis?.disconnect();
+  process.exit(0);
 }
+for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => void stop());

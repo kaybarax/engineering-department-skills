@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "bun adapters/bun-service.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit --lib ESNext,DOM,DOM.Iterable",
     "test": "vitest run --exclude '**/*.int.test.ts'",
     "test:int": "vitest run test/session-store.int.test.ts"
   },
