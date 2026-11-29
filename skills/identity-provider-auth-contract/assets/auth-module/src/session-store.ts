@@ -13,19 +13,21 @@ export class MemorySessionStore implements SessionStore {
   private readonly values = new Map<string, { value: string; expiresAt: number }>();
   private readonly tails = new Map<string, Promise<unknown>>();
 
-  async get(id: string): Promise<string | null> {
+  get(id: string): Promise<string | null> {
     const entry = this.values.get(id);
-    if (entry && entry.expiresAt > Date.now()) return entry.value;
+    if (entry && entry.expiresAt > Date.now()) return Promise.resolve(entry.value);
     this.values.delete(id);
-    return null;
+    return Promise.resolve(null);
   }
-  async set(id: string, value: string, ttlSeconds: number): Promise<void> {
+  set(id: string, value: string, ttlSeconds: number): Promise<void> {
     const now = Date.now();
     if (this.values.size >= 10_000) for (const [key, entry] of this.values) if (entry.expiresAt <= now) this.values.delete(key);
     this.values.set(id, { value, expiresAt: now + ttlSeconds * 1000 });
+    return Promise.resolve();
   }
-  async delete(id: string): Promise<void> {
+  delete(id: string): Promise<void> {
     this.values.delete(id);
+    return Promise.resolve();
   }
   exclusive<T>(id: string, work: () => Promise<T>): Promise<T> {
     const run = (this.tails.get(id) ?? Promise.resolve()).then(work, work);

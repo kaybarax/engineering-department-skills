@@ -80,7 +80,7 @@ Docker or Kubernetes, `jq`, `yq` v4. Look up current versions and digests of `pr
 
 1. Discover:
    ```bash
-   git grep -nE '/(health|healthz|live|ready|metrics)\b' -- ':!*.lock'
+   git grep -nE '/(health|healthz|live|ready|metrics)([^[:alnum:]_]|$)' -- ':!*.lock'
    git grep -nE 'prom-client|prometheus_client|client_golang|micrometer' -- ':!*.lock'
    git ls-files | grep -Ei 'prometheus|alertmanager|grafana|servicemonitor'
    curl -fsS "$PROM_URL/api/v1/status/tsdb" | jq '.data.seriesCountByMetricName[:10]'

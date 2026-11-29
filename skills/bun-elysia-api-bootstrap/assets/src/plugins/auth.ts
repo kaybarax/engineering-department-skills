@@ -1,4 +1,5 @@
 import { Elysia } from 'elysia';
+
 import { InvalidTokenError, VerifierUnavailableError, bearerToken, type TokenVerifier } from '../auth/token-verifier.js';
 import { AppError } from '../errors.js';
 

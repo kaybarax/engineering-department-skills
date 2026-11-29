@@ -14,7 +14,7 @@ export class Browser {
   }
   async request(path: string, init: { method?: string; headers?: Record<string, string> } = {}): Promise<Response> {
     const url = new URL(path, this.origin);
-    const response = await this.send(new Request(url, { method: init.method ?? 'GET', headers: { cookie: this.cookieHeader(url.pathname), ...init.headers } }));
+    const response = await this.send(new Request(url.href, { method: init.method ?? 'GET', headers: { cookie: this.cookieHeader(url.pathname), ...init.headers } }));
     this.store(response);
     return response;
   }

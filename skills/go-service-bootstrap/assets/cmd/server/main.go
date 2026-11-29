@@ -17,6 +17,7 @@ import (
 	"<module-path>/internal/auth"
 	"<module-path>/internal/config"
 	"<module-path>/internal/httpserver"
+	"<module-path>/internal/logging"
 )
 
 func main() {
@@ -51,7 +52,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	log := logging.New(os.Stdout, cfg.ServiceName, cfg.LogLevel)
 	slog.SetDefault(log)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

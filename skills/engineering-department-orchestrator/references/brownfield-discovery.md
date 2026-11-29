@@ -13,10 +13,14 @@ src() { git grep "$@" -- . ':(exclude).agents/skills' ':(exclude).claude/skills'
 git log --since=1.year --name-only --format= -- . ':(exclude).agents/skills' ':(exclude).claude/skills' ':(exclude).github/skills' | grep . | sort | uniq -c | sort -rn | head -20     # most changed files
 git shortlog -sn --since=1.year HEAD                                                             # who knows it
 src -nEi "TODO|FIXME|HACK" | wc -l
-src -nE "listen\(|PORT\b|/health|/metrics" | head -40                         # ports, health
+src -nE "listen\(|PORT([^A-Za-z0-9_]|$)|/health|/metrics" | head -40                         # ports, health
 src -hoE "process\.env\.[A-Z0-9_]+|os\.environ\[?.?['\"][A-Z0-9_]+|os\.Getenv\(\"[A-Z0-9_]+" | sort | uniq -c | sort -rn | head -60
+src -nEi "cors\(|origin:|allow_origins|access-control-allow-origin" | head -20                # who may call it
+src -nEi "(console\.|log(ger)?\.|print).*(password|secret|token|api_?key|authorization)" | cut -d: -f1,2 | head -20   # secrets in logs, location only
+src -nEi "(password|secret|api_?key|token)[A-Za-z_]* *[:=] *['\"][^'\"]{8,}" | cut -d: -f1,2 | head -20   # literal secrets, location only
+src -nEi "localStorage|sessionStorage" | head -20                              # tokens readable by script
 src -nEi "jwt|jwks|session|oauth|oidc|bcrypt|argon" | head -40                # auth
-src -nE "\.(skip|only)\(|@ts-ignore|eslint-disable|\|\| true|continue-on-error" | head -40  # weakened checks
+src -nE "\.(skip|only)\(|(^|[^A-Za-z0-9_.])(xit|fit|xdescribe|fdescribe|xtest)\(|retries|@ts-ignore|eslint-disable|\|\| true|continue-on-error" | head -40  # weakened checks
 git ls-files -- '*.sql' ':(exclude).agents/skills' ':(exclude).claude/skills' ':(exclude).github/skills'       # schema and migrations outside a tool
 gh run list --limit 20 2>/dev/null                                                               # CI history, if signed in
 ```

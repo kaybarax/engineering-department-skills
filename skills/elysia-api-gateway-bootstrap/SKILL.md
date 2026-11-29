@@ -75,7 +75,8 @@ Tested with Bun 1.3.14, Elysia 1.4.32, `@elysiajs/cors` 1.4.3, `jose` 6.2.18. Ch
 3. Backends keep verifying the token themselves; `x-user-id` is for logging. Block direct network access to them.
 4. More than one replica: implement `RateLimiter` with Redis.
 5. WebSockets are refused (501): route `/api/v1/realtime/ws` from the edge directly to the realtime service. SSE passes through.
-6. Image: `deployable-service-contract`, `HOST=0.0.0.0`. Gate: `scripts/verify.d/20-gateway.sh` running `bun install --frozen-lockfile && bun run typecheck && bun test`.
+6. Logs: `src/log.ts` writes the contract line and redacts nothing; `structured-logging-pino-winston` can stand behind the same `log`. `bun src/config.ts --print-keys` feeds `check-env-example.sh` (`env-secrets-management`).
+7. Image: `deployable-service-contract`, `HOST=0.0.0.0`. Gate: `scripts/verify.d/20-gateway.sh` running `bun install --frozen-lockfile && bun run typecheck && bun test`. `test:unit` writes JUnit and lcov for the unit-test gate; ignore `reports/` and `coverage/`.
 
 ### Canary
 
@@ -98,7 +99,7 @@ Tested with Bun 1.3.14, Elysia 1.4.32, `@elysiajs/cors` 1.4.3, `jose` 6.2.18. Ch
 
 ## Owned Files & Environment Contract
 
-`src/{app,config,errors,headers,index,proxy,rate-limit}.ts`, `src/auth/*`, `test/gateway.test.ts`, `package.json`, `tsconfig.json`. `.env.example` block:
+`src/{app,config,errors,headers,index,log,proxy,rate-limit}.ts`, `src/auth/*`, `test/gateway.test.ts`, `package.json`, `tsconfig.json`. `.env.example` block:
 ```dotenv
 # >>> elysia-api-gateway-bootstrap
 PORT=4000
@@ -121,6 +122,8 @@ UPSTREAM_RETRIES=1
 MAX_BODY_BYTES=1048576
 RATE_LIMIT_MAX=120
 RATE_LIMIT_WINDOW_MS=60000
+LOG_LEVEL=info
+OTEL_SERVICE_NAME=api-gateway
 # <<< elysia-api-gateway-bootstrap
 ```
 
@@ -142,6 +145,7 @@ curl -s -H 'x-request-id: smoke-0001' localhost:4000/api/v1/x | jq -e '.error.re
 
 - **Anonymous visitors share one rate limit**: `TRUSTED_PROXY_HOPS` differs from the real number of proxies, or the backend-for-frontend does not set it.
 - **403 `ORIGIN_NOT_ALLOWED` on refresh or logout**: the app's origin is missing from `CORS_ALLOWED_ORIGINS`.
+- **A browser app cannot read a response header**: add it to `exposeHeaders` in `app.ts`. The gateway answers CORS alone and drops upstream `access-control-*` headers.
 - **`content-encoding` errors in clients**: keep `decompress: false`; otherwise Bun unpacks the body but the header stays.
 - **Gateway not ready because one minor backend is down**: every routed backend counts as required; take it out of `GATEWAY_ROUTES` or give it its own gateway.
 - **Rollback**: restore the owned paths from the restore point, or point the edge at the primary backend, which still verifies tokens.

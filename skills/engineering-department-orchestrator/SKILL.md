@@ -108,7 +108,7 @@ then plan tasks, build test-first (applying `software-engineering-principles`), 
 | Stage | Do | Exit condition |
 |---|---|---|
 | `discovery` | `bash <skill-dir>/scripts/discover.sh <project> > <scratch>/discovery.md`, then the manual reads and report format in [references/brownfield-discovery.md](references/brownfield-discovery.md) | report complete, unknowns listed; user agrees where to store it |
-| `baseline` | run the project's own install, build, lint, test; record command, exit code, counts, time, existing failures; save the user's uncommitted work (`worktree-snapshot.mjs save`, `everyday-change-workflow`); note production state read-only | baseline file exists; failures are named, not fixed; tests the user lets fail for now are in `manifest record known-failures` |
+| `baseline` | run the project's own install, build, lint, test; record command, exit code, counts, time, existing failures; save the user's uncommitted work (`worktree-snapshot.mjs save`, `everyday-change-workflow`; before installing skills, or commit them first, so they do not count as user work); note production state read-only | baseline file exists; failures are named, not fixed; tests the user lets fail for now are in `manifest record known-failures` (needs TAP or JUnit output; Jest: add a JUnit reporter as a command-line option, not to the config) |
 | `adoption-plan` | gaps ranked by risk reduced per effort; PR-sized increments; what will not be touched | **user approves the list and order** |
 | `increments` | one stage per increment, `--depends-on adoption-plan --required-by increments` | baseline re-run and compared each time |
 | `final-check` | full comparison with the baseline, documents and manifest true | `completion-verification` passes |

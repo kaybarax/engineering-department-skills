@@ -56,7 +56,7 @@ Look up a candidate here after sizing the decision. A row is a starting point, n
 |---|---|---|
 | Backend APIs (`nestjs-api-bootstrap`, `bun-elysia-api-bootstrap`, `python-fastapi-pydantic-bootstrap`, `go-service-bootstrap`) | modular monolith, middleware chain, validation at the edge | hexagonal, repository |
 | Gateway and BFF (`elysia-api-gateway-bootstrap`, `gateway-graphql-mobile-bff`) | proxy with composition, timeouts, limits | whether a gateway is needed at all |
-| Web and mobile | feature folders, generated API client, server state cache | global client state, micro-frontends |
+| Web and mobile (`nextjs-web-bootstrap`, `react-vite-spa-bootstrap`, `angular-web-bootstrap`, `react-native-expo-bootstrap`, `flutter-mobile-bootstrap`) | feature folders, generated API client, server state cache | global client state, micro-frontends |
 | Design system | tokens, headless behaviour, compound components | own library or existing one |
 | Data and migrations (`postgresql-migrations-orm`, `mongodb-migrations-seeding`) | one owner per table, constraints in the database, expand and contract | store type, tenancy, sharding |
 | Workers and events (`async-queue-workflow-service`, `blockchain-ingestion-worker`) | idempotent consumer, outbox, checkpoint, dead-letter queue | broker, workflow engine, ordering |
@@ -64,6 +64,7 @@ Look up a candidate here after sizing the decision. A row is a starting point, n
 | Auth (`identity-provider-auth-contract`) | outside identity provider, gateway check plus service check | token model, tenancy, policy engine |
 | Infrastructure and CI | immutable artefact by digest, least privilege, one gate (`scripts/verify.sh`) | platform, state layout |
 | Observability | open telemetry protocol, RED and USE metrics, symptom alerts | vendor, sampling |
+| Input validation and logging (`schema-validation-zod-joi`, `structured-logging-pino-winston`) | parse at the boundary; one small port, one library behind it | which library, strictness of existing boundaries |
 | Testing | many fast tests near the code, real dependencies at the edge, few end-to-end | level per risk |
 | Smart contracts | small on-chain core, checks-effects-interactions, pull payments, two-step ownership | upgradeability, custody, oracle |
 | AI agents | least privilege, sandbox, human approval for effects, untrusted input kept as data | autonomy, model, memory |

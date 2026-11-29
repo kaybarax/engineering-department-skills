@@ -50,7 +50,7 @@
     },
     {
       "name": "mobile-app",
-      "description": "Expo mobile app: scaffold, components, signing, EAS builds, accessibility, translations and error monitoring."
+      "description": "Expo mobile app: scaffold, components, signing, EAS builds, end-to-end tests, accessibility, translations and error monitoring."
     },
     {
       "name": "node-ts-quality",
@@ -59,6 +59,10 @@
     {
       "name": "python-service",
       "description": "Standalone FastAPI service: scaffold, quality and tests, SQL migrations, image, CI and error monitoring."
+    },
+    {
+      "name": "react-spa-web",
+      "description": "Client-side React app (Vite) without SSR: scaffold, hygiene, lint, format, types, unit and end-to-end tests, container and CI. Needs a gateway with the login module; add elysia-api-gateway-bootstrap if there is none. Fits the listing budget with core-process."
     },
     {
       "name": "vps-microservice-cloud",
@@ -171,7 +175,8 @@
       "bundles": [
         "brownfield-adoption",
         "minimal-fullstack-standalone",
-        "node-ts-quality"
+        "node-ts-quality",
+        "react-spa-web"
       ],
       "lastVerified": null
     },
@@ -217,7 +222,8 @@
       "bundles": [
         "brownfield-adoption",
         "minimal-fullstack-standalone",
-        "node-ts-quality"
+        "node-ts-quality",
+        "react-spa-web"
       ],
       "lastVerified": "2026-11-29"
     },
@@ -445,7 +451,8 @@
       "bundles": [
         "minimal-fullstack-monorepo",
         "minimal-fullstack-standalone",
-        "node-ts-quality"
+        "node-ts-quality",
+        "react-spa-web"
       ],
       "lastVerified": "2026-11-29"
     },
@@ -481,7 +488,8 @@
       "bundles": [
         "minimal-fullstack-monorepo",
         "minimal-fullstack-standalone",
-        "node-ts-quality"
+        "node-ts-quality",
+        "react-spa-web"
       ],
       "lastVerified": "2026-11-29"
     },
@@ -516,7 +524,8 @@
       "bundles": [
         "minimal-fullstack-monorepo",
         "minimal-fullstack-standalone",
-        "node-ts-quality"
+        "node-ts-quality",
+        "react-spa-web"
       ],
       "lastVerified": "2026-11-29"
     },
@@ -663,6 +672,20 @@
       "lastVerified": "2026-11-29"
     },
     {
+      "name": "schema-validation-zod-joi",
+      "department": "backend-apis-gateway",
+      "description": "Use when validating request bodies, forms or external data in TypeScript or JavaScript with Zod, Joi, Valibot, ArkType, TypeBox or class-validator, choosing one of them, or migrating between them such as Joi to Zod.",
+      "path": "skills/schema-validation-zod-joi/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
       "name": "shared-sdk-services-package",
       "department": "backend-apis-gateway",
       "description": "Use when several apps need one typed TypeScript API client: token refresh, timeouts, safe retries, error type, dual ESM/CJS package that also works in React Native.",
@@ -737,6 +760,23 @@
       "bundles": [
         "minimal-fullstack-monorepo",
         "minimal-fullstack-standalone"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "react-vite-spa-bootstrap",
+      "department": "web-frontends",
+      "description": "Use when creating, modernizing or containerizing a client-side React app without SSR: Vite, React Router or TanStack Router, TanStack Query, cookie session, runtime config, static hosting, or leaving Create React App.",
+      "path": "skills/react-vite-spa-bootstrap/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "identity-provider-auth-contract"
+      ],
+      "bundles": [
+        "react-spa-web"
       ],
       "lastVerified": "2026-11-29"
     },
@@ -1285,6 +1325,7 @@
         "go-service",
         "minimal-fullstack-standalone",
         "python-service",
+        "react-spa-web",
         "vps-microservice-cloud"
       ],
       "lastVerified": "2026-11-29"
@@ -1541,6 +1582,7 @@
         "go-service",
         "minimal-fullstack-standalone",
         "python-service",
+        "react-spa-web",
         "vps-microservice-cloud"
       ],
       "lastVerified": "2026-11-29"
@@ -1566,7 +1608,7 @@
     {
       "name": "log-aggregation",
       "department": "observability-security",
-      "description": "Use when setting up central logs, structured JSON logging, Loki or Alloy, log retention, redacting secrets from logs, or finding one request across services by request or trace ID.",
+      "description": "Use when setting up central logs, Loki or Alloy, log collection and retention, checking that no secret reaches the log store, or finding one request across services by request or trace ID.",
       "path": "skills/log-aggregation/SKILL.md",
       "kind": "standard",
       "requires": [
@@ -1616,6 +1658,20 @@
       "department": "observability-security",
       "description": "Use when verifying JWTs, adding JWKS or refresh-token rotation, moving off HS256 or a shared JWT_SECRET, or fixing CORS, cookies, CSRF, security headers, login rate limits or CodeQL scanning.",
       "path": "skills/security-hardening-jwt-auth/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "structured-logging-pino-winston",
+      "department": "observability-security",
+      "description": "Use when adding or fixing application logging in Node.js: Pino or Winston setup, JSON log lines, request and trace IDs, redacting secrets, NestJS or Express wiring, or replacing console.log or Bunyan.",
+      "path": "skills/structured-logging-pino-winston/SKILL.md",
       "kind": "standard",
       "requires": [
         "agent-working-agreement",
@@ -1691,6 +1747,21 @@
       "lastVerified": "2026-11-29"
     },
     {
+      "name": "cypress-web-e2e",
+      "department": "qa-testing-cicd",
+      "description": "Use when a web app has or needs Cypress end-to-end tests: config, sign-in with cy.session and cy.origin, CI without Cypress Cloud, JUnit gate, flaky specs, or choosing between Cypress and Playwright.",
+      "path": "skills/cypress-web-e2e/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "vitest-jest-unit-integration-testing"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
       "name": "flaky-test-management",
       "department": "qa-testing-cicd",
       "description": "Use when a test passes sometimes and fails sometimes, CI needs re-runs to go green, someone wants to skip, retry or quarantine a test, or to measure and fix unstable tests.",
@@ -1724,6 +1795,7 @@
         "go-service",
         "minimal-fullstack-standalone",
         "python-service",
+        "react-spa-web",
         "vps-microservice-cloud"
       ],
       "lastVerified": "2026-11-29"
@@ -1759,9 +1831,26 @@
       "lastVerified": "2026-11-29"
     },
     {
+      "name": "maestro-mobile-e2e",
+      "department": "qa-testing-cicd",
+      "description": "Use when a mobile app needs end-to-end UI tests with Maestro on a simulator or emulator: YAML flows for Expo, React Native or Flutter, sign-in flows, CI device runs, JUnit reports, or flaky flows.",
+      "path": "skills/maestro-mobile-e2e/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "vitest-jest-unit-integration-testing"
+      ],
+      "bundles": [
+        "mobile-app"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
       "name": "playwright-web-e2e",
       "department": "qa-testing-cicd",
-      "description": "Use when a web app needs browser end-to-end tests, a post-deploy smoke test, sign-in reuse in tests, or when existing Playwright or Cypress tests are slow, brittle or failing in CI.",
+      "description": "Use when a web app needs browser end-to-end tests, a post-deploy smoke test, sign-in reuse in tests, or when existing Playwright tests are slow, brittle or failing in CI.",
       "path": "skills/playwright-web-e2e/SKILL.md",
       "kind": "standard",
       "requires": [
@@ -1771,7 +1860,8 @@
         "vitest-jest-unit-integration-testing"
       ],
       "bundles": [
-        "minimal-fullstack-standalone"
+        "minimal-fullstack-standalone",
+        "react-spa-web"
       ],
       "lastVerified": "2026-11-29"
     },
@@ -1822,7 +1912,8 @@
       ],
       "bundles": [
         "minimal-fullstack-standalone",
-        "node-ts-quality"
+        "node-ts-quality",
+        "react-spa-web"
       ],
       "lastVerified": "2026-11-29"
     },

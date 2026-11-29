@@ -1,0 +1,48 @@
+server {
+  listen ${PORT};
+  root /srv/app;
+
+  add_header_inherit merge;
+  include /etc/nginx/csp-hashes.conf; # sets $script_hashes, written by the image build
+  # No 'unsafe-inline': the build has no inline style, and inline scripts are allowed by hash only.
+  # A UI library that inserts <style> elements needs a decision here, for style-src only.
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self'$script_hashes; style-src 'self'; img-src 'self' data:; connect-src 'self' ${API_BASE_URL}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+  location = /health/live {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+  # Ready only when the entry page and the generated configuration exist.
+  location = /health/ready {
+    access_log off;
+    if (!-f $document_root/index.html) { return 503; }
+    if (!-f /tmp/app-config/app-config.json) { return 503; }
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+  location = /app-config.json {
+    alias /tmp/app-config/app-config.json;
+    add_header Cache-Control no-store always;
+  }
+  # The API is not here. A page instead of a 404 would hide a wrong API_BASE_URL or edge route.
+  location ^~ /api/ {
+    return 404;
+  }
+  # Content-hashed files. A missing one must be 404, never index.html. ^~ keeps the pattern below from taking over.
+  location ^~ /assets/ {
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+  }
+  location ~* \.(?:js|css|map|json|ico|png|svg|jpg|webp|woff2|txt|xml|webmanifest)$ {
+    try_files $uri =404;
+    add_header Cache-Control no-cache always;
+  }
+  location / {
+    # The middle entry serves pre-rendered pages, if there are any.
+    try_files $uri $uri/index.html /index.html;
+    add_header Cache-Control no-cache always;
+  }
+}

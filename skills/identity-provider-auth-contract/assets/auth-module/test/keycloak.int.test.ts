@@ -1,7 +1,9 @@
 // The auth module against a real Keycloak. Start it with the commands in SKILL.md, then:
 //   KEYCLOAK_URL=http://127.0.0.1:<port> vitest run test/keycloak.int.test.ts
 import { createHash, randomBytes } from 'node:crypto';
+
 import { beforeAll, expect, test } from 'vitest';
+
 import { AUTH_PATHS } from '../src/auth-contract';
 import { createAuthModule } from '../src/auth-module';
 import { loadAuthConfig } from '../src/config';
@@ -54,7 +56,7 @@ test('login, /me, refresh with rotation, logout', async () => {
   const browser = start();
   const res = await signIn(browser);
   expect([res.status, res.headers.get('location')]).toEqual([303, `${app}/account`]);
-  expect(await (await browser.request(AUTH_PATHS.me)).json()).toMatchObject({ tenant_id: 't1', roles: expect.arrayContaining(['reader']), scope: expect.stringContaining('openid') });
+  expect(await (await browser.request(AUTH_PATHS.me)).json()).toMatchObject({ tenant_id: 't1', roles: expect.arrayContaining(['reader']) as unknown, scope: expect.stringContaining('openid') as unknown });
   // Keycloak refuses a refresh token used twice (revokeRefreshToken), so two refreshes prove the rotated one is stored.
   for (const _ of [1, 2]) expect((await post(browser, AUTH_PATHS.refresh)).status).toBe(204);
   expect((await browser.request(AUTH_PATHS.me)).status).toBe(200);
@@ -111,7 +113,7 @@ test('native path: public client, PKCE, rotation, single use', async () => {
     response_type: 'code', client_id: 'native', redirect_uri: 'com.example.app:/callback', scope: 'openid', state: 's'.repeat(20),
     code_challenge: createHash('sha256').update(codeVerifier).digest('base64url'), code_challenge_method: 'S256',
   });
-  const code = new URL(await atKeycloak(`${issuer}/protocol/openid-connect/auth?${query}`)).searchParams.get('code')!;
+  const code = new URL(await atKeycloak(`${issuer}/protocol/openid-connect/auth?${query.toString()}`)).searchParams.get('code')!;
   const token = async (form: Record<string, string>) => {
     const res = await fetch(`${issuer}/protocol/openid-connect/token`, { method: 'POST', body: new URLSearchParams({ client_id: 'native', ...form }) });
     return { status: res.status, body: (await res.json()) as Record<string, string> };

@@ -66,10 +66,11 @@ for p in eslint typescript typescript-eslint eslint-plugin-import-x; do npm view
 
 1. Install (use the project's package manager):
    ```bash
-   pnpm add -D eslint @eslint/js typescript-eslint globals eslint-config-prettier eslint-plugin-import-x eslint-import-resolver-typescript
+   pnpm add -D eslint@10 @eslint/js@10 "typescript@<6.1.0" typescript-eslint globals eslint-config-prettier eslint-plugin-import-x eslint-import-resolver-typescript
    ```
-2. Copy [assets/eslint.config.mjs](assets/eslint.config.mjs) to the root and [assets/verify.d/20-lint.sh](assets/verify.d/20-lint.sh) to `scripts/verify.d/`, and `each-package.mjs` (`assets/` of `engineering-contract`) to `scripts/` if missing. The gate lints every package with a `lint` script (root, `services/*`, `apps/*`, `packages/*`, `e2e`); none, or a package with TypeScript that has neither the script nor a parent with it, fails. Several services: one config per service. If skills are installed in the project, copy the two installed-skills scripts (`repository-hygiene` step 2); without them their files are linted as project code.
-3. Add missing keys only: `"lint": "eslint . --max-warnings 0"`, `"lint:fix": "eslint . --fix"`. Run `lint:fix` once after copying files from other skills: it adds blank lines between import groups. Nothing else in them needs a change or an exception. For `--cache`, add `.eslintcache` to `.gitignore` first.
+   The major of `eslint` and the range of `typescript` are the ones that every plugin accepts in the output above (2026-11-29). Always write them: npm stops a bare `npm i -D eslint ...` with `ERESOLVE`. Leave `typescript` out when the project already has one in the range.
+2. Copy [eslint-flat-config.mjs](assets/eslint-flat-config.mjs) to the root as `eslint.config.mjs` (it has another name here because ESLint loads any `eslint.config.*` it finds, also in an installed skill) and [assets/verify.d/20-lint.sh](assets/verify.d/20-lint.sh) to `scripts/verify.d/`, and `each-package.mjs` (`assets/` of `engineering-contract`) to `scripts/` if missing. The gate lints every package with a `lint` script (root, `services/*`, `apps/*`, `packages/*`, `e2e`); none, or a package with TypeScript that has neither the script nor a parent with it, fails. Several services: one config per service. If skills are installed in the project, copy the two installed-skills scripts (`repository-hygiene` step 2); without them their files are linted as project code.
+3. Add missing keys only: `"lint": "eslint . --max-warnings 0"`, `"lint:fix": "eslint . --fix"`. Run `lint:fix` once after copying files from other skills: it orders imports. A copied file that still fails is fixed in the copy, which then is project code, and reported; never switch a rule off for it. For `--cache`, add `.eslintcache` to `.gitignore` first.
 4. Framework layers go before `prettier`, taken from that plugin's current docs: `eslint-plugin-react-hooks` for React, `@next/eslint-plugin-next` for Next.js.
 5. Config files in TypeScript (`vitest.config.ts` and similar) must be in a `tsconfig.json` `include`, or `projectService` reports a parsing error.
 
@@ -103,11 +104,12 @@ npx eslint --print-config src/<real-file>.ts | jq -e '.rules["@typescript-eslint
 bash scripts/verify.d/20-lint.sh
 ```
 
-`eslint --print-config package.json` proves nothing: it prints `undefined` and exits 0. For NestJS also start the application once after any `--fix`. After changing the config in this skill, or a file that skills ship: [lint-shipped.sh](scripts/lint-shipped.sh) `<NestJS project>` lints those files with it.
+`eslint --print-config package.json` proves nothing: it prints `undefined` and exits 0. For NestJS also start the application once after any `--fix`. After changing the config in this skill, or a file that skills ship: [lint-shipped.sh](scripts/lint-shipped.sh) `<project>` lays those files out as a project does, lints them and reports per skill; `--packages` prints what `<project>` needs.
 
 ## Common Failure Modes & Rollback
 
 - **Cycles never reported:** the import settings are missing. Keep `importX.flatConfigs.typescript.settings`; without it `no-cycle` cannot parse `.ts` and stays silent.
 - **`was not found by the project service`:** add the file to a `tsconfig.json` `include`.
-- **npm `ERESOLVE` around `eslint`:** install `eslint` with an explicit major, for example `eslint@10`, instead of forcing.
+- **npm `ERESOLVE` around `eslint`:** `eslint` was named without a version. Use the line of step 1, never `--force` or `--legacy-peer-deps`.
+- **Hundreds of `No tsconfigRootDir was set, and multiple candidate` lines:** a second `eslint.config.*` is below the root, for example in a skill installed before this name changed. Update the skill.
 - **Rollback:** restore only `eslint.config.mjs`, `scripts/verify.d/20-lint.sh` and the two script keys; reinstall.

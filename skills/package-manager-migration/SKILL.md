@@ -64,7 +64,7 @@ Pick one manager, set `packageManager`, commit one lockfile.
    ```bash
    ls package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml bun.lock bun.lockb 2>/dev/null
    jq '{packageManager,workspaces,overrides,resolutions,pnpm,scripts}' package.json; sed -E "s/((_auth[A-Za-z]*|_password|npmAuth[A-Za-z]*)[:=] *).*/\1***/" .npmrc .yarnrc.yml 2>/dev/null
-   git grep -nE '\b(npm|npx|yarn|pnpm|pnpx|bunx?) ' -- . ':!*lock*' ':!*.md' | head -60
+   git grep -nE '(^|[^[:alnum:]_])(npm|npx|yarn|pnpm|pnpx|bunx?) ' -- . ':!*lock*' ':!*.md' | head -60
    ls patches .yarn/patches 2>/dev/null
    ```
 2. Baseline from a frozen install with the **old** tool (removes `node_modules` only): build, test, and
@@ -92,7 +92,7 @@ rm -rf node_modules && pnpm install --frozen-lockfile       # or the new tool's 
 node <skill-dir>/scripts/resolved-versions.mjs > /tmp/after.txt
 [ -s /tmp/before.txt ] && diff /tmp/before.txt /tmp/after.txt                # exit 1 = versions differ
 [ "$(ls package-lock.json yarn.lock pnpm-lock.yaml bun.lock 2>/dev/null | wc -l)" -eq 1 ]   # exactly one lockfile
-git grep -nE '\b<old-tool> (ci|install|run)\b' -- . ':!*lock*' ':!.agents/skills' ':!.claude/skills' ':!.github/skills'; [ $? -eq 1 ]               # old commands gone; a git error fails too
+git grep -nE '(^|[^[:alnum:]_])<old-tool> (ci|install|run)([^[:alnum:]_]|$)' -- . ':!*lock*' ':!.agents/skills' ':!.claude/skills' ':!.github/skills'; [ $? -eq 1 ]               # old commands gone; a git error fails too
 ```
 
 Explain every line of the diff (platform-specific and optional packages differ legitimately). Then build and test with the baseline counts, and build the container image.

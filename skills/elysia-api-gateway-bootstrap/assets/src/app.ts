@@ -1,5 +1,6 @@
 import { cors } from '@elysiajs/cors';
 import { Elysia } from 'elysia';
+
 import { cookieWriteAllowed } from './auth/auth-contract.js';
 import {
   InvalidTokenError, VerifierUnavailableError, bearerToken, type Principal, type TokenVerifier,
@@ -7,6 +8,7 @@ import {
 import { matchesPath, type GatewayConfig } from './config.js';
 import { GatewayError, errorResponse, requestIdOf } from './errors.js';
 import { clientAddress, clientHeaders, upstreamHeaders } from './headers.js';
+import type { Log } from './log.js';
 import { forward, readBody, type Fetch } from './proxy.js';
 import { MemoryRateLimiter, type RateLimiter } from './rate-limit.js';
 
@@ -17,12 +19,12 @@ export interface Dependencies {
   authHandler?: (request: Request) => Promise<Response>;
   fetcher?: Fetch;
   limiter?: RateLimiter;
-  log?: (entry: Record<string, unknown>) => void;
+  log: Log;
 }
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-export function createApp({ config, verifier, authHandler, fetcher = fetch, limiter, log = (e) => console.log(JSON.stringify(e)) }: Dependencies) {
+export function createApp({ config, verifier, authHandler, fetcher = fetch, limiter, log }: Dependencies) {
   const limit = limiter ?? new MemoryRateLimiter(config.rateLimit.max, config.rateLimit.windowMs);
   const isPublic = (path: string) => config.publicPaths.some((p) => matchesPath(p, path));
 
@@ -98,7 +100,7 @@ export function createApp({ config, verifier, authHandler, fetcher = fetch, limi
       response = new Response(upstream.body, { status: upstream.status, headers: clientHeaders(upstream.headers, requestId) });
     } catch (error) {
       const known = error instanceof GatewayError ? error : new GatewayError(500, 'INTERNAL', 'Internal error');
-      if (known !== error) log({ level: 'error', requestId, error: String(error) });
+      if (known !== error) log({ level: 'error', msg: 'unhandled error', requestId, error: error instanceof Error ? error.stack : `thrown ${typeof error}` });
       response = errorResponse(known, requestId);
     }
     log({ requestId, method: request.method, path: url.pathname, status: response.status, durationMs: Math.round(performance.now() - started) });
@@ -122,7 +124,8 @@ export function createApp({ config, verifier, authHandler, fetcher = fetch, limi
   }
 
   return new Elysia()
-    .use(cors({ origin: config.corsOrigins, credentials: true }))
+    // The library's default exposes the names of the request headers instead, so a browser could not read these.
+    .use(cors({ origin: config.corsOrigins, credentials: true, exposeHeaders: ['x-request-id', 'idempotent-replayed', 'retry-after'] }))
     .onAfterHandle(({ set }) => {
       set.headers['x-content-type-options'] = 'nosniff';
       set.headers['referrer-policy'] = 'no-referrer';

@@ -1,8 +1,10 @@
 // Runs under Vitest. For Bun, change the import below to 'bun:test'.
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+
 import { SignJWT, UnsecuredJWT, exportJWK, exportSPKI, generateKeyPair, type CryptoKey } from 'jose';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+
 import { InvalidTokenError, VerifierUnavailableError, bearerToken, createTokenVerifier } from './token-verifier.js';
 
 const issuer = 'https://issuer.test';

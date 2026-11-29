@@ -1,7 +1,8 @@
 // A small OpenID provider on a real socket. Each switch makes it misbehave in one way.
 import { createHash, randomUUID } from 'node:crypto';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 
 export const CLIENT = { id: 'web', secret: 'client-secret-for-tests', audience: 'api' };
@@ -43,13 +44,13 @@ export async function startProvider() {
     };
   }
 
-  const server = createServer(async (req, res) => {
+  async function answer(req: IncomingMessage, res: ServerResponse) {
     const send = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     const base = state.issuer;
     let raw = '';
     for await (const chunk of req) raw += chunk;
     const form = new URLSearchParams(raw);
-    switch (req.url) {
+    switch (req.url ?? '') {
       case '/.well-known/openid-configuration':
         return send(200, {
           issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, jwks_uri: `${base}/jwks`,
@@ -79,6 +80,9 @@ export async function startProvider() {
       default:
         return send(404, {});
     }
+  }
+  const server = createServer((req, res) => {
+    answer(req, res).catch((error: unknown) => res.destroy(error as Error));
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   state.issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

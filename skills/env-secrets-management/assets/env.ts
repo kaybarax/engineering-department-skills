@@ -1,7 +1,7 @@
 // Config boundary: the only module that reads process.env. Import it first.
 // `node <compiled path> --print-keys` lists declared keys for check-env-example.sh.
-import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 const shape = {
@@ -57,7 +57,16 @@ export function toSafeConfig(env: Env): Record<string, unknown> {
   return Object.fromEntries(Object.entries(env).map(([k, v]) => [k, secretKeys.has(k) ? '[redacted]' : v]));
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+/** Run directly, also through a symlink. In a bundle the source path may not exist: then it is an import, never an error. */
+function isMain(): boolean {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) {
   if (process.argv.includes('--print-keys')) console.log(Object.keys(shape).join('\n'));
   else {
     try {

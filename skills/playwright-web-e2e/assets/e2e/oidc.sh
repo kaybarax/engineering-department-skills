@@ -2,29 +2,39 @@
 # Throwaway local OpenID Connect provider (Keycloak) with one seeded user, for end-to-end tests. Needs Docker, curl, Node.
 #   oidc.sh run -- <command...>   start, seed, then run the command with AUTH_* set (playwright.config.ts does this)
 #   oidc.sh up | env | down       start and seed | print AUTH_* lines | remove the container
-# Reads: APP_ENV (must be local or test), E2E_TEST_USER_EMAIL, E2E_TEST_USER_PASSWORD, PORT or PUBLIC_BASE_URL (the app).
+# Reads: APP_ENV (must be local or test), E2E_TEST_USER_EMAIL, E2E_TEST_USER_PASSWORD, PORT or PUBLIC_BASE_URL (the app),
+#        AUTH_REDIRECT_URI (only when the auth module answers on another origin than the app, such as a gateway).
 # Optional: E2E_OIDC_PORT (3018), E2E_OIDC_NAME, E2E_OIDC_AUDIENCE (api), E2E_OIDC_ROLES (reader), E2E_OIDC_TENANT (t1).
 set -euo pipefail
 case "${APP_ENV:-}" in local | test) ;; *) echo "refusing: APP_ENV must be local or test" >&2; exit 78 ;; esac
 image=quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
 port="${E2E_OIDC_PORT:-3018}"
 app="${PUBLIC_BASE_URL:-http://127.0.0.1:${PORT:-3000}}"
+redirect="${AUTH_REDIRECT_URI:-${app}/api/v1/auth/callback}"
 name="${E2E_OIDC_NAME:-e2e-oidc-${port}}"
 issuer="http://127.0.0.1:${port}/realms/app"
 audience="${E2E_OIDC_AUDIENCE:-api}" roles="${E2E_OIDC_ROLES:-reader}" tenant="${E2E_OIDC_TENANT:-t1}"
 secret=local-test-only # this container only, reachable from this machine only
-case "${app}" in http://127.0.0.1:* | http://localhost:*) ;; *) echo "refusing: the app must run on this machine, got ${app}" >&2; exit 78 ;; esac
+# An allowlist of the whole address, then the parsed host: "http://127.0.0.1:1@evil.example" and "http://localhost.evil" start like a
+# loopback address, and Keycloak reads "*" in a redirect address as a wildcard.
+loopback='^http://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$'
+for url in "${app}" "${redirect}"; do
+  if [[ ! "${url}" =~ ${loopback} ]] || ! URL_TO_CHECK="${url}" node -e 'process.exit(["127.0.0.1", "localhost", "[::1]"].includes(new URL(process.env.URL_TO_CHECK).hostname) ? 0 : 1)' 2>/dev/null; then
+    echo "refusing: PUBLIC_BASE_URL and AUTH_REDIRECT_URI must be plain http addresses on this machine (127.0.0.1, localhost or [::1])" >&2
+    exit 78
+  fi
+done
 # A command that fails inside $(...) as an argument is not seen by errexit, so every value is assigned first.
 # shellcheck disable=SC2016 # JavaScript, not shell
-realm="$(APP="${app}" AUDIENCE="${audience}" ROLES="${roles}" TENANT="${tenant}" SECRET="${secret}" node -e '
-  const { APP, AUDIENCE, ROLES, TENANT, SECRET } = process.env;
+realm="$(APP="${app}" REDIRECT="${redirect}" AUDIENCE="${audience}" ROLES="${roles}" TENANT="${tenant}" SECRET="${secret}" node -e '
+  const { APP, REDIRECT, AUDIENCE, ROLES, TENANT, SECRET } = process.env;
   const mapper = (name, protocolMapper, config) => ({ name, protocol: "openid-connect", protocolMapper, config: { "access.token.claim": "true", "id.token.claim": "false", "jsonType.label": "String", ...config } });
   console.log(JSON.stringify({
     realm: "app", enabled: true, sslRequired: "none", accessTokenLifespan: 300, revokeRefreshToken: true, refreshTokenMaxReuse: 0,
     roles: { realm: ROLES.split(",").map((name) => ({ name })) },
     clients: [{
       clientId: "web", secret: SECRET, enabled: true, protocol: "openid-connect", standardFlowEnabled: true, directAccessGrantsEnabled: false, implicitFlowEnabled: false, fullScopeAllowed: true,
-      redirectUris: [`${APP}/api/v1/auth/callback`],
+      redirectUris: [REDIRECT],
       attributes: { "pkce.code.challenge.method": "S256", "post.logout.redirect.uris": `${APP}/` },
       protocolMappers: [
         mapper("api audience", "oidc-audience-mapper", { "included.custom.audience": AUDIENCE }),
@@ -70,12 +80,13 @@ up() {
   docker exec -i -e E2E_TEST_USER_EMAIL -e E2E_TEST_USER_PASSWORD -e ROLES="${roles}" "${name}" bash -s >/dev/null <<'SH'
 set -euo pipefail
 kc() { /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/kcadm.config; }
-kc config credentials --server http://127.0.0.1:8080 --realm master --user admin --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" 2>/dev/null
+# Passwords through the environment: a command line can be read in the process list.
+KC_CLI_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD" kc config credentials --server http://127.0.0.1:8080 --realm master --user admin 2>/dev/null
 user="$E2E_TEST_USER_EMAIL"
 if [[ "$(kc get users -r app -q "username=$user" -q exact=true --fields id)" != *'"id"'* ]]; then
   kc create users -r app -s "username=$user" -s "email=$user" -s emailVerified=true -s firstName=E2E -s lastName=Test -s enabled=true
 fi
-kc set-password -r app --username "$user" --new-password "$E2E_TEST_USER_PASSWORD"
+KC_CLI_PASSWORD="$E2E_TEST_USER_PASSWORD" kc set-password -r app --username "$user"
 IFS=, read -ra names <<<"$ROLES"
 for role in "${names[@]}"; do kc add-roles -r app --uusername "$user" --rolename "$role"; done
 SH
@@ -83,7 +94,7 @@ SH
 
 values=(
   "AUTH_ISSUER=${issuer}" "AUTH_AUDIENCE=${audience}" "AUTH_JWKS_URL=${issuer}/protocol/openid-connect/certs"
-  "AUTH_CLIENT_ID=web" "AUTH_CLIENT_SECRET=${secret}" "PUBLIC_BASE_URL=${app}" "AUTH_REDIRECT_URI=${app}/api/v1/auth/callback"
+  "AUTH_CLIENT_ID=web" "AUTH_CLIENT_SECRET=${secret}" "PUBLIC_BASE_URL=${app}" "AUTH_REDIRECT_URI=${redirect}"
 )
 case "${1:-}" in
   up) up ;;
@@ -95,5 +106,5 @@ case "${1:-}" in
     session_key="${AUTH_SESSION_KEY:-$(node -p 'require("node:crypto").randomBytes(32).toString("base64url")')}"
     exec env -u AUTH_CLIENT_SECRET_FILE "${values[@]}" AUTH_SESSION_KEY="${session_key}" "${@:3}"
     ;;
-  *) sed -n '2,6p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,7p' "$0" >&2; exit 2 ;;
 esac

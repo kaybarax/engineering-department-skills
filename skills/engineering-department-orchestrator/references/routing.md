@@ -46,10 +46,12 @@ Every skill in the repository, by the need that triggers it. Choose the fewest r
 | Formatting | `prettier-formatting-setup` | WS |
 | Shell scripts | `shellcheck-script-linting` | WS |
 | Git hooks, commit rules, secret scan | `husky-security-hooks` | BR |
-| TypeScript unit and integration tests | `vitest-jest-unit-integration-testing` | WS |
+| TypeScript unit and integration tests, Vitest or Jest | `vitest-jest-unit-integration-testing` | WS |
 | Python tests, lint, types | `python-quality-testing` | WS |
 | Go tests, lint | `go-quality-testing` | WS |
-| Browser end-to-end tests | `playwright-web-e2e` | WS |
+| Browser end-to-end tests (default) | `playwright-web-e2e` | WS |
+| Cypress end-to-end tests, an existing Cypress suite, or choosing Cypress or Playwright | `cypress-web-e2e` | WS |
+| Mobile end-to-end tests | `maestro-mobile-e2e` | WS |
 | Consumer and provider agree on an API | `contract-testing` | BR |
 | Unstable tests | `flaky-test-management` | any |
 | Repository settings and protection as code | `github-iac-governance` | HD |
@@ -59,6 +61,7 @@ Every skill in the repository, by the need that triggers it. Choose the fewest r
 
 | Need | Skill | Stage |
 |---|---|---|
+| Validate input, choose a validation library (the framework's own first) | `schema-validation-zod-joi` | WS |
 | NestJS API | `nestjs-api-bootstrap` | WS |
 | Bun API | `bun-elysia-api-bootstrap` | WS |
 | Python API | `python-fastapi-pydantic-bootstrap` | WS |
@@ -86,6 +89,7 @@ Every skill in the repository, by the need that triggers it. Choose the fewest r
 | Need | Skill | Stage |
 |---|---|---|
 | React web with Next.js | `nextjs-web-bootstrap` | WS |
+| React web without SSR | `react-vite-spa-bootstrap` | WS |
 | Angular web | `angular-web-bootstrap` | WS |
 | Internal admin | `admin-dashboard-bootstrap` | BR |
 | Mobile with React Native | `react-native-expo-bootstrap` | WS |
@@ -139,6 +143,7 @@ Every skill in the repository, by the need that triggers it. Choose the fewest r
 | Budget and cost alarms | `cost-budget-alerts` | before the first paid resource |
 | Traces | `opentelemetry-jaeger-tracing` | BR |
 | Metrics, alerts | `prometheus-metrics-alerting` | BR, HD |
+| Application logging: Pino, Winston, redaction | `structured-logging-pino-winston` | WS on |
 | Logs in one place | `log-aggregation` | HD |
 | Crash and error reports | `error-monitoring` | BR |
 | Load and capacity | `load-performance-testing` | HD |

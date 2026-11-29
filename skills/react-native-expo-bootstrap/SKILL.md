@@ -38,7 +38,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 ## Handoff Contract
 - **Consumes**: `ui-mobile-component-library` or `design-tokens-pipeline`, gateway contract, `identity-provider-auth-contract`.
 - **Produces**: app, typed API client with single-flight refresh, secure token store, tests.
-- **Next Recommended Skills**: `accessibility-testing`, `internationalization`, `eas-mobile-deployment`, `mobile-release-signing`, `error-monitoring`.
+- **Next Recommended Skills**: `accessibility-testing`, `maestro-mobile-e2e`, `internationalization`, `eas-mobile-deployment`, `mobile-release-signing`, `error-monitoring`.
 
 ## Prerequisites & Latest-Version Check
 - Node.js at the version the SDK requires; Xcode and/or Android Studio for simulators.

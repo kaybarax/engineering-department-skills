@@ -2,7 +2,9 @@
 // `createAuthModule(...).handle` is a plain Request -> Response function; adapters/ shows where it can run.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
+
 import * as oidc from 'openid-client';
+
 import { AUTH_PATHS, cookieWriteAllowed, safeReturnPath, toMe, type LogoutResult, type Me } from './auth-contract';
 import type { AuthConfig } from './config';
 import { createSealing } from './sealing';
@@ -93,7 +95,9 @@ export function createAuthModule({ config, verifier, sessions, log = (e) => cons
   // reject that answer (ID-token keys unreachable). So the new token is read from the answer before anything is checked.
   const rotation = new AsyncLocalStorage<{ refreshToken?: string }>();
   const providerFetch: oidc.CustomFetch = async (target, options) => {
-    const response = await fetch(target, options as RequestInit);
+    // Types only: a plain Uint8Array fits fetch with and without the DOM library, so neither project needs a cast.
+    const body = options.body instanceof Uint8Array ? new Uint8Array(options.body) : options.body;
+    const response = await fetch(target, { ...options, body });
     const found = rotation.getStore();
     if (found && options.method === 'POST' && response.ok) {
       const body = (await response.clone().json().catch(() => null)) as { refresh_token?: unknown } | null;

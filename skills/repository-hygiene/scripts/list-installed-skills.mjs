@@ -50,7 +50,7 @@ export function skillFiles(cwd = process.cwd()) {
 /** Escapes a path for tools that read it as a glob: route files such as [...path] are literal. */
 export const asGlob = (f) => f.replace(/[\\*?[\]{}()!+@|]/g, '\\$&');
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const args = process.argv.slice(2);
   const format = args[0] === '--format' ? args[1] : 'lines';
   const shape = { lines: (f) => f, glob: asGlob, pathspec: (f) => `:(exclude,literal)${f}` }[format];

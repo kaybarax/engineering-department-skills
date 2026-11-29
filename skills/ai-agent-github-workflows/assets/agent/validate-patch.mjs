@@ -3,8 +3,8 @@
 // Usage: validate-patch.mjs <checkout-dir> <patch-file> <protected-paths.json>
 // Nothing from the patch is executed. Run it from the default-branch copy, never from the pull request.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const glob = (p) => new RegExp(`^${p.toLowerCase().replace(/[.+^${}()|[\]\\?]/g, '\\$&').replaceAll('*', '.*')}$`);
 
@@ -79,7 +79,7 @@ export function validate(dir, patch, cfg) {
   return bad;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [dir, patch, cfgPath] = process.argv.slice(2);
   const bad = validate(dir, patch, JSON.parse(readFileSync(cfgPath, 'utf8')));
   if (bad.length) { console.error(`patch rejected:\n${bad.join('\n')}`); process.exit(1); }

@@ -12,7 +12,7 @@ import (
 
 // Config holds every setting the service uses.
 type Config struct {
-	AppEnv, Host                       string
+	AppEnv, Host, ServiceName          string
 	Port                               int
 	CORSOrigins                        []string
 	AuthIssuer, AuthAudience, AuthJWKS string
@@ -46,6 +46,7 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
 		AppEnv:       required("APP_ENV"),
 		Host:         or("HOST", "127.0.0.1"),
+		ServiceName:  required("OTEL_SERVICE_NAME"),
 		Port:         int(number("PORT", "8080", 65535)),
 		AuthIssuer:   required("AUTH_ISSUER"),
 		AuthAudience: required("AUTH_AUDIENCE"),

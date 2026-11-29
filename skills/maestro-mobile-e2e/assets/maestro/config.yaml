@@ -1,0 +1,5 @@
+# Maestro workspace settings. Every flow in every folder runs, except the helpers that flows call with runFlow.
+# Do not narrow this list or add includeTags/excludeTags: 78-mobile-e2e.sh fails when a flow did not run.
+flows:
+  - "**"
+  - "!subflows/**"

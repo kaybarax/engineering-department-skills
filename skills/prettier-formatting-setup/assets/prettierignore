@@ -18,4 +18,15 @@ CHANGELOG.md
 .claude/skills/
 .github/skills/
 .engineering-skills.lock.json
+# Written by tools, with blocks that skills and the installer own.
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+engineering-manifest.json
+# Approved as they are: the manifest holds their hash, and a reformatted document needs a new approval.
+docs/spec.md
+docs/plans/
+docs/discovery/
+docs/security/threat-model.yaml
+docs/architecture/decomposition-assessment.md
 # Exact copies of skill files in the project, added by: node scripts/list-installed-skills.mjs --copies

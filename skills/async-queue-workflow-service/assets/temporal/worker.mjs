@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { NativeConnection, Worker } from '@temporalio/worker';
 import * as activities from './activities.mjs';
@@ -23,7 +24,7 @@ export async function createWorker(overrides = {}) {
   return { worker, connection };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const { worker, connection } = await createWorker();
   try {
     await worker.run(); // the SDK shuts down gracefully on SIGINT and SIGTERM

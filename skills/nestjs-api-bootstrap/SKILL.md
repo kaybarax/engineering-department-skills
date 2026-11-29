@@ -85,6 +85,7 @@ Checked with NestJS 12 (ESM packages, Vitest and oxlint by default, TypeScript 6
    ORM clients wrap this pool (`drizzle(pool)`); do not create a second one, so leave out `client.ts` and `client.int.test.mjs` of `postgresql-migrations-orm`. MongoDB: same shape with `MONGODB_URI` and `MONGODB_DATABASE`.
 6. Build one domain slice (controller, service, repository interface, DTOs), test first. DTOs carry validators; never return database entities.
 7. `node src/config/env.ts --print-keys` feeds `check-env-example.sh` (`env-secrets-management`); list `OTEL_SERVICE_NAME` and `OTEL_EXPORTER_OTLP_ENDPOINT`, which the SDK reads itself, in `scripts/env-external-keys.txt`. Tracing: follow `opentelemetry-jaeger-tracing`. `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL without `/v1/traces`. The SDK must load before the app (`node --import`), not from an import inside `main.ts`.
+   Logs: Nest's default lines are not JSON and its JSON option writes other keys than the contract line. Follow `structured-logging-pino-winston` (NestJS step); it changes `main.ts` only, and `new Logger(Name)` in these files stays.
 8. Image: `deployable-service-contract`. Set `HOST=0.0.0.0` in the container.
 9. Add `scripts/verify.d/20-<name>.sh` running `pnpm typecheck && pnpm lint && pnpm build && pnpm test`.
 
@@ -98,11 +99,11 @@ Checked with NestJS 12 (ESM packages, Vitest and oxlint by default, TypeScript 6
    ```
 2. Report gaps and conflicts before editing. Keep module system, test runner, ORM and paths.
 3. One change per step, tests between steps: health paths (keep old ones working), error filter, body limit, shutdown hooks, OpenAPI.
-4. **Stop for a yes** before: `forbidNonWhitelisted` (rejects clients that send extra fields; log offenders first with `whitelist` only), changing the error body, making the guard global, removing a path.
+4. **Stop for a yes** before: `forbidNonWhitelisted` (rejects clients that send extra fields; log offenders first with `whitelist` only), `HostileKeysPipe` (refuses `__proto__`, deep and very large bodies), changing the error body or message texts, number parameters that answered with `NaN` before, making the guard global, removing a path.
 5. Shared `JWT_SECRET`: migrate with the two-verifier steps in `identity-provider-auth-contract`.
 6. Upgrading Nest majors is its own task: `nest upgrade --dry-run` first.
 
-Day to day: a new route needs a DTO, a 401 test, a validation test and a happy path. A new required dependency needs a readiness check.
+Day to day: a new route needs a DTO, a 401 test, a validation test and a happy path. Params and queries get a DTO class too. A single `@Param('id') id: number`, with or without `ParseIntPipe`, answers 422 to `abc`; `ParseUUIDPipe`, `ParseEnumPipe` and the others answer 400 without `details.fields` (Nest does not tell the filter which parameter failed). A body with more than 10,000 values, 64 levels or 1000 characters of names on one path is refused with 422 (`MAX_VALUES` in `src/common/field-errors.ts`; raise it only with the memory measured). Messages in DTOs must be fixed text: a repeated value becomes `is not valid`, a part of a value or a transformed one is not recognised. Every DTO property that holds an object needs `@ValidateNested()` and `@Type()`, otherwise unknown fields inside it pass. A new required dependency needs a readiness check.
 
 ## Owned Files & Environment Contract
 

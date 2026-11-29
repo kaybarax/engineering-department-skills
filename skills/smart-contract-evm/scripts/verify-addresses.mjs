@@ -8,8 +8,8 @@
 // It fails on a missing hash and prints what the chain has; a person compares that with the owner's release or
 // audit report before pinning it. It does not check the EIP-55 checksum, cannot tell whether `source` was really
 // read, and does not recognise custom proxies (see resolveProxy).
-import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { makeRpc, readContract, resolveProxy } from "./lib/evm-read.mjs";
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
@@ -80,7 +80,7 @@ export async function verifyRegistry(registry, { env = process.env, now = Date.n
   return { failures, report };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [file, flag, days, ...extra] = process.argv.slice(2);
   if (!file || extra.length || (flag !== undefined && flag !== "--max-age-days")) { console.error("usage: verify-addresses.mjs registry.json [--max-age-days N]"); process.exit(2); }
   const opts = flag ? { maxAgeDays: Number(days) } : {};

@@ -1,9 +1,13 @@
 // Real sockets on both sides: mocks would hide header and body handling.
+import { rmSync, symlinkSync } from 'node:fs';
+
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import { InvalidTokenError, VerifierUnavailableError, type TokenVerifier } from '../src/auth/token-verifier.js';
+
 import { createApp, type Dependencies } from '../src/app.js';
 import { AUTH_PATHS } from '../src/auth/auth-contract.js';
+import { InvalidTokenError, VerifierUnavailableError, type TokenVerifier } from '../src/auth/token-verifier.js';
 import { loadConfig } from '../src/config.js';
+import { createLog } from '../src/log.js';
 
 interface Seen { method: string; path: string; headers: Headers; body: string }
 type Reply = (request: Request, hit: number) => Response | Promise<Response>;
@@ -29,16 +33,16 @@ const primary = upstream();
 const canary = upstream();
 const stops: (() => void)[] = [];
 const verifier: TokenVerifier = {
-  async verify(token) {
-    if (token === 'down') throw new VerifierUnavailableError();
-    if (!token.startsWith('good')) throw new InvalidTokenError();
-    return { subject: token === 'good' ? 'real-user' : token, tenantId: 'real-tenant', roles: ['reader'], scopes: ['read'] };
+  verify(token) {
+    if (token === 'down') return Promise.reject(new VerifierUnavailableError());
+    if (!token.startsWith('good')) return Promise.reject(new InvalidTokenError());
+    return Promise.resolve({ subject: token === 'good' ? 'real-user' : token, tenantId: 'real-tenant', roles: ['reader'], scopes: ['read'] });
   },
 };
 
 function gateway(env: Record<string, string> = {}, tokens: TokenVerifier = verifier, deps: Partial<Dependencies> = {}) {
-  const config = loadConfig({ PRIMARY_API_URL: primary.url, UPSTREAM_RETRIES: '0', RATE_LIMIT_MAX: '1000', ...env });
-  const app = createApp({ config, verifier: tokens, ...deps, log: () => {} }).listen({ port: 0, hostname: '127.0.0.1' });
+  const config = loadConfig({ PRIMARY_API_URL: primary.url, UPSTREAM_RETRIES: '0', RATE_LIMIT_MAX: '1000', OTEL_SERVICE_NAME: 'gateway', ...env });
+  const app = createApp({ config, verifier: tokens, log: () => {}, ...deps }).listen({ port: 0, hostname: '127.0.0.1' });
   stops.push(() => void app.server?.stop(true));
   const base = `http://127.0.0.1:${app.server!.port}`;
   return (path: string, init: RequestInit = {}) =>
@@ -53,8 +57,8 @@ beforeEach(() => {
 });
 afterAll(() => {
   stops.forEach((stop) => stop());
-  primary.stop();
-  canary.stop();
+  void primary.stop();
+  void canary.stop();
 });
 
 describe('identity headers', () => {
@@ -81,7 +85,7 @@ describe('identity headers', () => {
     expect(JSON.stringify([...headers])).not.toMatch(/admin|6\.6\.6\.6|other/);
   });
   test('header injection through a subject is impossible', async () => {
-    const evil: TokenVerifier = { verify: async () => ({ subject: 'a\r\nx-user-roles: admin', roles: ['x,admin'], scopes: [] }) };
+    const evil: TokenVerifier = { verify: () => Promise.resolve({ subject: 'a\r\nx-user-roles: admin', roles: ['x,admin'], scopes: [] }) };
     expect((await gateway({}, evil)('/api/v1/x')).status).toBe(200);
     expect(primary.seen[0]!.headers.get('x-user-roles')).toBe('x%2Cadmin');
   });
@@ -145,7 +149,7 @@ describe('authentication', () => {
     const res = await gateway()('/api/v1/a', { headers: { authorization: '', cookie: 'access_token=good' } });
     expect(res.status).toBe(200);
     expect(primary.seen[0]!.headers.get('authorization')).toBe('Bearer good');
-    expect(() => loadConfig({ PRIMARY_API_URL: primary.url, AUTH_COOKIE_NAME: 'a b' })).toThrow(/AUTH_COOKIE_NAME/);
+    expect(() => loadConfig({ PRIMARY_API_URL: primary.url, OTEL_SERVICE_NAME: 'g', AUTH_COOKIE_NAME: 'a b' })).toThrow(/AUTH_COOKIE_NAME/);
   });
   test('session cookie becomes a Bearer header; cross-origin writes are refused', async () => {
     const call = gateway({ AUTH_COOKIE_NAME: 'session', CORS_ALLOWED_ORIGINS: 'https://app.test' });
@@ -201,7 +205,7 @@ describe('auth paths', () => {
   });
   test('the auth module can run in this process, behind the same checks', async () => {
     const seen: Request[] = [];
-    const call = gateway(env, verifier, { authHandler: async (r) => (seen.push(r), new Response(null, { status: 204, headers: { 'set-cookie': 'access_token=x' } })) });
+    const call = gateway(env, verifier, { authHandler: (r) => (seen.push(r), Promise.resolve(new Response(null, { status: 204, headers: { 'set-cookie': 'access_token=x' } }))) });
     const res = await call(AUTH_PATHS.refresh, { method: 'POST', headers: { ...anonymous, origin, cookie: 'auth_session=s', 'x-request-id': 'request-1' } });
     expect([res.status, res.headers.getSetCookie(), seen[0]!.headers.get('x-request-id')]).toEqual([204, ['access_token=x'], 'request-1']);
     expect((await call(AUTH_PATHS.logout, { method: 'POST', headers: { ...anonymous, origin: 'https://evil.example', cookie: 'auth_session=s' } })).status).toBe(403);
@@ -244,7 +248,7 @@ describe('forwarding', () => {
     const res = await gateway({ UPSTREAM_TIMEOUT_MS: '200' })('/api/v1/a');
     const reader = res.body!.getReader();
     const started = performance.now();
-    expect(new TextDecoder().decode((await reader.read()).value)).toBe('data: 1\n\n');
+    expect(new TextDecoder().decode((await reader.read()).value as Uint8Array)).toBe('data: 1\n\n');
     expect(performance.now() - started).toBeLessThan(400);
     expect((await reader.read()).done).toBe(true); // outlives the header timeout
   });
@@ -329,9 +333,62 @@ describe('health and errors', () => {
     expect([preflight.status, preflight.headers.get('access-control-allow-origin')]).toEqual([204, 'https://app.test']);
     expect(primary.seen.length).toBe(0);
   });
+  test('a listed origin can read the request ID and the retry headers, also when an upstream names its own', async () => {
+    const call = gateway({ CORS_ALLOWED_ORIGINS: 'https://app.test' });
+    const exposed = async (path: string, headers: Record<string, string> = {}) => {
+      const res = await call(path, { headers: { origin: 'https://app.test', ...headers } });
+      expect(res.headers.get('x-request-id')).toBeString();
+      return (res.headers.get('access-control-expose-headers') ?? '').split(/, */).sort();
+    };
+    const names = ['idempotent-replayed', 'retry-after', 'x-request-id'];
+    expect(await exposed('/api/v1/a')).toEqual(names);
+    expect(await exposed('/api/v1/a', { authorization: '' })).toEqual(names); // 401
+    primary.reply = () => Response.json({}, { headers: { 'access-control-expose-headers': 'etag', 'access-control-allow-origin': '*' } });
+    expect(await exposed('/api/v1/a')).toEqual(names);
+    expect((await call('/api/v1/a', { headers: { origin: 'https://evil.test' } })).headers.get('access-control-allow-origin')).toBeNull();
+  });
   test('bad configuration fails at startup', () => {
     for (const env of [{}, { PRIMARY_API_URL: 'ftp://x' }, { PRIMARY_API_URL: 'http://x', CANARY_WEIGHT: '101' }, { PRIMARY_API_URL: 'http://x', CORS_ALLOWED_ORIGINS: '*' }]) {
-      expect(() => loadConfig(env)).toThrow();
+      expect(() => loadConfig({ OTEL_SERVICE_NAME: 'g', ...env })).toThrow(/PRIMARY_API_URL|CANARY_WEIGHT|CORS_ALLOWED_ORIGINS/);
     }
   });
+});
+
+describe('log line', () => {
+  test('a request and an unexpected error carry the contract keys and the request ID', async () => {
+    const lines: Record<string, unknown>[] = [];
+    const log = createLog('gateway', 'info', (line) => void lines.push(JSON.parse(line) as Record<string, unknown>));
+    const call = gateway({}, { verify: () => Promise.reject(new TypeError('x')) }, { log });
+    await call('/api/v1/a', { headers: { 'x-request-id': 'req-12345678' } });
+    expect(lines.map((l) => [l['level'], l['msg']])).toEqual([['error', 'unhandled error'], ['info', 'request']]);
+    for (const line of lines) {
+      expect(line).toMatchObject({ service: 'gateway', requestId: 'req-12345678' });
+      expect(String(line['time'])).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+    }
+  });
+  test('fields cannot forge the contract keys; LOG_LEVEL drops lower lines', () => {
+    const lines: string[] = [];
+    const log = createLog('gateway', 'warn', (line) => void lines.push(line));
+    log({ msg: 'x', level: 'info' });
+    log({ msg: 'y', level: 'error', time: 1, service: 'evil' });
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] ?? '')).toMatchObject({ level: 'error', service: 'gateway', msg: 'y', time: expect.any(String) as string });
+    expect(() => loadConfig({ PRIMARY_API_URL: 'http://x' })).toThrow('OTEL_SERVICE_NAME');
+    expect(() => loadConfig({ PRIMARY_API_URL: 'http://x', OTEL_SERVICE_NAME: 'g', LOG_LEVEL: 'verbose' })).toThrow('LOG_LEVEL');
+  });
+});
+
+test('--print-keys lists the variables, also through a symlink', async () => {
+  const file = `${import.meta.dir}/../src/config.ts`;
+  const link = `${import.meta.dir}/../src/config-link-${process.pid}.ts`;
+  symlinkSync(file, link);
+  try {
+    for (const path of [file, link]) {
+      const out = await new Response(Bun.spawn(['bun', path, '--print-keys']).stdout).text();
+      expect(out.trim().split('\n')).toContain('PRIMARY_API_URL');
+      expect(out).toMatch(/^[A-Z_\n]+$/);
+    }
+  } finally {
+    rmSync(link);
+  }
 });

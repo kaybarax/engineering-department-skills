@@ -8,9 +8,9 @@
 // `document` is a path relative to signoffs.json. This proves a record exists, is in date and matches
 // the stored document. It cannot prove who wrote it: a person confirms that with the approver.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 export function checkSignoffs(records, { activity, jurisdictions, baseDir, now = Date.now() }) {
   if (!activity || !jurisdictions?.length) return { ok: false, problems: ['activity and at least one jurisdiction are required'] };
@@ -55,7 +55,7 @@ export function checkSignoffs(records, { activity, jurisdictions, baseDir, now =
   return { ok, problems };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [file, ...rest] = process.argv.slice(2);
   const arg = (n) => { const i = rest.indexOf(n); return i < 0 ? undefined : rest[i + 1]; };
   if (!file) { console.error('usage: check-signoff.mjs signoffs.json --activity A --jurisdictions X,Y'); process.exit(2); }

@@ -13,6 +13,8 @@ metadata:
 ## Purpose & When to Use
 Create or modernize an Angular single-page application that calls the API gateway and uses the shared design tokens, with configuration injected when the container starts.
 
+**It needs a gateway with the login module** of `identity-provider-auth-contract` (cookies, `/api/v1/auth/*`), for example `elysia-api-gateway-bootstrap`. An API that only reads `Authorization: Bearer` cannot serve this app: put such a gateway in front of it first.
+
 ## Architecture & Design Pattern Mandate
 Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why:
 - **Feature-sliced standalone components**: `core/` (infrastructure), `features/<domain>/` (lazy routes), `shared/` (presentational). Trade-off: cross-feature reuse must go through `shared/` or a facade.
@@ -60,22 +62,24 @@ These apply to every step below. Full version: `agent-working-agreement`.
 ## Step-by-Step Procedure
 
 ### Greenfield Path
-1. **Scaffold**: `npx @angular/cli@<version> new <name> --style=scss --ssr=false --skip-git --defaults --package-manager=<npm|pnpm>`, then `npx ng add angular-eslint --skip-confirmation`. With pnpm set `packageManager` to the exact version. pnpm 11 refuses to run any script while a dependency's build script is undecided (`ERR_PNPM_IGNORED_BUILDS`). After installing: `perl -pi -e 's/: set this to true or false/: false/' pnpm-workspace.yaml`, read the list, set `true` only for a package that fails without its script, commit the file, and repeat after adding dependencies.
+1. **Scaffold**: `NG_CLI_ANALYTICS=false npx @angular/cli@<version> new <name> --style=scss --ssr=false --skip-git --defaults --ai-config none --package-manager=<npm|pnpm>`, then `npx ng add angular-eslint --skip-confirmation`. With pnpm set `packageManager` to the exact version. pnpm 11 refuses to run any script while a dependency's build script is undecided (`ERR_PNPM_IGNORED_BUILDS`). After installing: `perl -pi -e 's/: set this to true or false/: false/' pnpm-workspace.yaml`, read the list, set `true` only for a package that fails without its script, commit the file, and repeat after adding dependencies.
 2. **Copy** [assets/src](assets/src) and [assets/public](assets/public). Copy `assets/contract/auth-contract.ts` from `identity-provider-auth-contract` to `src/app/core/auth/`. `main.ts` fetches `/app-config.json` before bootstrap and provides `APP_CONFIG`.
-3. **Register** in `app.config.ts`: `provideHttpClient(withInterceptors([apiInterceptor]))` and `provideRouter(routes)`. Add the `login` route shown in `login.component.ts` and put `canActivate: [authGuard]` on private routes. The guard is convenience: the gateway enforces access.
-4. **Session**: paths and the `/me` shape come from `auth-contract.ts`; `load()` refreshes once when only the access cookie expired, `logout()` also ends the provider session. Set `AUTH_REDIRECT_URI` of the login module to the gateway's origin and `PUBLIC_BASE_URL` to this app's. The interceptor sends cookies only to the configured gateway origin, refreshes once for parallel 401s, and maps the error envelope to `ApiError`. The gateway needs CORS with credentials for this exact origin and CSRF protection on writes.
+3. **Register** in `app.config.ts`: `provideHttpClient(withInterceptors([apiInterceptor]))` and `provideRouter(routes)`. Add the routes shown in `login.component.ts` and `unavailable.component.ts` and put `canActivate: [authGuard]` on private routes. The guard is convenience: the gateway enforces access.
+4. **Session**: paths and the `/me` shape come from `auth-contract.ts`; `load()` refreshes once when only the access cookie expired and fails, instead of reporting a signed-out user, on any other answer than 401 (the guard shows `unavailable`); `logout()` also ends the provider session. When the tab gets focus again the service asks `/me` again, because all tabs share the cookies: after a sign-out or another user elsewhere the page reloads and the guard decides. A second window that is visible without focus learns it at its next focus. Set `AUTH_REDIRECT_URI` of the login module to the gateway's origin and `PUBLIC_BASE_URL` to this app's. The interceptor sends cookies only to the configured gateway origin, refreshes once for parallel 401s, and maps the error envelope to `ApiError`. The gateway needs CORS with credentials for this exact origin and CSRF protection on writes.
 5. **Theme**: import `@<scope>/design-tokens/variables.css` in `styles.scss`. Set `document.documentElement.dataset['theme']` only for a saved choice; otherwise the system preference applies.
 6. **Feature slice**: `ng generate component features/<domain>/...`; a facade with signals, typed API adapter, lazy `loadComponent`.
 7. **Accessibility**: keep angular-eslint's template accessibility rules on; set a route `title` on every route; move focus to the new page's `<h1>` after navigation; use Angular CDK or Angular Aria primitives for dialogs, menus and listboxes. Then apply `accessibility-testing`.
-8. **Container**: copy [assets/container](assets/container) to `container/`, use `angular.Dockerfile` as `Dockerfile`, add the `dockerignore` from `deployable-service-contract` plus `node_modules`, `dist`, `.angular`. Keep `10-app-config.sh` executable in Git.
-9. **Scripts**: `"typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json"`. Add `scripts/verify.d/50-angular.sh` with typecheck, lint, test and build. Record the runner (`vitest`, `*.spec.ts`, Angular's default) and port 4200 in the manifest.
+8. **Container**: move `angular.Dockerfile` of [assets/container](assets/container) to `Dockerfile` (no second copy), the other files to `container/`. Set the Node image to the version the project pins (`.node-version`), tag and digest together (`docker buildx imagetools inspect node:<version>-trixie-slim`); without a pin, pin the version of the Dockerfile. Add the `dockerignore` from `deployable-service-contract` plus `node_modules`, `dist`, `.angular`. Keep `10-app-config.sh` executable in Git; a variable added to `NGINX_ENVSUBST_FILTER` needs its check there.
+9. **Scripts**: `"typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json"`. `"test": "ng test --watch=false"`, `"dev": "ng serve"`, `"start": "bash scripts/e2e-server.sh --build-arg APP_NAME=<project name> ."`. Copy [e2e-server.sh](scripts/e2e-server.sh) to `scripts/`, [70-angular.sh](assets/verify.d/70-angular.sh) to `scripts/verify.d/`, and `verify.sh` and `each-package.mjs` (`assets/` of `engineering-contract`) to `scripts/` if missing. The gate finds the workspace by `angular.json`, builds it, and runs typecheck, lint and tests only where no installed gate runs them for that package. Record the runner (`vitest`, `*.spec.ts`, Angular's default) and port 4200 in the manifest.
+10. **With other skills**: `typescript-strict-config`'s gate refuses a `tsconfig.json` that selects no files: replace `"files": []` and `"references"` in it by `"include": ["src/**/*.ts"]` and add `"types": ["vitest/globals"]` (the app and spec files override both). `vitest-jest-unit-integration-testing`'s gate needs `@vitest/coverage-v8` and `"test:unit": "ng test --watch=false --reporters=default --reporters=junit --output-file=reports/unit.xml --coverage --coverage-reporters=json-summary && cp coverage/<project name>/coverage-summary.json coverage/"`.
 
 ### Brownfield Path
 1. **Discover (read-only)**:
    ```bash
    npx ng version; npx ng update    # lists available updates, changes nothing without a package name
-   grep -rlE "@NgModule" src | wc -l; grep -rlE "implements HttpInterceptor" src; grep -n "zone.js" package.json angular.json
-   grep -nE '"builder"' angular.json; grep -rnE "localStorage.*[tT]oken|bypassSecurityTrust|innerHTML" src | head -30
+   code=(-- ':(exclude,glob)**/node_modules/**' ':(exclude,glob)**/dist/**')   # every workspace
+   git grep -lE "@NgModule" "${code[@]}" | wc -l; git grep -lE "implements HttpInterceptor" "${code[@]}"; git grep -nF zone.js -- '*package.json' '*angular.json'
+   git grep -nE '"builder"' -- '*angular.json'; git grep -nE "(local|session)Storage.*[tT]oken|bypassSecurityTrust|innerHTML" "${code[@]}" | head -30
    ```
 2. **Baseline**: run existing lint, test and build; keep counts. Note which runner is configured: if it is Karma, keep it.
 3. **Increment**: new features standalone; import token CSS additively; bridge old services through injection tokens.
@@ -83,19 +87,22 @@ These apply to every step below. Full version: `agent-working-agreement`.
 5. **Every day**: a new private route gets the guard and a page entry in the accessibility list; new HTTP calls go through `HttpClient`, never raw `fetch`.
 
 ## Owned Files & Environment Contract
-- **Owns**: `src/**`, `angular.json`, `public/app-config.json` (local defaults only), `container/**`, `scripts/verify.d/50-angular.sh`.
+- **Owns**: `src/**`, `angular.json`, `public/app-config.json` (local defaults only), `container/**`, `scripts/e2e-server.sh`, `scripts/verify.d/70-angular.sh`.
 - **Shared**: `Dockerfile` follows `deployable-service-contract`; `.env.example` block between `# >>> angular-web-bootstrap` markers.
-- **Environment** (container start): `PORT=4200`, `APP_ENV` (`local`, `test`, `staging`, `production`), `API_BASE_URL` (origin only). Missing or malformed values stop the container.
+- **Environment** (container start): `PORT=4200`, `APP_ENV` (`local`, `test`, `staging`, `production`), `API_BASE_URL` (origin only). Missing or malformed values stop the container. `API_BASE_URL` is an origin, and https in `staging` and `production`. End to end: `E2E_SERVER_COMMAND` (contract name), optional `E2E_SERVER_NAME` (container, default `e2e-web-<PORT>`).
 
 ## Verification & Smoke Tests
 ```bash
-npm run typecheck && npx ng lint && npx ng test --watch=false && npx ng build
+npm run typecheck && npm run lint && npm test && npm run build
 if grep -q 'onload=' dist/*/browser/index.html; then echo "inline handler breaks the CSP: set optimization.styles.inlineCritical=false"; exit 1; fi
 docker build --build-arg APP_NAME=<project name> -t angular-web:local .
 bash <deployable-service-contract>/scripts/smoke-image.sh angular-web:local 4200 -e APP_ENV=test -e API_BASE_URL=http://localhost:4000
-if docker run --rm -e APP_ENV=test angular-web:local; then echo "started without API_BASE_URL"; exit 1; fi
+if docker run --rm --name angular-refused -e APP_ENV=test angular-web:local; then echo "started without API_BASE_URL"; exit 1; fi
+if docker run --rm --name angular-refused -e APP_ENV=test -e API_BASE_URL=http://localhost:4000 -e PORT='4200; x' angular-web:local; then echo "started with a bad PORT"; exit 1; fi
 ```
-Then run the container and check that `/deep/link` returns 200, `/missing-ABCDEFGH.js` returns 404, and `/app-config.json` shows the injected values.
+Then run the container and check that `/deep/link` returns 200, `/missing-ABCDEFGH.js` and `/api/v1/x` return 404, and `/app-config.json` shows the injected values. `docker run --rm --entrypoint ls angular-web:local /usr/share/nginx/html/app-config.json` must fail: local defaults are not in the image.
+
+**End-to-end start command** for `playwright-web-e2e` and `cypress-web-e2e`: `start` builds the image and serves it on `127.0.0.1:$PORT` with the real `/health/*`, CSP and configuration; a broken build, a refused configuration or a sick API never becomes ready. Never use `ng serve` for it: it answers `/health/ready` with the page and 200. An existing project that keeps `start` for `ng serve` sets `E2E_SERVER_COMMAND` to that command instead. With the API: `E2E_SERVER_COMMAND="bash scripts/e2e-server.sh --build-arg APP_NAME=<project name> . -- <command that starts the API>"` and `API_BASE_URL=http://127.0.0.1:4000`. Two origins, sign-in callback: `AUTH_REDIRECT_URI` as in `playwright-web-e2e`.
 
 ## Common Failure Modes & Rollback
 - **Container exits at once**: configuration is missing or is not an origin; the message names the variable.

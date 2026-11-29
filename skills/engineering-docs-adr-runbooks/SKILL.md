@@ -73,7 +73,7 @@ Templates follow MADR 4 (`adr/madr`, `template/adr-template.md`): the field is `
    ```bash
    git ls-files '*.md' | xargs -n1 -I{} git log -1 --format='%as {}' -- {} | sort | head -30
    node <skill-dir>/scripts/check-doc-links.mjs docs README.md
-   git grep -nE ':[0-9]{4,5}\b|/health[a-z/]*' -- '*.md'     # compare with code and the manifest
+   git grep -nE ':[0-9]{4,5}|/health[a-z/]*' -- '*.md'     # compare with code and the manifest
    git grep -nhoE '(scripts/[A-Za-z0-9_./-]+|(npm|pnpm|yarn|bun) run [a-z:_-]+)' -- '*.md' | sort -u   # each must exist
    ```
 2. Show the list of wrong statements before editing.
