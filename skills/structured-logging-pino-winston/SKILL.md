@@ -121,12 +121,13 @@ Look up: `npm view pino version engines`, `npm view winston version engines`, `n
 ```bash
 node --run test:unit                              # or: npx vitest run src/logging
 node --test scripts/check-log-line.test.mjs scripts/find-log-calls.test.mjs
+canary="CANARY-$RANDOM$RANDOM$RANDOM"   # made up; must not appear in the log
 start=(node dist/main.js)   # the service's own start command: (bun src/index.ts), (npm start), ...
 "${start[@]}" > service.log & pid=$!   # with the service's variables set
-curl -s -o /dev/null --retry 15 --retry-delay 1 --retry-connrefused -H 'x-request-id: smoke-12345678' -H 'Authorization: Bearer CANARY-12345678' \
-  "http://127.0.0.1:${PORT:?}/health/live?token=CANARY-12345678"
+curl -s -o /dev/null --retry 15 --retry-delay 1 --retry-connrefused -H 'x-request-id: smoke-12345678' -H "Authorization: Bearer ${canary}" \
+  "http://127.0.0.1:${PORT:?}/health/live?token=${canary}"
 sleep 1; kill "$pid"
-node scripts/check-log-line.mjs --service "${OTEL_SERVICE_NAME:?}" --request-id smoke-12345678 --forbid CANARY-12345678 < service.log
+node scripts/check-log-line.mjs --service "${OTEL_SERVICE_NAME:?}" --request-id smoke-12345678 --forbid "$canary" < service.log
 ```
 
 A start command that forks (a package manager) may keep running after `kill`: start the runtime itself. The last command exits 1 and names the line and key otherwise. Delete `service.log`. With `log-aggregation` installed, run its `scripts/check-logs.sh` for this service.
