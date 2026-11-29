@@ -59,7 +59,8 @@ export function clientHeaders(upstream: Headers, requestId: string): Headers {
   const listed = perConnection(upstream);
   const out = new Headers(upstream); // keeps separate Set-Cookie lines
   for (const name of [...out.keys()]) {
-    if (HOP_BY_HOP.has(name) || listed.has(name)) out.delete(name);
+    // CORS is answered here: an upstream's own answer would replace the list of allowed origins and exposed headers.
+    if (HOP_BY_HOP.has(name) || listed.has(name) || name.startsWith('access-control-')) out.delete(name);
   }
   out.delete('content-length');
   out.set('x-request-id', requestId);

@@ -329,6 +329,20 @@ describe('health and errors', () => {
     expect([preflight.status, preflight.headers.get('access-control-allow-origin')]).toEqual([204, 'https://app.test']);
     expect(primary.seen.length).toBe(0);
   });
+  test('a listed origin can read the request ID and the retry headers, also when an upstream names its own', async () => {
+    const call = gateway({ CORS_ALLOWED_ORIGINS: 'https://app.test' });
+    const exposed = async (path: string, headers: Record<string, string> = {}) => {
+      const res = await call(path, { headers: { origin: 'https://app.test', ...headers } });
+      expect(res.headers.get('x-request-id')).toBeString();
+      return (res.headers.get('access-control-expose-headers') ?? '').split(/, */).sort();
+    };
+    const names = ['idempotent-replayed', 'retry-after', 'x-request-id'];
+    expect(await exposed('/api/v1/a')).toEqual(names);
+    expect(await exposed('/api/v1/a', { authorization: '' })).toEqual(names); // 401
+    primary.reply = () => Response.json({}, { headers: { 'access-control-expose-headers': 'etag', 'access-control-allow-origin': '*' } });
+    expect(await exposed('/api/v1/a')).toEqual(names);
+    expect((await call('/api/v1/a', { headers: { origin: 'https://evil.test' } })).headers.get('access-control-allow-origin')).toBeNull();
+  });
   test('bad configuration fails at startup', () => {
     for (const env of [{}, { PRIMARY_API_URL: 'ftp://x' }, { PRIMARY_API_URL: 'http://x', CANARY_WEIGHT: '101' }, { PRIMARY_API_URL: 'http://x', CORS_ALLOWED_ORIGINS: '*' }]) {
       expect(() => loadConfig(env)).toThrow();
