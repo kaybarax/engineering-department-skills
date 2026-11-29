@@ -202,6 +202,45 @@ accepts('text in a field above the password', flow('- tapOn:', '    above: Passw
 accepts('a switch that only has a secret name', 'appId: a.b.c\nenv:\n  SHOW_PASSWORD: "true"\n---\n- assertVisible: a\n');
 accepts('a comparison with a secret name', flow('- evalScript: ${output.same = output.password === "" }', ok));
 
+// Ordinary flows: names that say where a secret is and not what it is, and taps on something that is no field.
+const env = (name, value) => `appId: a.b.c\nenv:\n  ${name}: ${value}\n---\n- assertVisible: a\n`;
+for (const [name, value] of [['TOKEN_URL', 'https://id.test.example.com/token'], ['tokenUrl', '"http://10.0.2.2:8080/token?grant=code"'], ['PASSWORD_RESET_URL', '/reset'], ['TOKEN_ENDPOINT', '${BASE}/token'], ['PASSWORD_FIELD', 'password-input'], ['PASSWORD_FIELD_ID', 'login.password'], ['PIN_LABEL', 'Your PIN'], ['passwordId', 'pwd'], ['SECRET_QUESTION_ID', 'q-1']]) {
+  accepts(`env ${name}: ${value}`, env(name, value));
+}
+accepts('a script that keeps the address of a token service', flow('- evalScript: ${output.tokenUrl = "https://id.test.example.com/token"}', ok));
+accepts('a field id from a variable', 'appId: a.b.c\nenv:\n  PASSWORD_FIELD: password-input\n---\n- tapOn:\n    id: ${PASSWORD_FIELD}\n- inputText: ${MAESTRO_E2E_TEST_USER_PASSWORD}\n- assertVisible: a\n');
+for (const target of ['Boarding pass', 'Reset password', 'Reset your password', 'Continue without password', 'Send tokens', 'Pin chat', 'Unpin message', 'Sign in with a passcode', 'Change PIN', 'Season pass', 'Tokens', 'Get OTP', '{id: reset-password-button}', '{id: changePasswordLink}', '{text: Reset password, index: 0}', '{id: send_tokens}']) {
+  accepts(`text after a tap on ${target}`, flow(`- tapOn: ${target}`, '- inputText: Berlin', ok));
+}
+for (const [name, value] of [['TOKEN_URL', 'hunter2'], ['PASSWORD_URL', 'https://me:hunter2@example.com/'], ['TOKEN_URL', 'https://example.com/?access_token=hunter2'], ['TOKEN_URL', 'https://example.com/#token=hunter2'], ['CURL_TOKEN', 'hunter2'], ['URL_PASSWORD', 'hunter2'], ['FIELD_PASSWORD', 'hunter2'], ['PASSWORD_ID_VALUE', 'hunter2'], ['PASSWORD_VALID', 'hunter2'], ['ID_TOKEN', 'hunter2'], ['TOKEN_URL', '"hunter2 https://x"'], ['TOKEN_URL', '${A || "hunter2"}']]) {
+  test(`rejects a literal secret: env ${name}: ${value}`, () => {
+    const r = one(env(name, value));
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /literal secret/);
+    assert.doesNotMatch(r.out, /hunter2/);
+  });
+}
+const type = '- inputText: hunter2';
+for (const [name, ...lines] of [
+  ['a name for a field that holds the secret itself', '- tapOn: Password', '- inputText: ${PASSWORD_FIELD}', '- runFlow:', '    file: s.yaml', '    env:', '      PASSWORD_FIELD: hunter2'],
+  ['a name for an id that is pasted', '- tapOn: Password', '- setClipboard: ${passwordId}', '- pasteText', '- runFlow: {file: s.yaml, env: {passwordId: hunter2}}'],
+  ['a button tapped with the cursor in the field', '- tapOn: Password', '- tapOn: Send tokens', type],
+  ['a button of the field tapped with the cursor in the field', '- tapOn: Password', '- tapOn: {id: password-visibility-button}', type],
+  ['a field below a title with an action', '- tapOn:', '    below: Reset password', type],
+  ['a field and a title with an action', '- tapOn: {id: password, text: Reset password}', type],
+  ['a name for a field that is defined elsewhere', '- tapOn: Password', '- inputText: ${E2E_PASSWORD_FIELD}', '# hunter2'],
+  ['a script that keeps the secret as a field', '- evalScript: ${output.passwordField = "hunter2"}'],
+  ['a script with the secret in the address', '- evalScript: ${output.tokenUrl = "hunter2"}'],
+  ...['{id: reset-password-input}', '{id: reset-password-confirm}', '{id: change-password-new}', '{id: send-tokens-field}', 'Enter password', 'Your password', 'New password', 'Confirm password', 'Create password', 'Password (without spaces)', 'PIN code', 'Pin', 'Enter your PIN', '{id: user-pass}', '{id: db_pass}', 'Pass', 'Access token', 'API key', '{id: pin-entry}', '{id: login-password}', '{id: signIn.password}', '{id: unlock-pin}', '{id: boarding-password}', '"(Reset )?password"', 'One-time password'].map((t) => [t, `- tapOn: ${t}`, type]),
+]) {
+  test(`rejects a literal secret: ${name}`, () => {
+    const r = one(flow(...lines, ok));
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /literal secret/);
+    assert.doesNotMatch(r.out, /hunter2/);
+  });
+}
+
 for (const value of ['${900000}', '\n      900000', '"900000"', '9e5', '0xDBBA0', '+60000', '${MAESTRO_LIMIT}', "'900_000'", '']) {
   rejects(`a wait written as ${JSON.stringify(value)}`, flow('- extendedWaitUntil:', '    visible: Welcome', `    timeout: ${value}`.trimEnd(), ok), /900000 ms|plain number/);
 }

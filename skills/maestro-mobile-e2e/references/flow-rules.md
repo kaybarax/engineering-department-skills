@@ -18,7 +18,8 @@ The rules are static. They do not see:
 
 - JavaScript files of `runScript`: their waits, requests and secrets.
 - The value of a variable: `assertVisible: ${X}` with `X: ".*"`, or a condition such as `${output.a == output.a}`.
-- Which field has the focus. A literal is a problem after a tap on a name such as `password`, `pwd`, `pin` or `token`, until another element is tapped, or Tab or Enter is pressed after typing. Not seen: a field reached with Tab, a tap by coordinates, a field named in another language, a tap in one file and the text in another. `Forgot password?` is a link, not a field; `Show password` leaves the focus where it was.
+- Which field has the focus. A literal is a problem after a tap on a name such as `password`, `pwd`, `pin` or `token`, until another element is tapped, or Tab or Enter is pressed after typing. Not seen: a field reached with Tab, a tap by coordinates, a field named in another language, a tap in one file and the text in another. `Forgot password?` is a link, not a field; `Show password` leaves the focus where it was. So do whole texts such as `Reset password`, `Send tokens`, `Continue without password`, `Pin chat` and `Boarding pass`: they are no field.
+- A secret under a name that ends in `_URL`, `_URI`, `_ENDPOINT`, `_FIELD`, `_ID`, `_LABEL`, `_SELECTOR` or `_PLACEHOLDER`: such a name says where the secret is. The value of the first three must be an address without a user or a secret, and none may be typed into a secret field.
 - Secrets in other words, or split over several variables. Use a secret scanner as well.
 - The total of many short waits, for example inside `repeat`.
 - Whether an assertion says enough. A very wide expression can pass when it does not match two unrelated sample texts.

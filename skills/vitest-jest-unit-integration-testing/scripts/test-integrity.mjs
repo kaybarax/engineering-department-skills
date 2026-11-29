@@ -584,12 +584,41 @@ function checkConfig(file) {
   if (retries && (isCy || !failOnFlaky)) report(file, retries, 'retry', 'retries without failOnFlakyTests hide flakiness');
 }
 
-const SCRIPT_BYPASS = /--passWithNoTests|--pass-with-no-tests|--allowOnly(?!=false)|--retr(y|ies)[= ]?[1-9]|CYPRESS_RETRIES=["']?(\{[^}]*)?[1-9]|(--config[= ]|\bcy(press)?\b[^|;&]*\s-c[= ]?)[^|;&]*?\bretries\\?["']?\s*[=:]\s*(\{[^}]*)?[1-9]|--dangerouslyIgnoreUnhandledErrors|\|\|\s*(true|exit 0|:)(\s|$)|;\s*(true|exit 0)\s*$/;
+const SCRIPT_BYPASS = /--passWithNoTests|--pass-with-no-tests|--allowOnly(?!=false)|--retr(y|ies)[= ]?[1-9]|CYPRESS_RETRIES=["']?(\{[^}]*)?[1-9]|(--config[= ]|\bcy(press)?\b[^|;&]*\s-c[= ]?)[^|;&]*?\bretries\\?["']?\s*[=:]\s*(\{[^}]*)?[1-9]|--dangerouslyIgnoreUnhandledErrors/;
+const SWALLOWS = /\|\|\s*(true|exit 0|:)(\s|$)|;\s*(true|exit 0)\s*$/;
 const CYPRESS_VARIABLE_RETRIES = /\bcypress_retries=["']?(\{[^}]*)?[1-9]/i;
 const CYPRESS_CONFIG_FILE = /\b(cy(press)?(-run(\.mjs)?)?)\s[^|;&]*?(--config-file\b|\s-C\b)/; // another config file than the one that is checked
 // A part of a command that runs tests or a gate, not one that prepares them.
-const RUNS = /\b(vitest|jest|mocha|ava|playwright\s+test|(cypress|cy)[\s:]+run\b|cypress-run|node\s+(--?\S+\s+)*--test\b|bun\s+test|test-integrity|check-tests|verify\.sh|stryker)|\b(npm|pnpm|yarn|bun|npx|node\s+--run)\s+(-\S+\s+|run\s+|exec\s+)*[\w:./-]*(test|e2e|verify|cy:)|^t(est)?:/;
-const PREPARES = /\b(cypress|playwright|vitest|jest)\s+(install|install-deps|verify|cache|info|version|init|--version|--help)\b|\b(npm|pnpm|yarn|bun)\s+(install|i|ci|add)\b|^\s*(echo|printf|mkdir|rm|cp|docker)\b/;
+const RUNS = /\b(vitest|jest|mocha|ava|playwright\s+test|(cypress|cy)[\s:]+run\b|cypress-run|node\s+(--?\S+\s+)*--test\b|bun\s+test|test-integrity|check-tests|verify\.sh|stryker|start-(server-and-)?test\b)|^t:/;
+const RUNS_SCRIPT = /\b(?:npm|pnpm|yarn|bun|npx|node\s+--run)\s+(?:-\S+\s+|run\s+|exec\s+)*([\w:./-]+)|^(test:\S+)/g;
+const PREPARES = /\b(cypress|playwright|vitest|jest)\s+(install|install-deps|verify|cache|info|version|init|--version|--help)\b|\b(npm|pnpm|yarn|bun)\s+(install|i|ci|add)\b|^\s*(echo|printf|mkdir|rm|rimraf|cp|mv|touch|docker|sleep|cat|head|tail|less|lsof|fuser|(xargs\s+(-\S+\s+)*)?(kill|pkill|killall|kill-port)|open|xdg-open|git\s+(log|show|status|fetch|pull|clean|stash)|(npm|pnpm|yarn|bun)\s+(view|info|show|ls|list|outdated))(?![\w-])/;
+
+// Names are compared word by word: "unit-test", "test:ci" and "unitTest" run tests, "latest" and "contest" do not.
+const nameWords = (name) => name.replace(/([a-z\d])([A-Z])/g, '$1-$2').toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
+const OTHER_WORD = /^((la|grea|fas|shor|smar|ligh|brigh|stric)test|(con|pro|at|de)test\w*|test(imon|ament|net|flight)\w*|e2ee)$/;
+const TEST_WORD = /test|e2e|^(pre|post|re)?verif/;
+/** The script starts, fills, opens or stops something that tests use: start:e2e, test:seed. What it really runs is still judged. */
+const servesTests = (words) => /^(start|serve|server|dev|build|install|prepare|kill|stop|seed|clean|open|reset|setup|teardown)$/.test(words[0] ?? '')
+  || /^(kill|stop|seed|up|down|clean|cleanup|open|reset|setup|teardown)$/.test(words.at(-1) ?? '');
+const hasWord = (words, word) => words.some((w) => word.test(w) && !OTHER_WORD.test(w));
+const isTestName = (name, word = TEST_WORD) => !servesTests(nameWords(name)) && hasWord(nameWords(name), word);
+let scriptBodies = new Map(); // script name -> its commands, in the package that is read or (for a gate) in all packages
+/** Does this part of a command run tests or a gate, itself or through a script? */
+function runsTests(text, seen = new Set()) {
+  if (PREPARES.test(text)) return false;
+  if (RUNS.test(text)) return true;
+  return [...text.matchAll(RUNS_SCRIPT)].some((m) => {
+    const name = m[1] ?? m[2];
+    if (isTestName(name) || /(^|[/.])cy:(?!open)/.test(name)) return true;
+    if (seen.has(name) || !hasWord(nameWords(name), TEST_WORD)) return false; // start:e2e
+    seen.add(name);
+    return (scriptBodies.get(name) ?? []).some((cmd) => shellParts(cmd).some((p) => runsTests(p.text, seen)));
+  });
+}
+/** A part that only prepares or cleans up, so its result says nothing about the tests. */
+const prepares = (text) => PREPARES.test(text) || (!runsTests(text) && [...text.matchAll(RUNS_SCRIPT)].some((m) => servesTests(nameWords(m[1] ?? m[2]))));
+/** Any word of a part names tests: run-tests.sh, "go test". */
+const mentionsTests = (text) => text.split(/[\s"'`]+/).some((w) => !w.includes('=') && isTestName(w.replace(/\.[cm]?[jt]sx?$|\.(sh|py)$/, '')));
 
 /** Splits a shell command at its operators, outside quotes and $( ). Each part knows its depth in ( ) or { } and the operator after it. */
 function shellParts(cmd) {
@@ -630,10 +659,10 @@ function shellParts(cmd) {
 }
 const FAILS = /^(exit\s+("?\$[\w{]|[1-9])|return\s+("?\$[\w{]|[1-9])|false\b)/;
 /** Why the exit code of a test run in this command is lost, or null. named: the script's own name says that it runs tests. */
-function losesExitCode(cmd, { named = false, pipefail = false, errexit = false, whole = cmd } = {}) {
+function losesExitCode(cmd, { named = false, pipefail = false, errexit = false, whole = cmd, after = [] } = {}) {
   const parts = shellParts(cmd);
   const piped = pipefail || /set\s+-\S*o\s+pipefail|set\s+-o\s+pipefail|bash\s+(-\S+\s+)*-\S*o\s+pipefail/.test(cmd);
-  const explicit = parts.some((p) => RUNS.test(p.text) && !PREPARES.test(p.text));
+  const explicit = parts.some((p) => runsTests(p.text));
   for (const [i, part] of parts.entries()) {
     const quoted = part.text.match(/"(?:[^"\\]|\\.)*"|'[^']*'/g) ?? [];
     for (const q of quoted) {
@@ -642,7 +671,7 @@ function losesExitCode(cmd, { named = false, pipefail = false, errexit = false, 
         if (inner) return inner;
       }
     }
-    const runs = explicit ? RUNS.test(part.text) && !PREPARES.test(part.text) : named && !PREPARES.test(part.text);
+    const runs = explicit ? runsTests(part.text) : named && !prepares(part.text);
     if (!runs) continue;
     if (/^!\s/.test(part.text)) return '"!" turns a failure into a pass';
     let k = i;
@@ -657,7 +686,8 @@ function losesExitCode(cmd, { named = false, pipefail = false, errexit = false, 
       const judged = kept && new RegExp(`(\\bexit\\s+"?|\\[\\[?\\s+"?)\\$\\{?${kept}\\b|\\(\\(\\s*${kept}\\b`).test(whole);
       if (!FAILS.test(last) && !judged) return '"||" turns a failure into a pass';
     }
-    if (op === '&' && !parts.slice(k + 1).some((p) => /^wait\b/.test(p.text) || RUNS.test(p.text))) return 'a run in the background is never judged';
+    if (op === '&' && !parts.slice(k + 1).some((p) => /^wait\b/.test(p.text) || RUNS.test(p.text))
+      && !waitedFor(parts.slice(k + 1), after, { pipefail, errexit, whole })) return 'a run in the background is never judged';
     if (op === ';' && !errexit && parts[k + 1]) {
       const last = parts.at(-1).text;
       const kept = /^exit\s+"?\$(?!\?)[\w{]/.test(last) || (k + 1 === parts.length - 1 && /^exit\s+"?\$\?/.test(last));
@@ -667,34 +697,74 @@ function losesExitCode(cmd, { named = false, pipefail = false, errexit = false, 
   return null;
 }
 
+/**
+ * A later line of a gate takes the result of the run in the background: pid=$! directly after it, then wait "$pid" (or wait $!
+ * before another background job), and the result of that wait is kept. A wait without a process is always successful.
+ */
+function waitedFor(rest, lines, { errexit, ...options }) {
+  const all = [rest, ...lines.map(shellParts)].flatMap((parts, n) => parts.map((part, i) => ({ ...part, n, before: parts[i - 1], lastInLine: i === parts.length - 1 })));
+  const pid = /^(?:(?:local|declare|readonly)\s+)?(\w+)=["']?\$!["']?$/.exec(all[0]?.text ?? '')?.[1];
+  if (pid) all.shift();
+  const takes = new RegExp(`^(if\\s+)?(!\\s+)?wait\\s+([^;]*\\s)?"?\\$(${pid ? `\\{?${pid}\\}?` : '!'})"?$`);
+  for (const { text, op, n, before, lastInLine } of all) {
+    if (pid && new RegExp(`^((local|declare|readonly)\\s+)?${pid}=`).test(text)) return false;
+    const always = !/^(&&|\|\|)$/.test(before?.op ?? '') || /^wait\b/.test(before.text);
+    if (takes.test(text) && always) {
+      if (n === 0) return !/^!\s/.test(text);
+      const following = lines.slice(n).find((l) => l.trim());
+      if (!errexit && following && lastInLine && !/^if\b/.test(text) && !/=\$\?|^exit\s+"?\$\?/.test(following)) return false;
+      return !losesExitCode(lines[n - 1].replace(/\bwait\s+[^;|&)]*/, 'vitest run '), { errexit, ...options });
+    }
+    if (!pid && op === '&') return false;
+  }
+  return false;
+}
+
+const packages = [];
 for (const f of files.filter((x) => path.basename(x) === 'package.json')) {
   let pkg;
   try { pkg = JSON.parse(readFileSync(path.join(root, f), 'utf8')); } catch (e) {
     problems.push(`${f}:1 parse-error: ${e.message}`);
     continue;
   }
-  for (const [name, cmd] of Object.entries(pkg.scripts ?? {})) {
-    if (typeof cmd !== 'string') continue;
-    const named = /test|e2e|verify|coverage|\bci\b|^cy(press)?\b/.test(name);
-    const weak = (/test|e2e|verify|coverage|cypress[- ]run|\bci\b/.test(`${name} ${cmd}`) && SCRIPT_BYPASS.test(cmd))
+  const scripts = Object.entries(pkg?.scripts ?? {}).filter(([, cmd]) => typeof cmd === 'string');
+  packages.push([f, scripts]);
+}
+function bodiesOf(list) {
+  const bodies = new Map();
+  for (const [name, cmd] of list) bodies.set(name, [...(bodies.get(name) ?? []), cmd]);
+  return bodies;
+}
+for (const [f, scripts] of packages) {
+  scriptBodies = bodiesOf(scripts);
+  for (const [name, cmd] of scripts) {
+    const words = nameWords(name);
+    const named = isTestName(name, /test|e2e|^(pre|post|re)?verif|coverage|^ci$/) || (/^cy(press)?$/.test(words[0] ?? '') && !servesTests(words));
+    const aboutTests = /test|e2e|verify|coverage|cypress[- ]run|\bci\b/.test(`${name} ${cmd}`);
+    const swallowed = SWALLOWS.test(cmd) && aboutTests && (/\bcypress[- ]run\b/.test(cmd)
+      || shellParts(cmd).some((p) => !/^(true|exit 0|:)$/.test(p.text) && !prepares(p.text) && (named || runsTests(p.text) || mentionsTests(p.text))));
+    const weak = (aboutTests && SCRIPT_BYPASS.test(cmd)) || swallowed
       || CYPRESS_VARIABLE_RETRIES.test(cmd) || CYPRESS_CONFIG_FILE.test(cmd) || (/\bcy(press)?\s+run\b/.test(cmd) && SCRIPT_BYPASS.test(cmd.replace(/\|\|.*$/, '')));
     const lost = losesExitCode(cmd, { named });
     if (weak || lost) problems.push(`${f}:1 weak-script: "${name}": ${cmd}${lost ? ` (${lost})` : ''}`);
   }
 }
+scriptBodies = bodiesOf(packages.flatMap(([, scripts]) => scripts));
 for (const f of files.filter((x) => /(^|\/)scripts\/verify\.d\/[^/]+\.sh$/.test(x))) {
   if (!statSync(path.join(root, f)).isFile()) continue;
   const text = readFileSync(path.join(root, f), 'utf8');
   const strict = { pipefail: /^\s*set\s[^\n]*pipefail/m.test(text) && !/set \+o pipefail/.test(text), errexit: /^\s*set\s+(-\w*e|-o errexit)/m.test(text) && !/set \+\w*e/.test(text), whole: text };
   let begun = '';
+  const lines = []; // without comments, continued lines joined
   text.split('\n').forEach((line, i) => {
     if (/^\s*#/.test(line)) return;
     const l = begun + line;
     begun = line.endsWith('\\') ? `${l.slice(0, -1)} ` : '';
-    if (begun) return;
-    const code = l.replace(/\s#\s.*$/, '');
-    const lost = losesExitCode(code, strict);
-    if (SCRIPT_BYPASS.test(l) || CYPRESS_VARIABLE_RETRIES.test(l) || CYPRESS_CONFIG_FILE.test(l) || lost) problems.push(`${f}:${i + 1} weak-script: ${l.trim()}${lost ? ` (${lost})` : ''}`);
+    if (!begun) lines.push({ l, i, code: l.replace(/\s#\s.*$/, '') });
+  });
+  lines.forEach(({ l, i, code }, n) => {
+    const lost = losesExitCode(code, { ...strict, after: lines.slice(n + 1).map((x) => x.code) });
+    if (SCRIPT_BYPASS.test(l) || SWALLOWS.test(l) || CYPRESS_VARIABLE_RETRIES.test(l) || CYPRESS_CONFIG_FILE.test(l) || lost) problems.push(`${f}:${i + 1} weak-script: ${l.trim()}${lost ? ` (${lost})` : ''}`);
   });
 }
 const cypress = cypressFiles();
