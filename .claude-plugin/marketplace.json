@@ -6,10 +6,46 @@
   },
   "plugins": [
     {
-      "name": "engineering-department-skills",
-      "source": "./",
-      "description": "Agent Skills for a software engineering department: process, build, deploy and operate, for new and existing projects.",
-      "category": "engineering"
+      "name": "eng-dept-core",
+      "source": "./plugins/eng-dept-core",
+      "description": "Engineering process skills: specification, planning, test-first work, debugging, review, completion checks and shared project contracts.",
+      "category": "development"
+    },
+    {
+      "name": "eng-dept-web-mobile",
+      "source": "./plugins/eng-dept-web-mobile",
+      "description": "Skills for web and mobile front ends and design systems: project setup, shared components, performance and release builds.",
+      "category": "development"
+    },
+    {
+      "name": "eng-dept-backend-data",
+      "source": "./plugins/eng-dept-backend-data",
+      "description": "Skills for APIs, gateways, databases, queues, workers and AI agent services, from setup to safe schema changes.",
+      "category": "development"
+    },
+    {
+      "name": "eng-dept-infra",
+      "source": "./plugins/eng-dept-infra",
+      "description": "Skills for containers, infrastructure as code and deployment to cloud platforms, Kubernetes and virtual servers.",
+      "category": "development"
+    },
+    {
+      "name": "eng-dept-ops-security",
+      "source": "./plugins/eng-dept-ops-security",
+      "description": "Skills for logging, tracing, error monitoring, secrets, threat modelling, supply-chain security, backups and incident response.",
+      "category": "development"
+    },
+    {
+      "name": "eng-dept-quality",
+      "source": "./plugins/eng-dept-quality",
+      "description": "Skills for automated tests, linting, formatting, workspace layout and continuous integration, with checks that can fail.",
+      "category": "development"
+    },
+    {
+      "name": "eng-dept-blockchain",
+      "source": "./plugins/eng-dept-blockchain",
+      "description": "Skills for smart contract development, testing and review on several networks, and for services that read from them.",
+      "category": "development"
     }
   ]
 }

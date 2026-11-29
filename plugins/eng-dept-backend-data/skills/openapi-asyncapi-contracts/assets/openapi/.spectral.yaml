@@ -1,0 +1,30 @@
+extends: ["spectral:oas"]
+rules:
+  operation-operationId: error
+  operation-description: error
+  operation-tag-defined: error
+  oas3-unused-component: error
+  error-response:
+    description: Every operation under /api/ needs a default response that is a reference to the shared Error response.
+    severity: error
+    given: $.paths[?(@property.match(/^\/api\//))][get,put,post,delete,patch].responses
+    resolved: false
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          required: [default]
+          properties:
+            default:
+              type: object
+              required: [$ref]
+              properties: { $ref: { const: "#/components/responses/Error" } }
+  versioned-paths:
+    description: Paths start with /api/v<major>/ or /health/.
+    severity: error
+    given: $.paths
+    then:
+      field: "@key"
+      function: pattern
+      functionOptions: { match: "^/(api/v[0-9]+|health)/" }

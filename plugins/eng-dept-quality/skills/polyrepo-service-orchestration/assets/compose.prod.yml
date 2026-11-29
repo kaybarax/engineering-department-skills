@@ -1,0 +1,12 @@
+# Every image is pinned by the digest CI verified. Only the edge publishes ports.
+services:
+  edge:
+    ports: ['80:80', '443:443', '443:443/udp']
+  gateway:
+    image: ${IMAGE_REGISTRY:?}/gateway@${GATEWAY_IMAGE_DIGEST:?}
+  api:
+    image: ${IMAGE_REGISTRY:?}/api@${API_IMAGE_DIGEST:?}
+  worker:
+    image: ${IMAGE_REGISTRY:?}/worker@${WORKER_IMAGE_DIGEST:?}
+  migrator:
+    image: ${IMAGE_REGISTRY:?}/migrator@${MIGRATOR_IMAGE_DIGEST:?}

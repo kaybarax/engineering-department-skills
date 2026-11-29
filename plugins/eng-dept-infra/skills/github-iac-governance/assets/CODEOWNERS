@@ -1,0 +1,14 @@
+# Copy to .github/CODEOWNERS and replace the owner with a real person or team that has write access: a line whose owner
+# has none is ignored by GitHub. Check it: gh api repos/<owner>/<repo>/codeowners/errors
+# These files decide what "approved" means, so whoever may change them may approve themselves.
+/.github/                   <verify: owner, for example @org/platform>
+/scripts/verify.sh          <verify: owner>
+/scripts/verify.d/          <verify: owner>
+/scripts/release-gate.sh    <verify: owner>
+/scripts/copy-image.sh      <verify: owner>
+/scripts/unpack-build.sh    <verify: owner>
+/scripts/check-*            <verify: owner>
+/engineering-manifest.json  <verify: owner>
+/quality-baseline.json      <verify: owner>
+/quarantine.json            <verify: owner>
+/infra/                     <verify: owner>

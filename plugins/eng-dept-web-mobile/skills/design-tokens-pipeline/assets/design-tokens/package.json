@@ -1,0 +1,29 @@
+{
+  "name": "@acme/design-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "files": ["dist"],
+  "sideEffects": ["**/*.css"],
+  "exports": {
+    ".": { "types": "./dist/tokens/tokens.d.ts", "default": "./dist/tokens/tokens.js" },
+    "./react-native": {
+      "types": "./dist/tokens/react-native/tokens.d.ts",
+      "default": "./dist/tokens/react-native/tokens.js"
+    },
+    "./variables.css": "./dist/tokens/variables.css",
+    "./tailwind-theme.css": "./dist/tokens/tailwind-theme.css",
+    "./daisyui-themes.css": "./dist/tokens/daisyui-themes.css"
+  },
+  "scripts": {
+    "tokens:build": "node scripts/build-tokens.mjs",
+    "tokens:validate": "node scripts/build-tokens.mjs --validate-only",
+    "tokens:check": "node scripts/build-tokens.mjs --check",
+    "test": "node --test",
+    "prepack": "node scripts/build-tokens.mjs"
+  },
+  "peerDependencies": { "daisyui": "^5.0.0" },
+  "peerDependenciesMeta": { "daisyui": { "optional": true } },
+  "devDependencies": { "style-dictionary": "5.8.0" }
+}

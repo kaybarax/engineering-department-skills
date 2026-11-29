@@ -1,0 +1,115 @@
+# Copy to .github/workflows/deploy-eas.yml
+# Deploys a commit that release-gate.yml accepted: CI green, environment protected. No lint or test steps.
+# The gate and its settings belong to deployable-service-contract; nothing about CI is repeated here.
+# Manual only: EAS builds, updates and store submissions use paid quota or reach users.
+name: deploy-eas
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target
+        type: choice
+        options: [preview, production]
+        default: preview
+      commit:
+        description: Full SHA of a commit with a green CI run
+        type: string
+        required: true
+      action:
+        description: build = binary only, build-and-submit = binary to the store track, update = over-the-air JavaScript
+        type: choice
+        options: [build, build-and-submit, update]
+        default: build
+      platform:
+        type: choice
+        options: [all, ios, android]
+        default: all
+permissions: {}
+jobs:
+  gate:
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      environment: ${{ inputs.environment }}
+      commit: ${{ inputs.commit }}
+  deploy:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: ${{ needs.gate.outputs.environment }}
+    concurrency:
+      group: deploy-eas-${{ needs.gate.outputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      EAS_CLI: eas-cli@27.11.0
+      # Profile, channel and EAS environment all have the same name as the GitHub environment.
+      TARGET: ${{ needs.gate.outputs.environment }}
+      COMMIT: ${{ needs.gate.outputs.commit }}
+      ACTION: ${{ inputs.action }}
+      PLATFORM: ${{ inputs.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ${{ hashFiles('.node-version') != '' && '.node-version' || hashFiles('.nvmrc') != '' && '.nvmrc' || 'package.json' }}
+      - name: Install dependencies
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile
+          elif [ -f package-lock.json ]; then npm ci
+          else echo "::error::no pnpm-lock.yaml or package-lock.json; add the install command for this project"; exit 1; fi
+      - name: Check that eas.json maps this environment to the channel of the same name
+        working-directory: ${{ vars.APP_DIR || '.' }}
+        run: |
+          set -euo pipefail
+          [ "$ACTION" != build-and-submit ] || [ "$TARGET" = production ] || { echo "::error::submit is production only"; exit 1; }
+          jq -e --arg p "$TARGET" '.build[$p].channel == $p' eas.json >/dev/null ||
+            { echo "::error::eas.json build.${TARGET}.channel must be '${TARGET}'"; exit 1; }
+      - id: build
+        name: Build and wait for the result
+        if: inputs.action != 'update'
+        working-directory: ${{ vars.APP_DIR || '.' }}
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/builds.json"
+          npx --yes "$EAS_CLI" build --platform "$PLATFORM" --profile "$TARGET" --wait --json --non-interactive \
+            --message "$COMMIT" >"$out"
+          jq -r '.[] | "\(.platform) \(.status) \(.id)"' "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          want=1; if [ "$PLATFORM" = all ]; then want=2; fi
+          jq -e --argjson n "$want" --arg c "$COMMIT" \
+            'length == $n and all(.[]; .status == "FINISHED" and .gitCommitHash == $c)' "$out" >/dev/null ||
+            { echo "::error::a build is missing, unfinished or from another commit"; exit 1; }
+      - name: Submit the finished builds
+        if: inputs.action == 'build-and-submit'
+        working-directory: ${{ vars.APP_DIR || '.' }}
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          jq -r '.[] | "\(.platform | ascii_downcase) \(.id)"' "${RUNNER_TEMP}/builds.json" >"${RUNNER_TEMP}/ids"
+          while read -r platform id; do
+            npx --yes "$EAS_CLI" submit --platform "$platform" --id "$id" --profile production --wait --non-interactive </dev/null
+          done <"${RUNNER_TEMP}/ids"
+      - name: Publish the over-the-air update
+        if: inputs.action == 'update'
+        working-directory: ${{ vars.APP_DIR || '.' }}
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx --yes "$EAS_CLI" update --channel "$TARGET" --environment "$TARGET" --platform "$PLATFORM" \
+            --message "$COMMIT" --json --non-interactive >"${RUNNER_TEMP}/update.json"
+          jq -e 'length > 0' "${RUNNER_TEMP}/update.json" >/dev/null || { echo "::error::no update was published"; exit 1; }
+          jq -r '.[] | "\(.platform) runtime \(.runtimeVersion) group \(.group)"' "${RUNNER_TEMP}/update.json" | tee -a "$GITHUB_STEP_SUMMARY"

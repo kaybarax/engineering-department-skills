@@ -1,0 +1,84 @@
+# Copy to .github/workflows/release-gate.yml. The one gate in front of every build, deploy and release workflow.
+# Rules live in scripts/release-gate.sh, settings in .github/release-gate.json. A new rule is added there, not in callers.
+# Callers grant this job: actions, attestations, contents and packages, all read.
+name: release-gate
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: deploy (environment and commit) or build (images for the commit this run is on)
+        type: string
+        default: deploy
+      environment:
+        type: string
+        default: ""
+      commit:
+        description: Full SHA. Empty means the commit this run is on
+        type: string
+        default: ""
+      service:
+        description: Key under "services" in .github/release-gate.json. Empty is allowed when there is exactly one
+        type: string
+        default: ""
+      image:
+        description: true when the caller deploys an image; image_digest is then required and its attestation is verified
+        type: boolean
+        default: false
+      image_digest:
+        type: string
+        default: ""
+    outputs:
+      environment:
+        value: ${{ jobs.gate.outputs.environment }}
+      commit:
+        value: ${{ jobs.gate.outputs.commit }}
+      service:
+        value: ${{ jobs.gate.outputs.service }}
+      image:
+        description: registry/service@sha256:..., set only after its attestation was verified
+        value: ${{ jobs.gate.outputs.image }}
+      services:
+        description: "mode build: JSON list of {service, context, dockerfile, platforms, target, image}"
+        value: ${{ jobs.gate.outputs.services }}
+      on_default_branch:
+        value: ${{ jobs.gate.outputs.on_default_branch }}
+permissions: {}
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: read
+    outputs:
+      environment: ${{ steps.gate.outputs.environment }}
+      commit: ${{ steps.gate.outputs.commit }}
+      service: ${{ steps.gate.outputs.service }}
+      image: ${{ steps.gate.outputs.image }}
+      services: ${{ steps.gate.outputs.services }}
+      on_default_branch: ${{ steps.gate.outputs.on_default_branch }}
+    steps:
+      # The commit of this run, never the commit to deploy: the gate must not come from the code it judges.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Registry login (to read the image manifest)
+        if: inputs.image
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - id: gate
+        name: Check environment, commit and image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GATE_MODE: ${{ inputs.mode }}
+          GATE_ENVIRONMENT: ${{ inputs.environment }}
+          GATE_COMMIT: ${{ inputs.commit }}
+          GATE_SERVICE: ${{ inputs.service }}
+          GATE_IMAGE: ${{ inputs.image }}
+          GATE_DIGEST: ${{ inputs.image_digest }}
+        run: bash scripts/release-gate.sh

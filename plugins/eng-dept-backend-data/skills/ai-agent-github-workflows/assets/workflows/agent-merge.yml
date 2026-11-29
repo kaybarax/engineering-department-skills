@@ -1,0 +1,60 @@
+# Started by a person for one exact commit. Refuses unless a human approved that commit and every check passed on it.
+name: agent-merge
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number
+        required: true
+        type: string
+      head_sha:
+        description: Full SHA of the head commit you reviewed
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: agent-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: vars.AGENT_MERGE_ENABLED == 'true' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: agent-merge
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_SHA: ${{ inputs.head_sha }}
+          REQUIRED_CHECKS: ${{ vars.AGENT_REQUIRED_CHECKS }}
+          REQUIRED_CHECKS_APP_ID: ${{ vars.AGENT_REQUIRED_CHECKS_APP_ID }}
+          AGENT_MERGE_ENABLED: ${{ vars.AGENT_MERGE_ENABLED }}
+          AGENT_APP_LOGIN: ${{ vars.AGENT_APP_LOGIN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node .github/agent/merge-guard.mjs
+      - id: app # App token: a merge made with the built-in token would not start workflows on the default branch
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AGENT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Merge exactly this commit
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_SHA: ${{ inputs.head_sha }}
+        run: gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$EXPECTED_SHA"

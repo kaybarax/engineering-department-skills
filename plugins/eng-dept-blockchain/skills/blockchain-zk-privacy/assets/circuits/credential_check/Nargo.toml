@@ -1,0 +1,9 @@
+[package]
+name = "credential_check"
+type = "bin"
+authors = [""]
+compiler_version = ">=1.0.0"
+
+[dependencies]
+# Pinned tag. circomlib-compatible Poseidon over BN254, so an issuer can build the same tree off chain.
+poseidon = { tag = "v0.4.0", git = "https://github.com/noir-lang/poseidon" }

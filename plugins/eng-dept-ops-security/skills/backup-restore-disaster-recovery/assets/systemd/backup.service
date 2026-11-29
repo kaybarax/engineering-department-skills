@@ -1,0 +1,19 @@
+[Unit]
+Description=Encrypted off-host database backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=backup
+# Contains paths and names only; secrets are files readable by this user.
+EnvironmentFile=/etc/backup/backup.env
+ExecStart=/opt/backup/backup.sh
+TimeoutStartSec=2h
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+CacheDirectory=restic
+Environment=RESTIC_CACHE_DIR=/var/cache/restic
+ReadWritePaths=/var/lib/node_exporter/textfile_collector

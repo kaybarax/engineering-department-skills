@@ -1,0 +1,74 @@
+{
+  "color": {
+    "$type": "color",
+    "canvas": {
+      "$value": "{core.color.white}"
+    },
+    "surface": {
+      "$value": "{core.color.neutral.50}"
+    },
+    "surface-raised": {
+      "$value": "{core.color.neutral.100}"
+    },
+    "content": {
+      "$value": "{core.color.neutral.900}"
+    },
+    "content-muted": {
+      "$value": "{core.color.neutral.600}"
+    },
+    "outline": {
+      "$value": "{core.color.neutral.500}"
+    },
+    "focus": {
+      "$value": "{core.color.blue.700}"
+    },
+    "neutral": {
+      "$value": "{core.color.neutral.800}"
+    },
+    "on-neutral": {
+      "$value": "{core.color.white}"
+    },
+    "primary": {
+      "$value": "{core.color.blue.700}"
+    },
+    "on-primary": {
+      "$value": "{core.color.white}"
+    },
+    "secondary": {
+      "$value": "{core.color.violet.700}"
+    },
+    "on-secondary": {
+      "$value": "{core.color.white}"
+    },
+    "accent": {
+      "$value": "{core.color.teal.700}"
+    },
+    "on-accent": {
+      "$value": "{core.color.white}"
+    },
+    "info": {
+      "$value": "{core.color.sky.700}"
+    },
+    "on-info": {
+      "$value": "{core.color.white}"
+    },
+    "success": {
+      "$value": "{core.color.green.700}"
+    },
+    "on-success": {
+      "$value": "{core.color.white}"
+    },
+    "warning": {
+      "$value": "{core.color.amber.700}"
+    },
+    "on-warning": {
+      "$value": "{core.color.white}"
+    },
+    "error": {
+      "$value": "{core.color.red.700}"
+    },
+    "on-error": {
+      "$value": "{core.color.white}"
+    }
+  }
+}

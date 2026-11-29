@@ -1,0 +1,60 @@
+asyncapi: 3.1.0
+info:
+  title: Example events
+  version: 1.0.0
+  description: Replace the example event; keep the envelope.
+  contact: { name: Event owners, url: https://example.com, email: owners@example.com }
+  license: { name: UNLICENSED, url: https://example.com }
+  tags: [{ name: items, description: Item events }]
+defaultContentType: application/json
+servers:
+  local:
+    host: 127.0.0.1:6379
+    protocol: redis
+    description: Local stack
+channels:
+  itemCreated:
+    address: item.created.v1
+    description: One message per created item.
+    messages:
+      itemCreated: { $ref: "#/components/messages/ItemCreated" }
+operations:
+  publishItemCreated:
+    action: send
+    summary: Announce a created item
+    description: Sent after the creating transaction has committed.
+    channel: { $ref: "#/channels/itemCreated" }
+components:
+  messages:
+    ItemCreated:
+      name: ItemCreated
+      title: Item created
+      summary: An item exists from now on.
+      contentType: application/json
+      payload:
+        type: object
+        required: [eventId, eventType, schemaVersion, occurredAt, source, correlationId, payload]
+        properties:
+          eventId: { type: string, format: uuid, description: Deduplication key }
+          eventType: { const: item.created }
+          schemaVersion: { const: 1 }
+          occurredAt: { type: string, format: date-time }
+          source: { type: string }
+          correlationId: { type: string, description: The x-request-id that caused it }
+          tenantId: { type: string }
+          payload:
+            type: object
+            required: [id, title]
+            properties:
+              id: { type: string }
+              title: { type: string }
+      examples:
+        - name: example
+          payload:
+            eventId: 0197a3c4-0000-7000-8000-000000000000
+            eventType: item.created
+            schemaVersion: 1
+            occurredAt: "2026-01-01T00:00:00Z"
+            source: items-api
+            correlationId: abcdefgh-1
+            payload: { id: i1, title: First }

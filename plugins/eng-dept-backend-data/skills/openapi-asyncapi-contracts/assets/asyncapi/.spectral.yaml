@@ -1,0 +1,19 @@
+extends: ["spectral:asyncapi"]
+rules:
+  event-envelope:
+    description: Every message payload requires the shared envelope fields.
+    severity: error
+    given: $.components.messages[*].payload
+    then:
+      field: required
+      function: schema
+      functionOptions:
+        schema:
+          type: array
+          allOf:
+            - { contains: { const: eventId } }
+            - { contains: { const: eventType } }
+            - { contains: { const: schemaVersion } }
+            - { contains: { const: occurredAt } }
+            - { contains: { const: correlationId } }
+            - { contains: { const: payload } }

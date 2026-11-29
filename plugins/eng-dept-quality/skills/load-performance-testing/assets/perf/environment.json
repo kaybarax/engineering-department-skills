@@ -1,0 +1,9 @@
+{
+  "target": "<replace: environment name and host>",
+  "commit": "<replace: full commit or image digest under test>",
+  "cpu": "<replace>",
+  "memory": "<replace>",
+  "databasePool": "<replace>",
+  "dataVolume": "<replace: rows or bytes loaded before the test>",
+  "generator": "<replace: where k6 ran and its version>"
+}

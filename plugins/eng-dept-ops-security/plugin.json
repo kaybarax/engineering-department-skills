@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "eng-dept-ops-security",
+  "version": "0.1.0",
+  "description": "Skills for logging, tracing, error monitoring, secrets, threat modelling, supply-chain security, backups and incident response.",
+  "author": {
+    "name": "Kevin Barasa",
+    "url": "https://github.com/kaybarax"
+  },
+  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "repository": "https://github.com/kaybarax/engineering-department-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "observability",
+    "security",
+    "monitoring",
+    "incident-response",
+    "secrets"
+  ]
+}

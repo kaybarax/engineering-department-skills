@@ -1,0 +1,35 @@
+// Next.js on Workers through OpenNext. For a static or Vite build: drop "main", "services" and the cache bindings
+// (and delete open-next.config.ts), and point assets.directory at the build output.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "web",
+  "main": ".open-next/worker.js",
+  // Set once, to the day you create the project. Raise it deliberately, with a full test run.
+  "compatibility_date": "<verify: YYYY-MM-DD>",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "observability": { "enabled": true },
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "web" }],
+  "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "web-cache" }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+      { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }],
+  "env": {
+    // A separate Worker with its own data. Bindings are not inherited, so every one is repeated here.
+    "preview": {
+      "name": "web-preview",
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "web-preview" }],
+      "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "web-cache-preview" }],
+      "durable_objects": {
+        "bindings": [
+          { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+          { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+        ]
+      }
+    }
+  }
+}

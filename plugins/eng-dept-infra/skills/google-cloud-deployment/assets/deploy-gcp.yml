@@ -1,0 +1,113 @@
+# Copy to .github/workflows/deploy-gcp.yml
+# Deploys a commit that release-gate.yml accepted: CI green, environment protected, image attested. No lint or test steps.
+# The gate and its settings belong to deployable-service-contract; nothing about CI is repeated here.
+name: deploy-gcp
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target
+        type: choice
+        options: [preview, production]
+        default: preview
+      commit:
+        description: Full SHA of a commit with a green CI run
+        type: string
+        required: true
+      image_digest:
+        description: sha256 digest built for that commit by build-image.yml
+        type: string
+        required: true
+      service:
+        description: Service in .github/release-gate.json; empty when there is only one
+        type: string
+        default: ""
+permissions: {}
+jobs:
+  gate:
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      environment: ${{ inputs.environment }}
+      commit: ${{ inputs.commit }}
+      image: true
+      service: ${{ inputs.service }}
+      image_digest: ${{ inputs.image_digest }}
+  deploy:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ needs.gate.outputs.environment }}
+    concurrency:
+      group: deploy-gcp-${{ needs.gate.outputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    env:
+      SOURCE: ${{ needs.gate.outputs.image }}
+      TARGET_REPOSITORY: ${{ vars.TARGET_REPOSITORY }} # e.g. europe-west1-docker.pkg.dev/PROJECT/REPO/SERVICE
+      HEALTH_PATH: ${{ vars.HEALTH_PATH || '/health/ready' }}
+      # http: call HEALTH_PATH over the internet. platform: rely on the platform probe (internal services only).
+      SMOKE_MODE: ${{ vars.SMOKE_MODE || 'http' }}
+      SERVICE: ${{ vars.SERVICE_NAME }}
+      REGION: ${{ vars.GCP_REGION }}
+      COMMIT: ${{ needs.gate.outputs.commit }}
+    steps:
+      # The commit of this run (default branch), for scripts/copy-image.sh.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Registry login
+        run: gcloud auth configure-docker "${TARGET_REPOSITORY%%/*}" --quiet
+      - name: Copy the attested bytes to the target registry
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : "${SOURCE:?the gate returned no image}" "${TARGET_REPOSITORY:?}"
+          case "$SOURCE" in ghcr.io/*)
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin ;;
+          esac
+          image=$(bash scripts/copy-image.sh "$SOURCE" "$TARGET_REPOSITORY")
+          echo "IMAGE=${image}" >>"$GITHUB_ENV"
+      - name: Deploy without traffic, smoke-test, then shift
+        run: |
+          set -euo pipefail
+          wait_ready() {
+            for _ in $(seq 1 30); do
+              code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$1" || true)
+              if [ "$code" = 200 ]; then echo "ready: $1"; return 0; fi
+              sleep 5
+            done
+            echo "::error::$1 returned ${code}"; return 1
+          }
+          svc() { gcloud run services describe "$SERVICE" --region "$REGION" --format=json; }
+          before=$(svc) || { echo "::error::service ${SERVICE} does not exist; create it once (see SKILL.md)"; exit 1; }
+          previous=$(jq -er '[.status.traffic[] | select((.percent // 0) > 0)] | if length == 1 then .[0].revisionName else error("traffic is split") end' <<<"$before")
+          tag="c${COMMIT:0:10}"
+          gcloud run deploy "$SERVICE" --region "$REGION" --image "$IMAGE" --no-traffic --tag "$tag" \
+            --update-labels "commit=${COMMIT}" --quiet
+          after=$(svc)
+          revision=$(jq -er --arg t "$tag" '.status.traffic[] | select(.tag == $t) | .revisionName' <<<"$after")
+          tag_url=$(jq -er --arg t "$tag" '.status.traffic[] | select(.tag == $t) | .url' <<<"$after")
+          url=$(jq -er '.status.url' <<<"$after")
+          if [ "$SMOKE_MODE" = http ]; then wait_ready "${tag_url}${HEALTH_PATH}"; fi
+          gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-revisions "${revision}=100" --quiet
+          echo "revision ${revision}, previous ${previous}" >>"$GITHUB_STEP_SUMMARY"
+          if [ "$SMOKE_MODE" = http ] && ! wait_ready "${url}${HEALTH_PATH}"; then
+            gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-revisions "${previous}=100" --quiet
+            exit 1
+          fi
+          gcloud run services update-traffic "$SERVICE" --region "$REGION" --remove-tags "$tag" --quiet

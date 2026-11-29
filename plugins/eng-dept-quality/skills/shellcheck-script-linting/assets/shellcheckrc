@@ -1,0 +1,5 @@
+# Valid keys: disable, enable, extended-analysis, external-sources, shell, source-path.
+# Severity is NOT an rc key; it is set with -S in scripts/lint-shell.sh.
+external-sources=true
+source-path=SCRIPTDIR
+enable=deprecate-which

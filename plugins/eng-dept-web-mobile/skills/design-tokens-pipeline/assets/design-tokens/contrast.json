@@ -1,0 +1,19 @@
+{
+  "comment": "WCAG 2.2: 4.5 for text (1.4.3), 3 for UI component boundaries and focus indicators (1.4.11). Every color.on-X is checked against color.X automatically.",
+  "pairs": [
+    { "foreground": "color.content", "background": "color.canvas", "min": 4.5 },
+    { "foreground": "color.content", "background": "color.surface", "min": 4.5 },
+    { "foreground": "color.content", "background": "color.surface-raised", "min": 4.5 },
+    { "foreground": "color.content-muted", "background": "color.canvas", "min": 4.5 },
+    { "foreground": "color.content-muted", "background": "color.surface", "min": 4.5 },
+    { "foreground": "color.content-muted", "background": "color.surface-raised", "min": 4.5 },
+    { "foreground": "color.error", "background": "color.canvas", "min": 4.5 },
+    { "foreground": "color.primary", "background": "color.canvas", "min": 4.5 },
+    { "foreground": "color.outline", "background": "color.canvas", "min": 3 },
+    { "foreground": "color.outline", "background": "color.surface", "min": 3 },
+    { "foreground": "color.outline", "background": "color.surface-raised", "min": 3 },
+    { "foreground": "color.focus", "background": "color.canvas", "min": 3 },
+    { "foreground": "color.focus", "background": "color.surface", "min": 3 },
+    { "foreground": "color.focus", "background": "color.surface-raised", "min": 3 }
+  ]
+}

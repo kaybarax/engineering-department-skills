@@ -1,0 +1,41 @@
+{
+	email {$ACME_EMAIL}
+	# Let's Encrypt staging until DNS is proven; then set ACME_CA to the production directory.
+	acme_ca {$ACME_CA}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age={$HSTS_MAX_AGE}"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	respond /metrics 404
+
+	reverse_proxy app:8080 {
+		# Identity headers are set only by the gateway (engineering-contract).
+		header_up -X-User-Id
+		header_up -X-Tenant-Id
+		header_up -X-User-Roles
+		health_uri /health/ready
+		health_interval 5s
+		# Requests wait while the single container is replaced during a deploy.
+		lb_try_duration 30s
+		lb_try_interval 250ms
+	}
+
+	log {
+		output stdout
+		format filter {
+			request>headers>Authorization delete
+			request>headers>Cookie delete
+			request>uri query {
+				delete token
+				delete code
+			}
+		}
+	}
+}

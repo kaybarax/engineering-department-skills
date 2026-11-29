@@ -1,0 +1,20 @@
+{
+  "name": "eng-dept-blockchain",
+  "displayName": "Eng Department: Blockchain",
+  "version": "0.1.0",
+  "description": "Skills for smart contract development, testing and review on several networks, and for services that read from them.",
+  "author": {
+    "name": "Kevin Barasa",
+    "url": "https://github.com/kaybarax"
+  },
+  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "repository": "https://github.com/kaybarax/engineering-department-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "blockchain",
+    "smart-contracts",
+    "solidity",
+    "testing"
+  ],
+  "supportUrl": "https://github.com/kaybarax/engineering-department-skills/issues"
+}

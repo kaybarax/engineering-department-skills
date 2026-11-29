@@ -1,0 +1,4 @@
+@import 'tailwindcss';
+@import '@acme/design-tokens/variables.css';
+@import '@acme/design-tokens/tailwind-theme.css';
+@source '../**/*.{ts,tsx}';

@@ -1,0 +1,218 @@
+# Copy to .github/workflows/deploy-cloudflare.yml
+# Deploys a commit that release-gate.yml accepted: CI green, environment protected. No lint or test steps.
+# The gate and its settings belong to deployable-service-contract; nothing about CI is repeated here.
+# "build" runs project code and has no secrets. "deploy" has the token and runs no project code, only pinned tools
+# on checked build output. Automatic preview only for pushes to the default branch; anything else is dispatched.
+# The first deploy, and any deploy that adds a Durable Object migration, is done once by hand (see SKILL.md).
+name: deploy-cloudflare
+on:
+  push:
+    branches: [main] # the default branch
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target
+        type: choice
+        options: [preview, production]
+        default: preview
+      commit:
+        description: Full SHA of a commit with a green CI run
+        type: string
+        required: true
+permissions: {}
+jobs:
+  gate:
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      environment: ${{ inputs.environment || 'preview' }}
+      commit: ${{ inputs.commit }}
+  build:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # No environment and no secrets here on purpose.
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ needs.gate.outputs.environment }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ${{ hashFiles('.node-version') != '' && '.node-version' || hashFiles('.nvmrc') != '' && '.nvmrc' || 'package.json' }}
+      - name: Install dependencies
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile
+          elif [ -f package-lock.json ]; then npm ci
+          else echo "::error::no pnpm-lock.yaml or package-lock.json; add the install command for this project"; exit 1; fi
+      - name: Build
+        env:
+          BUILD_SCRIPT: ${{ vars.BUILD_SCRIPT || 'build' }}
+        run: npm run "$BUILD_SCRIPT"
+      - name: Bundle without deploying
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/out"
+          mkdir "$out"
+          node scripts/worker-config.mjs read wrangler.jsonc >"$out/config.json"
+          members=(config.json)
+          if jq -e '.main' "$out/config.json" >/dev/null; then
+            if [ "$TARGET" = preview ]; then env_flag=preview; else env_flag=; fi
+            npx --no-install wrangler deploy --dry-run --env "$env_flag" --outdir "$out/worker"
+            find "$out/worker" -maxdepth 1 \( -name '*.map' -o -name README.md \) -delete
+            members+=(worker)
+          fi
+          assets=$(jq -r '.assets.directory // ""' "$out/config.json")
+          if [ -n "$assets" ]; then cp -R "$assets" "$out/assets"; members+=(assets); fi
+          tar -czf build.tgz -C "$out" "${members[@]}"
+          if [ -d .open-next ]; then tar -czf open-next.tgz .open-next; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build
+          path: build.tgz
+          if-no-files-found: error
+          retention-days: 1
+      - if: hashFiles('open-next.tgz') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: open-next
+          path: open-next.tgz
+          retention-days: 1
+  # Optional (repository variable POPULATE_CACHE=true). OpenNext's cache command runs project code, so it gets a token
+  # that can only write that environment's cache bucket, on a runner of its own, and only for merged commits.
+  cache:
+    needs: [gate, build]
+    if: vars.POPULATE_CACHE == 'true' && needs.gate.outputs.on_default_branch == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: ${{ needs.gate.outputs.environment }}
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      TARGET: ${{ needs.gate.outputs.environment }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ${{ hashFiles('.node-version') != '' && '.node-version' || hashFiles('.nvmrc') != '' && '.nvmrc' || 'package.json' }}
+      - name: Install dependencies
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile
+          elif [ -f package-lock.json ]; then npm ci
+          else echo "::error::no pnpm-lock.yaml or package-lock.json; add the install command for this project"; exit 1; fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: open-next
+      - name: Populate the OpenNext cache
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_CACHE_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?set CLOUDFLARE_CACHE_TOKEN; the deploy token is not used here}"
+          tar -xzf open-next.tgz
+          if [ "$TARGET" = preview ]; then npx --no-install opennextjs-cloudflare populateCache remote --env preview
+          else npx --no-install opennextjs-cloudflare populateCache remote; fi
+  deploy:
+    needs: [gate, build, cache]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.build.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.cache.result) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ needs.gate.outputs.environment }}
+    concurrency:
+      group: deploy-cloudflare-${{ needs.gate.outputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      WRANGLER_CLI: wrangler@4.169.0
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      COMMIT: ${{ needs.gate.outputs.commit }}
+      APP_URL: ${{ vars.APP_URL }}
+      HEALTH_PATH: ${{ vars.HEALTH_PATH || '/health/ready' }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      # The commit of this run (default branch) for its scripts, in a folder of its own. Not the commit being deployed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trusted
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build
+          path: download
+      - name: Unpack and neutralise the configuration
+        run: |
+          set -euo pipefail
+          members=(config.json)
+          for member in worker assets; do
+            # grep reads the whole list: with -q, tar would die of a closed pipe.
+            if tar -tzf download/build.tgz | grep "^${member}/" >/dev/null; then members+=("$member"); fi
+          done
+          bash trusted/scripts/unpack-build.sh download/build.tgz site "${members[@]}"
+          node trusted/scripts/worker-config.mjs prepare site "$CLOUDFLARE_ACCOUNT_ID"
+      - name: Deploy the preview Worker
+        if: needs.gate.outputs.environment == 'preview'
+        working-directory: site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes "$WRANGLER_CLI" deploy --config wrangler.json --env preview --strict --tag "${COMMIT:0:12}"
+      - id: release
+        name: Upload and release the production version
+        if: needs.gate.outputs.environment == 'production'
+        working-directory: site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.ndjson
+        run: |
+          set -euo pipefail
+          # Every deployment must be at 100% before the next one, so there is one known version to go back to.
+          previous=$(npx --yes "$WRANGLER_CLI" deployments list --json --config wrangler.json --env "" |
+            jq -er 'max_by(.created_on).versions | if length == 1 then .[0].version_id else error("traffic is split; finish that rollout first") end')
+          npx --yes "$WRANGLER_CLI" versions upload --config wrangler.json --env "" --tag "${COMMIT:0:12}" --message "$COMMIT"
+          version=$(jq -er 'select(.type == "version-upload") | .version_id' "$WRANGLER_OUTPUT_FILE_PATH")
+          { echo "previous=${previous}"; echo "version=${version}"; } >>"$GITHUB_OUTPUT"
+          npx --yes "$WRANGLER_CLI" versions deploy "${version}@100%" --config wrangler.json --env "" --message "$COMMIT" --yes
+          echo "version ${version}, previous ${previous}" >>"$GITHUB_STEP_SUMMARY"
+      - name: Smoke-test, and restore the previous version on failure
+        working-directory: site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PREVIOUS: ${{ steps.release.outputs.previous }}
+        run: |
+          set -euo pipefail
+          : "${APP_URL:?set the APP_URL variable on this GitHub environment}"
+          wait_ready() {
+            for _ in $(seq 1 30); do
+              code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$1" || true)
+              if [ "$code" = 200 ]; then echo "ready: $1"; return 0; fi
+              sleep 5
+            done
+            echo "::error::$1 returned ${code}"; return 1
+          }
+          if ! wait_ready "${APP_URL}${HEALTH_PATH}"; then
+            if [ -n "$PREVIOUS" ]; then
+              npx --yes "$WRANGLER_CLI" rollback "$PREVIOUS" --config wrangler.json --env "" --message "smoke test failed for ${COMMIT}" --yes
+            fi
+            exit 1
+          fi

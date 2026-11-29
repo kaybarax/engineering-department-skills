@@ -1,0 +1,12 @@
+# Local stack. Jaeger stores traces in memory: they are
+# lost on restart. Production needs a storage backend and authentication in front of the UI.
+services:
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
+    ports: ["127.0.0.1:16686:16686"]
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
+    command: ["--config=/etc/otelcol/config.yml"]
+    volumes: ["./infra/otel-collector/otel-collector-config.yml:/etc/otelcol/config.yml:ro"]
+    ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318", "127.0.0.1:13133:13133"]
+    depends_on: [jaeger]

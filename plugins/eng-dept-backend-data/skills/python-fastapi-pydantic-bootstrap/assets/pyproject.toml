@@ -1,0 +1,54 @@
+[project]
+name = "fastapi-service"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+  "fastapi==0.165.0",
+  "pydantic-settings==2.16.3",
+  "pyjwt[crypto]==2.15.1",
+  "uvicorn[standard]==0.55.0",
+]
+
+[dependency-groups]
+dev = [
+  "httpx2==2.16.2",
+  "mypy==2.4.1",
+  "pip-audit==2.10.1",
+  "pytest==9.2.0",
+  "pytest-cov==7.1.0",
+  "ruff==0.17.6",
+]
+
+[project.scripts]
+serve = "app.main:run"
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "app"
+module-root = ""
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "RUF", "PT", "DTZ", "BLE", "PGH"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config"
+xfail_strict = true
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true
+source = ["app"]

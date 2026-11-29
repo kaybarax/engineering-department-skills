@@ -1,0 +1,78 @@
+# SLO 99.9 % availability: error budget 0.001. A burn rate N means an error ratio of N x 0.001.
+# For another SLO, change the 0.001 factor in every alert and update tests/slo_test.yml.
+groups:
+  - name: slo-recording
+    rules:
+      - record: job:http_errors:ratio_rate5m
+        expr: |
+          sum by (job) (rate(http_requests_total{status_class="5xx",route!~"/health.*|/metrics"}[5m]))
+          / sum by (job) (rate(http_requests_total{route!~"/health.*|/metrics"}[5m]))
+      - record: job:http_errors:ratio_rate30m
+        expr: |
+          sum by (job) (rate(http_requests_total{status_class="5xx",route!~"/health.*|/metrics"}[30m]))
+          / sum by (job) (rate(http_requests_total{route!~"/health.*|/metrics"}[30m]))
+      - record: job:http_errors:ratio_rate1h
+        expr: |
+          sum by (job) (rate(http_requests_total{status_class="5xx",route!~"/health.*|/metrics"}[1h]))
+          / sum by (job) (rate(http_requests_total{route!~"/health.*|/metrics"}[1h]))
+      - record: job:http_errors:ratio_rate6h
+        expr: |
+          sum by (job) (rate(http_requests_total{status_class="5xx",route!~"/health.*|/metrics"}[6h]))
+          / sum by (job) (rate(http_requests_total{route!~"/health.*|/metrics"}[6h]))
+      - record: job:http_errors:ratio_rate3d
+        expr: |
+          sum by (job) (rate(http_requests_total{status_class="5xx",route!~"/health.*|/metrics"}[3d]))
+          / sum by (job) (rate(http_requests_total{route!~"/health.*|/metrics"}[3d]))
+  - name: slo-alerts
+    rules:
+      - alert: SloErrorBurnFast
+        expr: job:http_errors:ratio_rate1h > (14.4 * 0.001) and job:http_errors:ratio_rate5m > (14.4 * 0.001)
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.job }}: 2% of the 30-day error budget spent in 1 hour"
+          runbook_url: https://example.com/docs/runbooks/alerts.md#sloerrorburnfast
+      - alert: SloErrorBurnMedium
+        expr: job:http_errors:ratio_rate6h > (6 * 0.001) and job:http_errors:ratio_rate30m > (6 * 0.001)
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.job }}: 5% of the 30-day error budget spent in 6 hours"
+          runbook_url: https://example.com/docs/runbooks/alerts.md#sloerrorburnmedium
+      - alert: SloErrorBurnSlow
+        expr: job:http_errors:ratio_rate3d > (1 * 0.001) and job:http_errors:ratio_rate6h > (1 * 0.001)
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.job }}: 10% of the 30-day error budget spent in 3 days"
+          runbook_url: https://example.com/docs/runbooks/alerts.md#sloerrorburnslow
+      - alert: HighLatencyP95
+        expr: |
+          histogram_quantile(0.95, sum by (job, le) (
+            rate(http_request_duration_seconds_bucket{route!~"/health.*|/metrics"}[5m]))) > 0.3
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.job }}: p95 latency above 300 ms for 10 minutes"
+          runbook_url: https://example.com/docs/runbooks/alerts.md#highlatencyp95
+  - name: platform
+    rules:
+      - alert: TargetDown
+        expr: up == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.job }} {{ $labels.instance }} cannot be scraped"
+          runbook_url: https://example.com/docs/runbooks/alerts.md#targetdown
+      - alert: HostDiskAlmostFull
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs"}
+          / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs"} < 0.15
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.instance }} {{ $labels.mountpoint }} has under 15% free"
+          runbook_url: https://example.com/docs/runbooks/alerts.md#hostdiskalmostfull
+      - alert: Watchdog
+        expr: vector(1)
+        labels: { severity: heartbeat }
+        annotations:
+          summary: "Always firing. The receiver alarms when it stops arriving."
+          runbook_url: https://example.com/docs/runbooks/alerts.md#watchdog

@@ -1,0 +1,96 @@
+# Shared shape of the stack. Use with compose.dev.yml or compose.prod.yml, never alone.
+# Example services: replace gateway/api/worker with the ones in engineering-manifest.json.
+name: ${COMPOSE_PROJECT_NAME:-platform}
+
+x-service: &service
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: '5' }
+  deploy:
+    resources:
+      limits: { cpus: '0.50', memory: 384M }
+
+services:
+  edge:
+    image: ${CADDY_IMAGE:?set CADDY_IMAGE by digest}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ['no-new-privileges:true']
+    logging: *logging
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?}
+      ACME_EMAIL: ${ACME_EMAIL:?}
+    volumes:
+      - ./edge/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    healthcheck:
+      test: [CMD, wget, -q, --spider, 'http://127.0.0.1:2019/config/']
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    depends_on:
+      gateway: { condition: service_healthy }
+    networks: [edge_net]
+
+  # Services rely on the HEALTHCHECK baked into their image (engineering-contract: /health/ready).
+  gateway:
+    <<: *service
+    environment:
+      APP_ENV: ${APP_ENV:?}
+      PORT: '4000'
+    env_file: [{ path: ./env/gateway.env, required: true }]
+    networks: [edge_net, internal_net]
+
+  api:
+    <<: *service
+    environment:
+      APP_ENV: ${APP_ENV:?}
+      PORT: '3001'
+      DATABASE_URL_FILE: /run/secrets/database_url
+    env_file: [{ path: ./env/api.env, required: true }]
+    secrets: [database_url]
+    # egress_net only because this service calls external APIs. Drop it if it does not.
+    networks: [internal_net, egress_net]
+
+  worker:
+    <<: *service
+    environment:
+      APP_ENV: ${APP_ENV:?}
+      PORT: '3012'
+      DATABASE_URL_FILE: /run/secrets/database_url
+    env_file: [{ path: ./env/worker.env, required: true }]
+    secrets: [database_url]
+    networks: [internal_net, egress_net]
+
+  # One-shot job: docker compose run --rm migrator
+  migrator:
+    <<: *service
+    profiles: [migrate]
+    restart: 'no'
+    environment:
+      APP_ENV: ${APP_ENV:?}
+      DATABASE_DIRECT_URL_FILE: /run/secrets/database_direct_url
+    secrets: [database_direct_url]
+    networks: [internal_net, egress_net]
+
+secrets:
+  database_url: { file: '${SECRETS_DIR:?}/database_url' }
+  database_direct_url: { file: '${SECRETS_DIR:?}/database_direct_url' }
+
+networks:
+  edge_net: {} # edge <-> public-facing services; has outbound access
+  internal_net: { internal: true } # service to service; no route to the internet
+  egress_net: {} # outbound only: attach, publish nothing
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

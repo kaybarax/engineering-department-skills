@@ -1,0 +1,26 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# Not public (engineering-contract)
+	@private path /metrics /metrics/*
+	respond @private 404
+
+	reverse_proxy gateway:4000 {
+		# Identity headers are set by the gateway after verification, never by a client.
+		header_up -x-user-id
+		header_up -x-tenant-id
+		header_up -x-roles
+		header_up x-request-id {http.request.uuid}
+	}
+}

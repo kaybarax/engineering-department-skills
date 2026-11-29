@@ -1,0 +1,139 @@
+# Copy to .github/workflows/deploy-vercel.yml
+# Deploys a commit that release-gate.yml accepted: CI green, environment protected. No lint or test steps.
+# The gate and its settings belong to deployable-service-contract; nothing about CI is repeated here.
+# "build" runs project code and has no secrets. "deploy" has the token and runs no project code, only pinned tools
+# on checked build output. Automatic preview only for pushes to the default branch; anything else is dispatched.
+name: deploy-vercel
+on:
+  push:
+    branches: [main] # the default branch
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target
+        type: choice
+        options: [preview, production]
+        default: preview
+      commit:
+        description: Full SHA of a commit with a green CI run
+        type: string
+        required: true
+permissions: {}
+jobs:
+  gate:
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      environment: ${{ inputs.environment || 'preview' }}
+      commit: ${{ inputs.commit }}
+  build:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # No environment and no secrets here on purpose.
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ needs.gate.outputs.environment }}
+      VERCEL_CLI: vercel@68.0.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ${{ hashFiles('.node-version') != '' && '.node-version' || hashFiles('.nvmrc') != '' && '.nvmrc' || 'package.json' }}
+      - name: Build
+        env:
+          # Public build-time values only, as KEY=VALUE lines in a repository variable. Server values stay in Vercel.
+          BUILD_ENV: ${{ needs.gate.outputs.environment == 'production' && vars.BUILD_ENV_PRODUCTION || vars.BUILD_ENV_PREVIEW }}
+        run: |
+          set -euo pipefail
+          # Instead of "vercel pull", which needs the token. Framework and commands come from vercel.json or detection.
+          mkdir -p .vercel
+          echo '{"projectId":"build-only","orgId":"build-only","settings":{}}' >.vercel/project.json
+          if [ -n "$BUILD_ENV" ]; then printf '%s\n' "$BUILD_ENV" >.env.production.local; fi
+          if [ "$TARGET" = production ]; then npx --yes "$VERCEL_CLI" build --prod; else npx --yes "$VERCEL_CLI" build; fi
+          tar -czf build.tgz -C .vercel output
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build
+          path: build.tgz
+          if-no-files-found: error
+          retention-days: 1
+  deploy:
+    needs: [gate, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ needs.gate.outputs.environment }}
+    concurrency:
+      group: deploy-vercel-${{ needs.gate.outputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      VERCEL_CLI: vercel@68.0.0
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      TARGET: ${{ needs.gate.outputs.environment }}
+      HEALTH_PATH: ${{ vars.HEALTH_PATH || '/health/ready' }}
+    steps:
+      # The commit of this run (default branch) for its scripts, in a folder of its own. Not the commit being deployed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trusted
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build
+          path: download
+      - id: upload
+        name: Upload without taking traffic
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          COMMIT: ${{ needs.gate.outputs.commit }}
+        run: |
+          set -euo pipefail
+          mkdir site
+          bash trusted/scripts/unpack-build.sh download/build.tgz site/.vercel output
+          cd site
+          args=(deploy --prebuilt --archive=tgz --meta "commit=${COMMIT}")
+          if [ "$TARGET" = production ]; then args+=(--prod --skip-domain); fi
+          url=$(npx --yes "$VERCEL_CLI" "${args[@]}")
+          [[ "$url" =~ ^https://[a-zA-Z0-9.-]+$ ]] || { echo "::error::unexpected deploy output"; exit 1; }
+          echo "url=${url}" >>"$GITHUB_OUTPUT"
+          echo "${url}" >>"$GITHUB_STEP_SUMMARY"
+      - name: Smoke-test the uploaded deployment
+        env:
+          URL: ${{ steps.upload.outputs.url }}
+          BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          set -euo pipefail
+          headers=()
+          if [ -n "$BYPASS" ]; then headers=(-H "x-vercel-protection-bypass: ${BYPASS}"); fi
+          wait_ready() {
+            for _ in $(seq 1 30); do
+              code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "${headers[@]}" "$1" || true)
+              if [ "$code" = 200 ]; then echo "ready: $1"; return 0; fi
+              sleep 5
+            done
+            echo "::error::$1 returned ${code}"; return 1
+          }
+          wait_ready "${URL}${HEALTH_PATH}"
+      - name: Promote to the production domain
+        if: needs.gate.outputs.environment == 'production'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          URL: ${{ steps.upload.outputs.url }}
+        run: npx --yes "$VERCEL_CLI" promote "$URL" --yes --timeout 5m

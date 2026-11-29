@@ -1,0 +1,5 @@
+{
+  "allowed": { "metadata": "read", "contents": "write", "pull_requests": "write" },
+  "allowed_events": [],
+  "repository_selection": "selected"
+}

@@ -1,0 +1,14 @@
+# The app starts from a clean state and shows its first screen. Replace the appId, the testID and the visible text.
+appId: com.example.app
+name: Smoke
+tags:
+  - smoke
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: welcome-title
+    text: Welcome
+- assertVisible:
+    id: sign-in-button
+    enabled: true

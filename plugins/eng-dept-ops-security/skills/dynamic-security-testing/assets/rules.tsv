@@ -1,0 +1,9 @@
+# Copy to .zap/rules.tsv. Tab-separated: rule id, WARN|FAIL|IGNORE, reason. IGNORE needs an issue link.
+10020	FAIL	(Missing anti-clickjacking header)
+10021	FAIL	(X-Content-Type-Options missing)
+10035	FAIL	(Strict-Transport-Security)
+10038	FAIL	(Content Security Policy missing)
+10098	FAIL	(Cross-domain misconfiguration)
+10010	FAIL	(Cookie without HttpOnly)
+10011	FAIL	(Cookie without Secure)
+10054	FAIL	(Cookie without SameSite)

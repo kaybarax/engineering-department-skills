@@ -1,0 +1,139 @@
+# Copy to .github/workflows/deploy-railway.yml
+# Deploys a commit that release-gate.yml accepted: CI green, environment protected, image attested. No lint or test steps.
+# The gate and its settings belong to deployable-service-contract; nothing about CI is repeated here.
+name: deploy-railway
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target
+        type: choice
+        options: [preview, production]
+        default: preview
+      commit:
+        description: Full SHA of a commit with a green CI run
+        type: string
+        required: true
+      image_digest:
+        description: sha256 digest built for that commit by build-image.yml
+        type: string
+        required: true
+      service:
+        description: Service in .github/release-gate.json; empty when there is only one
+        type: string
+        default: ""
+permissions: {}
+jobs:
+  gate:
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      environment: ${{ inputs.environment }}
+      commit: ${{ inputs.commit }}
+      image: true
+      service: ${{ inputs.service }}
+      image_digest: ${{ inputs.image_digest }}
+  plan:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # plan and apply both use the protected environment: approving plan shows the diff, approving apply makes it.
+    environment: ${{ needs.gate.outputs.environment }}
+    permissions:
+      contents: read
+    env:
+      RAILWAY_CLI: "@railway/cli@5.77.0"
+      IMAGE_REF: ${{ needs.gate.outputs.image }}
+      SERVICE: ${{ vars.SERVICE_NAME }}
+      HEALTH_PATH: ${{ vars.HEALTH_PATH || '/health/ready' }}
+      APP_URL: ${{ vars.APP_URL }}
+      RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_ENVIRONMENT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ${{ hashFiles('.node-version') != '' && '.node-version' || hashFiles('.nvmrc') != '' && '.nvmrc' || 'package.json' }}
+      - name: Install the railway package used by .railway/railway.ts
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile --ignore-scripts
+          elif [ -f package-lock.json ]; then npm ci --ignore-scripts
+          else echo "::error::no pnpm-lock.yaml or package-lock.json"; exit 1; fi
+      - name: Plan
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${IMAGE_REF:?the gate returned no image}"
+          npx --yes "$RAILWAY_CLI" config plan --environment "$RAILWAY_ENVIRONMENT" --out railway-plan.json | tee "${RUNNER_TEMP}/plan.txt"
+          { echo '```'; cat "${RUNNER_TEMP}/plan.txt"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: railway-plan
+          path: railway-plan.json
+          retention-days: 1
+          if-no-files-found: error
+  apply:
+    needs: [gate, plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # plan and apply both use the protected environment: approving plan shows the diff, approving apply makes it.
+    environment: ${{ needs.gate.outputs.environment }}
+    concurrency:
+      group: deploy-railway-${{ needs.gate.outputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      RAILWAY_CLI: "@railway/cli@5.77.0"
+      IMAGE_REF: ${{ needs.gate.outputs.image }}
+      SERVICE: ${{ vars.SERVICE_NAME }}
+      HEALTH_PATH: ${{ vars.HEALTH_PATH || '/health/ready' }}
+      APP_URL: ${{ vars.APP_URL }}
+      RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_ENVIRONMENT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ${{ hashFiles('.node-version') != '' && '.node-version' || hashFiles('.nvmrc') != '' && '.nvmrc' || 'package.json' }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: railway-plan
+      - name: Apply the pinned plan
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        # No --confirm-destructive: a plan that deletes something fails here and is handled by a person.
+        run: npx --yes "$RAILWAY_CLI" config apply --plan railway-plan.json --environment "$RAILWAY_ENVIRONMENT" --yes
+      - name: Wait for the deployment, then smoke-test
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          set -euo pipefail
+          wait_ready() {
+            for _ in $(seq 1 30); do
+              code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$1" || true)
+              if [ "$code" = 200 ]; then echo "ready: $1"; return 0; fi
+              sleep 5
+            done
+            echo "::error::$1 returned ${code}"; return 1
+          }
+          for _ in $(seq 1 60); do
+            status=$(npx --yes "$RAILWAY_CLI" deployment list --service "$SERVICE" --environment "$RAILWAY_ENVIRONMENT" --limit 1 --json | jq -er '.[0].status')
+            case "$status" in SUCCESS) break ;; FAILED | CRASHED | REMOVED) echo "::error::deployment ${status}"; exit 1 ;; esac
+            sleep 10
+          done
+          [ "$status" = SUCCESS ] || { echo "::error::deployment still ${status}"; exit 1; }
+          if [ -n "$APP_URL" ]; then wait_ready "${APP_URL}${HEALTH_PATH}"; else echo "private service: Railway healthcheck only"; fi

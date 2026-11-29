@@ -1,0 +1,32 @@
+dist/
+build/
+.next/
+.turbo/
+coverage/
+storybook-static/
+artifacts/
+typechain-types/
+*.min.js
+*.generated.*
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+bun.lock
+CHANGELOG.md
+# Installed skills must keep their bytes. 10-format.sh still checks other files in these folders.
+.agents/skills/
+.claude/skills/
+.github/skills/
+.engineering-skills.lock.json
+# Written by tools, with blocks that skills and the installer own.
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+engineering-manifest.json
+# Approved as they are: the manifest holds their hash, and a reformatted document needs a new approval.
+docs/spec.md
+docs/plans/
+docs/discovery/
+docs/security/threat-model.yaml
+docs/architecture/decomposition-assessment.md
+# Exact copies of skill files in the project, added by: node scripts/list-installed-skills.mjs --copies

@@ -1,0 +1,11 @@
+{
+  "maxSingleSharePpm": 150000,
+  "maxTop3SharePpm": 330000,
+  "quorumPpm": 666667,
+  "minQuorumMarginPpm": 1250000,
+  "minCoveragePpm": 1000000,
+  "maxClientSharePpm": 500000,
+  "minOperators": 10,
+  "maxSnapshotAgeSeconds": 900,
+  "maxSharedSets": 5
+}

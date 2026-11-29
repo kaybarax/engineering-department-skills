@@ -1,0 +1,54 @@
+{
+  "allowedSourceHosts": ["developers.circle.com"],
+  "note": "Hashes and implementations were read from the chain on checkedAt and not compared with a release build. Compare them before relying on them; a later mismatch means the code changed.",
+  "contracts": [
+    {
+      "name": "CCTP TokenMessengerV2",
+      "chainId": 84532,
+      "address": "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA",
+      "kind": "contract",
+      "source": "https://developers.circle.com/cctp/references/contract-addresses",
+      "checkedAt": "2026-11-29",
+      "codeSha256": "0x501b4a60e24ea82032b7442d75995dee3bdbfc17b25caffc3c955eadc8c2a418",
+      "implementation": "0xf80e9e448f9d8cbfc42703419d78fe36fc350b76",
+      "implementationCodeSha256": "0x048b86a6663eaba9fb6936b827e8b5865ed32addb74f72d085a93bc1910283c3"
+    },
+    {
+      "name": "CCTP MessageTransmitterV2",
+      "chainId": 84532,
+      "address": "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275",
+      "kind": "contract",
+      "source": "https://developers.circle.com/cctp/references/contract-addresses",
+      "checkedAt": "2026-11-29",
+      "codeSha256": "0x501b4a60e24ea82032b7442d75995dee3bdbfc17b25caffc3c955eadc8c2a418",
+      "implementation": "0xb1ab861ea37bc0eabe3ee993731cd8e4ef7bdf5f",
+      "implementationCodeSha256": "0x5814f08b2cfc739969f545b292e0bac835b38011d5efbd936f921bde393d8fca"
+    },
+    {
+      "name": "USDC",
+      "chainId": 84532,
+      "address": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "kind": "erc20",
+      "symbol": "USDC",
+      "decimals": 6,
+      "source": "https://developers.circle.com/stablecoins/usdc-contract-addresses",
+      "checkedAt": "2026-11-29",
+      "codeSha256": "0xe878b99fc0c17354c86c7edeb999c70c18cfd925abb0958496f027cbad996d28",
+      "implementation": "0xd74cc5d436923b8ba2c179b4bca2841d8a52c5b5",
+      "implementationCodeSha256": "0x9e410c49b2c8f98e4924d5cab8f07e734625c650c940a7ed600b376f010eba77"
+    },
+    {
+      "name": "USDC",
+      "chainId": 421614,
+      "address": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
+      "kind": "erc20",
+      "symbol": "USDC",
+      "decimals": 6,
+      "source": "https://developers.circle.com/stablecoins/usdc-contract-addresses",
+      "checkedAt": "2026-11-29",
+      "codeSha256": "0x6deb9dc1d51dd7acc0eb359f0bbbc65ae282468d57055aa231b056ca054312d7",
+      "implementation": "0xfbb8ee011af0f15ee171e79c0688d05a58f7f566",
+      "implementationCodeSha256": "0x3218e88a5af7395d69413866fed8097f8cf26e082eff2c49272e8731d6754854"
+    }
+  ]
+}

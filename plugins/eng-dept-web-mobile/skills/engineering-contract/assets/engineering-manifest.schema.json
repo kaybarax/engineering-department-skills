@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:engineering-department-skills:engineering-manifest:1",
+  "title": "Engineering manifest",
+  "description": "Project-specific values and stage progress. Holds no secrets. Rules that need more than one field (gates, unique ports, dependency cycles) are enforced by scripts/manifest.mjs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "project", "lifecycle", "topology", "commands", "services", "edge", "testRunner", "stages", "skillsApplied", "decisions"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "project": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,99}$" },
+    "lifecycle": { "enum": ["greenfield", "brownfield"] },
+    "topology": { "enum": ["standalone", "monorepo", "polyrepo"] },
+    "packageManager": { "type": "string", "minLength": 1 },
+    "cloudTarget": { "type": "string", "minLength": 1 },
+    "imageRegistry": { "type": "string", "minLength": 1 },
+    "commands": {
+      "description": "Project commands by name: install, build, lint, typecheck, test, verify, ...",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9:._-]*$" },
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "services": { "type": "array", "items": { "$ref": "#/$defs/service" } },
+    "edge": {
+      "description": "The one component that owns host ports 80/443.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["none", "nginx", "caddy", "traefik", "ingress", "platform", "other"] },
+        "owner": { "$ref": "#/$defs/skillName" },
+        "note": { "type": "string" }
+      }
+    },
+    "testRunner": {
+      "description": "Unit test runner by package path; '.' is the root.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9.@_/-]+$" },
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "stages": { "type": "array", "items": { "$ref": "#/$defs/stage" } },
+    "skillsApplied": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["skill", "at", "files", "evidence"],
+        "properties": {
+          "skill": { "$ref": "#/$defs/skillName" },
+          "at": { "$ref": "#/$defs/timestamp" },
+          "files": { "$ref": "#/$defs/paths" },
+          "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "status", "at"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "title": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["proposed", "accepted", "rejected", "superseded"] },
+          "at": { "$ref": "#/$defs/timestamp" },
+          "adr": { "$ref": "#/$defs/path" },
+          "alternatives": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "supersededBy": { "$ref": "#/$defs/id" }
+        }
+      }
+    },
+    "knownFailures": {
+      "description": "Tests a person agreed may fail, per command. Append only; the last entry for a command applies.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "command", "format", "exitCode", "summary", "at", "approved", "floor", "approval"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "command": { "type": "string", "minLength": 1 },
+          "format": { "enum": ["junit", "tap"] },
+          "report": { "$ref": "#/$defs/path" },
+          "exitCode": { "type": "integer", "minimum": 1, "maximum": 255 },
+          "summary": { "type": "string", "minLength": 1 },
+          "at": { "$ref": "#/$defs/timestamp" },
+          "commit": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
+          "dirty": { "type": "boolean" },
+          "approved": { "description": "What the person saw and accepted.", "$ref": "#/$defs/testResults" },
+          "floor": {
+            "description": "Best result since then; it only tightens.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["failed", "run"],
+            "properties": {
+              "failed": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+              "run": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "approval": { "$ref": "#/$defs/approval" }
+        }
+      }
+    },
+    "extensions": {
+      "description": "Anything else a skill must share, under the skill name.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/skillName" }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+    "skillName": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "timestamp": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$" },
+    "path": { "description": "Project-relative path.", "type": "string", "minLength": 1, "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$" },
+    "paths": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/path" } },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "envName": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+    "httpPath": { "type": "string", "pattern": "^/[^\\s]*$" },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "status"],
+      "properties": {
+        "name": { "$ref": "#/$defs/id" },
+        "status": { "enum": ["planned", "active", "retired"] },
+        "path": { "$ref": "#/$defs/path" },
+        "runtime": { "type": "string", "minLength": 1 },
+        "owner": { "$ref": "#/$defs/skillName" },
+        "port": { "$ref": "#/$defs/port" },
+        "extraPorts": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/port" }
+        },
+        "health": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "live": { "$ref": "#/$defs/httpPath" },
+            "ready": { "$ref": "#/$defs/httpPath" },
+            "metrics": { "$ref": "#/$defs/httpPath" }
+          }
+        },
+        "env": { "description": "Names only, never values.", "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/envName" } },
+        "note": { "type": "string" }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "status", "dependsOn", "approvalRequired", "evidenceRequired", "evidence"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["pending", "in-progress", "blocked", "passed", "skipped"] },
+        "dependsOn": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "approvalRequired": { "type": "boolean" },
+        "evidenceRequired": { "enum": ["command", "document"] },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
+        "approval": { "$ref": "#/$defs/approval" },
+        "owner": { "type": "string", "minLength": 1 },
+        "files": { "$ref": "#/$defs/paths" },
+        "skills": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/skillName" } },
+        "reason": { "description": "Why blocked or skipped.", "type": "string", "minLength": 1 }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["by", "words", "at"],
+      "properties": {
+        "by": { "type": "string", "minLength": 1 },
+        "words": { "description": "The user's own words, quoted.", "type": "string", "minLength": 1 },
+        "decision": { "description": "The answer itself. Missing only in manifests written before it existed; such an approval passes no stage.", "enum": ["approved", "rejected"] },
+        "at": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "testResults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run", "skipped", "failed"],
+      "properties": {
+        "run": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "evidence": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "command", "exitCode", "source", "summary", "at"],
+          "properties": {
+            "kind": { "const": "command" },
+            "command": { "type": "string", "minLength": 1 },
+            "exitCode": { "type": "integer", "minimum": 0, "maximum": 255 },
+            "source": { "description": "captured: manifest.mjs ran it. reported: someone typed it in.", "enum": ["captured", "reported"] },
+            "shell": { "description": "How a captured command was run.", "const": "bash -o pipefail" },
+            "summary": { "type": "string", "minLength": 1 },
+            "at": { "$ref": "#/$defs/timestamp" },
+            "commit": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
+            "dirty": { "type": "boolean" },
+            "outputSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "env": { "description": "Names needed to repeat the run, never values.", "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/envName" } },
+            "tests": { "$ref": "#/$defs/testResults" },
+            "knownFailures": { "description": "Known-failures entry this run stayed within.", "$ref": "#/$defs/id" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "path", "sha256", "summary", "at"],
+          "properties": {
+            "kind": { "const": "document" },
+            "path": { "$ref": "#/$defs/path" },
+            "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "contentSha256": { "description": "Without task Status values.", "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "summary": { "type": "string", "minLength": 1 },
+            "at": { "$ref": "#/$defs/timestamp" }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "profile": "base",
+  "nativeCurrency": "ETH",
+  "verifiedOn": "2026-11-29",
+  "sources": [
+    "https://docs.base.org/base-chain/quickstart/connecting-to-base",
+    "https://docs.base.org/upgrades/overview",
+    "https://api.etherscan.io/v2/chainlist"
+  ],
+  "networks": [
+    { "name": "base", "chainId": 8453, "testnet": false, "explorer": "https://basescan.org", "etherscanV2": true },
+    { "name": "base-sepolia", "chainId": 84532, "testnet": true, "explorer": "https://sepolia.basescan.org", "etherscanV2": true }
+  ]
+}

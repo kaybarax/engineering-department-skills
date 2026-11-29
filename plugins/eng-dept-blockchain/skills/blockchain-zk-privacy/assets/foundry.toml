@@ -1,0 +1,17 @@
+[profile.default]
+src = "contracts"
+test = "test"
+out = "out"
+libs = ["lib"]
+solc_version = "0.8.30"
+evm_version = "cancun" # the generated verifier needs cancun opcodes; check the chain with chain-check.mjs
+optimizer = true
+optimizer_runs = 1 # size over gas: keeps the generated verifier under the 24 KiB limit
+fs_permissions = [{ access = "read", path = "./test/fixture" }]
+remappings = [
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+  "forge-std/=lib/forge-std/src/",
+]
+
+[fmt]
+ignore = ["contracts/generated/**"]

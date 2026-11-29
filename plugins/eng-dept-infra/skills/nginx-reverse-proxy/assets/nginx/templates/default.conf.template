@@ -1,0 +1,86 @@
+# Rendered by the official image (envsubst). Variables: APP_DOMAIN, API_UPSTREAM, WEB_UPSTREAM, REALTIME_UPSTREAM, HSTS_MAX_AGE,
+# NGINX_LOCAL_RESOLVERS (filled by the image when NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1).
+resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+
+# "resolve" + "zone" make NGINX follow DNS changes; a plain resolver line does not affect upstream blocks.
+upstream api {
+  zone upstream_api 64k;
+  server ${API_UPSTREAM} resolve max_fails=3 fail_timeout=10s;
+  keepalive 32;
+}
+upstream web {
+  zone upstream_web 64k;
+  server ${WEB_UPSTREAM} resolve max_fails=3 fail_timeout=10s;
+  keepalive 32;
+}
+upstream realtime {
+  zone upstream_realtime 64k;
+  server ${REALTIME_UPSTREAM} resolve max_fails=3 fail_timeout=10s;
+}
+
+# Unknown hostnames get nothing.
+server {
+  listen 80 default_server;
+  listen 443 ssl default_server;
+  server_name _;
+  ssl_reject_handshake on;
+  # Container liveness: reachable from inside the container only.
+  location = /health/live {
+    access_log off;
+    allow 127.0.0.1;
+    deny all;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+  location / { return 444; }
+}
+
+server {
+  listen 80;
+  server_name ${APP_DOMAIN};
+  location /.well-known/acme-challenge/ { root /var/www/acme; }
+  location / { return 308 https://$host$request_uri; }
+}
+
+server {
+  listen 443 ssl;
+  http2 on;
+  server_name ${APP_DOMAIN};
+  include /etc/nginx/snippets/tls.conf;
+  include /etc/nginx/snippets/security-headers.conf;
+  add_header Strict-Transport-Security "max-age=${HSTS_MAX_AGE}" always;
+  include /etc/nginx/snippets/proxy.conf;
+
+  location = /metrics { return 404; }
+  location = /health/live { access_log off; default_type text/plain; return 200 "ok\n"; }
+  location = /health/ready { access_log off; proxy_pass http://api; }
+
+  # Password guessing only. /me, /refresh, /callback and /logout run on normal page loads and use the API limit.
+  location = /api/v1/auth/login {
+    limit_req zone=auth burst=5 nodelay;
+    proxy_pass http://api;
+  }
+  location /api/ {
+    limit_req zone=api burst=20 nodelay;
+    proxy_pass http://api;
+  }
+  # WebSocket (/ws) and server-sent events (/events), straight to the realtime service: the gateway refuses upgrades.
+  # proxy.conf already sets the Upgrade and Connection headers.
+  location /api/v1/realtime/ {
+    limit_req zone=api burst=20 nodelay;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+    proxy_send_timeout 1h;
+    proxy_pass http://realtime;
+  }
+  # Fingerprinted assets only. The upstream's own Cache-Control is replaced.
+  location /_next/static/ {
+    proxy_hide_header Cache-Control;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+    proxy_pass http://web;
+  }
+  location / {
+    limit_req zone=web burst=60 nodelay;
+    proxy_pass http://web;
+  }
+}

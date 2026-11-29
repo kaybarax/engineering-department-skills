@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = ["pallets/*"]
+
+[workspace.package]
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# All of these come from one polkadot-sdk release (2611.0.0). Never mix releases.
+[workspace.dependencies]
+codec = { package = "parity-scale-codec", version = "3.7.5", default-features = false, features = ["derive"] }
+scale-info = { version = "2.11.6", default-features = false, features = ["derive"] }
+frame-benchmarking = { version = "=51.0.0", default-features = false }
+frame-support = { version = "=50.0.0", default-features = false }
+frame-system = { version = "=50.0.0", default-features = false }
+pallet-balances = { version = "=52.0.0", default-features = false }
+sp-io = { version = "=50.0.0", default-features = false }
+sp-runtime = { version = "=50.0.0", default-features = false }
+
+[workspace.lints.clippy]
+arithmetic_side_effects = "deny"
+unwrap_used = "deny"
+
+[profile.release]
+panic = "unwind"

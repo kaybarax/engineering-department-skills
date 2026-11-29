@@ -1,0 +1,122 @@
+# Copy to .github/workflows/deploy-azure.yml
+# Deploys a commit that release-gate.yml accepted: CI green, environment protected, image attested. No lint or test steps.
+# The gate and its settings belong to deployable-service-contract; nothing about CI is repeated here.
+name: deploy-azure
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target
+        type: choice
+        options: [preview, production]
+        default: preview
+      commit:
+        description: Full SHA of a commit with a green CI run
+        type: string
+        required: true
+      image_digest:
+        description: sha256 digest built for that commit by build-image.yml
+        type: string
+        required: true
+      service:
+        description: Service in .github/release-gate.json; empty when there is only one
+        type: string
+        default: ""
+permissions: {}
+jobs:
+  gate:
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      environment: ${{ inputs.environment }}
+      commit: ${{ inputs.commit }}
+      image: true
+      service: ${{ inputs.service }}
+      image_digest: ${{ inputs.image_digest }}
+  deploy:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ needs.gate.outputs.environment }}
+    concurrency:
+      group: deploy-azure-${{ needs.gate.outputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    env:
+      SOURCE: ${{ needs.gate.outputs.image }}
+      TARGET_REPOSITORY: ${{ vars.TARGET_REPOSITORY }} # e.g. REGISTRY.azurecr.io/SERVICE
+      HEALTH_PATH: ${{ vars.HEALTH_PATH || '/health/ready' }}
+      # http: call HEALTH_PATH over the internet. platform: rely on the platform probe (internal services only).
+      SMOKE_MODE: ${{ vars.SMOKE_MODE || 'http' }}
+      APP: ${{ vars.SERVICE_NAME }}
+      GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      COMMIT: ${{ needs.gate.outputs.commit }}
+    steps:
+      # The commit of this run (default branch), for scripts/copy-image.sh.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Registry login
+        run: az acr login --name "${TARGET_REPOSITORY%%.*}"
+      - name: Copy the attested bytes to the target registry
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : "${SOURCE:?the gate returned no image}" "${TARGET_REPOSITORY:?}"
+          case "$SOURCE" in ghcr.io/*)
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin ;;
+          esac
+          image=$(bash scripts/copy-image.sh "$SOURCE" "$TARGET_REPOSITORY")
+          echo "IMAGE=${image}" >>"$GITHUB_ENV"
+      - name: Create a revision without traffic, smoke-test, then shift
+        run: |
+          set -euo pipefail
+          wait_ready() {
+            for _ in $(seq 1 30); do
+              code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$1" || true)
+              if [ "$code" = 200 ]; then echo "ready: $1"; return 0; fi
+              sleep 5
+            done
+            echo "::error::$1 returned ${code}"; return 1
+          }
+          az extension add --name containerapp --upgrade --only-show-errors
+          app=$(az containerapp show -n "$APP" -g "$GROUP" -o json)
+          jq -e '.properties.configuration.activeRevisionsMode | ascii_downcase == "multiple"' <<<"$app" >/dev/null ||
+            { echo "::error::${APP} is not in multiple-revision mode"; exit 1; }
+          # A latestRevision rule would send users to the new revision before it is tested.
+          previous=$(jq -er '[.properties.configuration.ingress.traffic[] | select((.weight // 0) > 0)]
+            | if length == 1 and (.[0].latestRevision != true) then .[0].revisionName
+              else error("pin 100% of traffic to one named revision first") end' <<<"$app")
+          suffix="c${COMMIT:0:10}-${GITHUB_RUN_NUMBER}"
+          revision="${APP}--${suffix}"
+          az containerapp update -n "$APP" -g "$GROUP" --image "$IMAGE" --revision-suffix "$suffix" -o none
+          for _ in $(seq 1 60); do
+            health=$(az containerapp revision show -n "$APP" -g "$GROUP" --revision "$revision" --query properties.healthState -o tsv)
+            if [ "$health" = Healthy ]; then break; fi
+            sleep 5
+          done
+          [ "$health" = Healthy ] || { echo "::error::revision ${revision} is '${health}'"; exit 1; }
+          fqdn=$(jq -er '.properties.configuration.ingress.fqdn' <<<"$app")
+          if [ "$SMOKE_MODE" = http ]; then
+            az containerapp revision label add -n "$APP" -g "$GROUP" --label candidate --revision "$revision" --no-prompt -o none
+            wait_ready "https://${APP}---candidate.${fqdn#*.}${HEALTH_PATH}"
+          fi
+          az containerapp ingress traffic set -n "$APP" -g "$GROUP" --revision-weight "${revision}=100" "${previous}=0" -o none
+          echo "revision ${revision}, previous ${previous}" >>"$GITHUB_STEP_SUMMARY"
+          if [ "$SMOKE_MODE" = http ] && ! wait_ready "https://${fqdn}${HEALTH_PATH}"; then
+            az containerapp ingress traffic set -n "$APP" -g "$GROUP" --revision-weight "${previous}=100" "${revision}=0" -o none
+            exit 1
+          fi

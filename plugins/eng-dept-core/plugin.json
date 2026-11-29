@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "eng-dept-core",
+  "version": "0.1.0",
+  "description": "Engineering process skills: specification, planning, test-first work, debugging, review, completion checks and shared project contracts.",
+  "author": {
+    "name": "Kevin Barasa",
+    "url": "https://github.com/kaybarax"
+  },
+  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "repository": "https://github.com/kaybarax/engineering-department-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "engineering",
+    "process",
+    "planning",
+    "testing",
+    "debugging",
+    "code-review"
+  ]
+}

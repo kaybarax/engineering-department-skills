@@ -1,0 +1,135 @@
+# Owner: github-actions-ci-cd. This file prepares tools and runs the project's one gate.
+# To add, remove or change a check, edit scripts/verify.d/, not this file.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Required status check. No path filter: a filtered workflow leaves the check pending forever.
+  verify:
+    name: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      APP_ENV: test
+      # Commit the change is compared with. Used by ratchet checks.
+      VERIFY_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Every project in the repository, found by its lockfile, so a new service needs no change here.
+      - name: Find projects
+        id: find
+        run: |
+          set -euo pipefail
+          first() { git ls-files -- "$@" | awk -F/ '{ print NF, $0 }' | sort -n -k1,1 | head -n 1 | cut -d' ' -f2-; }
+          node=$(first ':(glob)**/.node-version')
+          [[ -n "$node" ]] || node=$(first ':(glob)**/.nvmrc')
+          [[ -n "$node" ]] || node=$(first ':(glob)**/package.json')
+          pnpm=""
+          while IFS= read -r lock; do
+            dir=$(dirname "$lock")
+            if [[ -z "$pnpm" ]] && jq -e '(.packageManager // .devEngines.packageManager.name // "") | startswith("pnpm")' "$dir/package.json" >/dev/null; then pnpm="$dir/package.json"; fi
+          done < <(git ls-files -- ':(glob)**/pnpm-lock.yaml')
+          # Bun is set up only for a Bun lockfile, and only at a version the project pins.
+          bun=""
+          if [[ -n "$(git ls-files -- ':(glob)**/bun.lock' ':(glob)**/bun.lockb')" ]]; then
+            bun=$(first ':(glob)**/.bun-version')
+            while IFS= read -r manifest; do
+              if [[ -z "$bun" ]] && jq -e '.packageManager // "" | startswith("bun@")' "$manifest" >/dev/null; then bun="$manifest"; fi
+            done < <(git ls-files -- package.json ':(glob)**/package.json')
+            if [[ -z "$bun" ]]; then
+              echo "::error::bun lockfile found, but no Bun version: add .bun-version with an exact version, or \"packageManager\": \"bun@X.Y.Z\" to package.json"
+              exit 1
+            fi
+          fi
+          go=$(first go.work)
+          [[ -n "$go" ]] || go=$(first ':(glob)**/go.mod')
+          { echo "node=$node"; echo "pnpm=$pnpm"; echo "bun=$bun"; echo "go=$go"; } >>"$GITHUB_OUTPUT"
+
+      - name: Set up pnpm
+        if: hashFiles('**/pnpm-lock.yaml') != ''
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ${{ steps.find.outputs.pnpm }}
+
+      - name: Set up Node.js
+        if: steps.find.outputs.node != ''
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ${{ steps.find.outputs.node }}
+          cache: ${{ hashFiles('**/pnpm-lock.yaml') != '' && 'pnpm' || hashFiles('**/package-lock.json') != '' && 'npm' || '' }}
+          cache-dependency-path: |
+            **/pnpm-lock.yaml
+            **/package-lock.json
+
+      - name: Set up Bun
+        if: steps.find.outputs.bun != ''
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: ${{ steps.find.outputs.bun }}
+
+      - name: Set up uv
+        if: hashFiles('**/uv.lock') != ''
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Set up Go
+        if: steps.find.outputs.go != ''
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ steps.find.outputs.go }}
+          cache-dependency-path: "**/go.sum"
+
+      - name: Install dependencies of every project
+        run: |
+          set -euo pipefail
+          installed=" "
+          while IFS= read -r lock; do
+            dir=$(dirname "$lock")
+            echo "::group::$lock"
+            case "$(basename "$lock")" in
+              pnpm-lock.yaml) (cd "$dir" && pnpm install --frozen-lockfile) ;;
+              package-lock.json) (cd "$dir" && npm ci) ;;
+              bun.lock | bun.lockb) (cd "$dir" && bun install --frozen-lockfile) ;;
+              uv.lock) (cd "$dir" && uv sync --locked) ;;
+              go.mod) (cd "$dir" && go mod download) ;;
+            esac
+            installed+="$dir "
+            echo "::endgroup::"
+          done < <(git ls-files -- ':(glob)**/pnpm-lock.yaml' ':(glob)**/package-lock.json' ':(glob)**/bun.lock' ':(glob)**/bun.lockb' ':(glob)**/uv.lock' ':(glob)**/go.mod')
+          # A package that has no lockfile of its own must belong to a workspace above it.
+          if git ls-files --error-unmatch package.json >/dev/null 2>&1 && [[ "$installed" != *" . "* ]]; then
+            echo "::error::package.json has no pnpm-lock.yaml, package-lock.json or bun.lock; add a step for this package manager"
+            exit 1
+          fi
+
+      - name: Verify
+        run: bash scripts/verify.sh
+
+      - name: Keep reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports-${{ github.run_attempt }}
+          path: |
+            **/reports/
+            **/playwright-report/
+            **/test-results/
+            !**/node_modules/**
+          if-no-files-found: ignore
+          retention-days: 7

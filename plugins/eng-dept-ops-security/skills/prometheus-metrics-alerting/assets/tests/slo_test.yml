@@ -1,0 +1,127 @@
+rule_files:
+  - ../rules/slo.yml
+evaluation_interval: 1m
+tests:
+  # 2% errors: above 14.4 x 0.001 = 1.44%
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="api",route="/api/v1/items",status_class="2xx"}'
+        values: '0+98x120'
+      - series: 'http_requests_total{job="api",route="/api/v1/items",status_class="5xx"}'
+        values: '0+2x120'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: SloErrorBurnFast
+        exp_alerts:
+          - exp_labels: { severity: page, job: api }
+            exp_annotations:
+              summary: "api: 2% of the 30-day error budget spent in 1 hour"
+              runbook_url: https://example.com/docs/runbooks/alerts.md#sloerrorburnfast
+  # 1% errors: below the fast threshold
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="api",route="/api/v1/items",status_class="2xx"}'
+        values: '0+99x120'
+      - series: 'http_requests_total{job="api",route="/api/v1/items",status_class="5xx"}'
+        values: '0+1x120'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: SloErrorBurnFast
+        exp_alerts: []
+    promql_expr_test:
+      - expr: job:http_errors:ratio_rate1h
+        eval_time: 90m
+        exp_samples:
+          - labels: 'job:http_errors:ratio_rate1h{job="api"}'
+            value: 0.01
+  # Recovered 30 minutes ago: the long window still burns, the short one must silence it
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="api",route="/api/v1/items",status_class="2xx"}'
+        values: '0+90x90 8190+100x60'
+      - series: 'http_requests_total{job="api",route="/api/v1/items",status_class="5xx"}'
+        values: '0+10x90 900+0x60'
+    alert_rule_test:
+      - eval_time: 120m
+        alertname: SloErrorBurnFast
+        exp_alerts: []
+  # Failing readiness probes are not user errors
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="api",route="/health/ready",status_class="5xx"}'
+        values: '0+50x120'
+      - series: 'http_requests_total{job="api",route="/api/v1/items",status_class="2xx"}'
+        values: '0+100x120'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: SloErrorBurnFast
+        exp_alerts: []
+  # Seven-tenths of a percent for 7 hours: medium burn
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="api",route="/api/v1/items",status_class="2xx"}'
+        values: '0+993x420'
+      - series: 'http_requests_total{job="api",route="/api/v1/items",status_class="5xx"}'
+        values: '0+7x420'
+    alert_rule_test:
+      - eval_time: 400m
+        alertname: SloErrorBurnMedium
+        exp_alerts:
+          - exp_labels: { severity: page, job: api }
+            exp_annotations:
+              summary: "api: 5% of the 30-day error budget spent in 6 hours"
+              runbook_url: https://example.com/docs/runbooks/alerts.md#sloerrorburnmedium
+  # Slow burn at 0.2%
+  - interval: 10m
+    input_series:
+      - series: 'http_requests_total{job="api",route="/api/v1/items",status_class="2xx"}'
+        values: '0+998x600'
+      - series: 'http_requests_total{job="api",route="/api/v1/items",status_class="5xx"}'
+        values: '0+2x600'
+    alert_rule_test:
+      - eval_time: 4d
+        alertname: SloErrorBurnSlow
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: api }
+            exp_annotations:
+              summary: "api: 10% of the 30-day error budget spent in 3 days"
+              runbook_url: https://example.com/docs/runbooks/alerts.md#sloerrorburnslow
+  - interval: 1m
+    input_series:
+      - series: 'up{job="api",instance="api:3001"}'
+        values: '1x5 0x10'
+      - series: 'node_filesystem_avail_bytes{instance="h",mountpoint="/",fstype="ext4"}'
+        values: '10x30'
+      - series: 'node_filesystem_size_bytes{instance="h",mountpoint="/",fstype="ext4"}'
+        values: '100x30'
+      - series: 'http_request_duration_seconds_bucket{job="api",route="/x",le="0.25"}'
+        values: '0+10x30'
+      - series: 'http_request_duration_seconds_bucket{job="api",route="/x",le="0.5"}'
+        values: '0+100x30'
+      - series: 'http_request_duration_seconds_bucket{job="api",route="/x",le="+Inf"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: TargetDown
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels: { severity: page, job: api, instance: "api:3001" }
+            exp_annotations:
+              summary: "api api:3001 cannot be scraped"
+              runbook_url: https://example.com/docs/runbooks/alerts.md#targetdown
+      - eval_time: 15m
+        alertname: HostDiskAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: ticket, instance: h, mountpoint: /, fstype: ext4 }
+            exp_annotations:
+              summary: "h / has under 15% free"
+              runbook_url: https://example.com/docs/runbooks/alerts.md#hostdiskalmostfull
+      - eval_time: 20m
+        alertname: HighLatencyP95
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: api }
+            exp_annotations:
+              summary: "api: p95 latency above 300 ms for 10 minutes"
+              runbook_url: https://example.com/docs/runbooks/alerts.md#highlatencyp95

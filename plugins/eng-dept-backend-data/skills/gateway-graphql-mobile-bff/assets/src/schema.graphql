@@ -1,0 +1,21 @@
+# Shaped for screens, not for tables. Lists use cursors.
+type Query {
+  viewer: User!
+  items(first: Int = 20, after: String): ItemConnection!
+}
+
+type User {
+  id: ID!
+  name: String!
+}
+
+type Item {
+  id: ID!
+  title: String!
+  owner: User
+}
+
+type ItemConnection {
+  nodes: [Item!]!
+  endCursor: String
+}
