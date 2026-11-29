@@ -12,7 +12,7 @@ One module at a time. Count call sites before and after. Field names that others
 | `console.error('failed', err.response.data)` | `log.error('charge failed', { err })`: never the response |
 | `console.log(req.headers)` | delete it |
 
-The logger comes in as a parameter. Command line tools may keep `console`. Forbid it elsewhere with ESLint's `no-console` for `src/**`, starting as a warning where many calls remain. Plain `console` lines break the one-JSON-line rule, so the checker shows what is left.
+The logger comes in as a parameter. Command line tools may keep `console`. Forbid it elsewhere with ESLint's `no-console` for `src/**`, starting as a warning where many calls remain. `find-log-calls.mjs` lists the risky calls first. Plain `console` lines break the one-JSON-line rule, so the checker shows what is left.
 
 ## From Bunyan
 
