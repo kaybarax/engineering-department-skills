@@ -663,6 +663,20 @@
       "lastVerified": "2026-11-29"
     },
     {
+      "name": "schema-validation-zod-joi",
+      "department": "backend-apis-gateway",
+      "description": "Use when validating request bodies, forms or external data in TypeScript or JavaScript with Zod, Joi, Valibot, ArkType, TypeBox or class-validator, choosing one of them, or migrating between them such as Joi to Zod.",
+      "path": "skills/schema-validation-zod-joi/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
       "name": "shared-sdk-services-package",
       "department": "backend-apis-gateway",
       "description": "Use when several apps need one typed TypeScript API client: token refresh, timeouts, safe retries, error type, dual ESM/CJS package that also works in React Native.",
@@ -738,6 +752,21 @@
         "minimal-fullstack-monorepo",
         "minimal-fullstack-standalone"
       ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "react-vite-spa-bootstrap",
+      "department": "web-frontends",
+      "description": "Use when creating, modernizing or containerizing a client-side React app without SSR: Vite, React Router or TanStack Router, TanStack Query, cookie session, runtime config, static hosting, or leaving Create React App.",
+      "path": "skills/react-vite-spa-bootstrap/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "identity-provider-auth-contract"
+      ],
+      "bundles": [],
       "lastVerified": "2026-11-29"
     },
     {
@@ -1626,6 +1655,20 @@
       "lastVerified": "2026-11-29"
     },
     {
+      "name": "structured-logging-pino-winston",
+      "department": "observability-security",
+      "description": "Use when adding or fixing application logging in Node.js: Pino or Winston setup, JSON log lines, request and trace IDs, redacting secrets, NestJS or Express wiring, or replacing console.log or Bunyan.",
+      "path": "skills/structured-logging-pino-winston/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
       "name": "supply-chain-security",
       "department": "observability-security",
       "description": "Use when checking dependencies for vulnerabilities, adding or updating a package safely, pinning actions and images, producing an SBOM, signing or attesting builds, or reacting to a compromised package.",
@@ -1680,6 +1723,21 @@
       "department": "qa-testing-cicd",
       "description": "Use when one service's change can break another: API or client changes, consumer-driven contracts with Pact, checking a gateway against the API behind it, or proving a rewrite matches the old service.",
       "path": "skills/contract-testing/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "vitest-jest-unit-integration-testing"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "cypress-web-e2e",
+      "department": "qa-testing-cicd",
+      "description": "Use when a web app has or needs Cypress end-to-end tests: config, sign-in with cy.session and cy.origin, CI without Cypress Cloud, JUnit gate, flaky specs, or choosing between Cypress and Playwright.",
+      "path": "skills/cypress-web-e2e/SKILL.md",
       "kind": "standard",
       "requires": [
         "agent-working-agreement",
