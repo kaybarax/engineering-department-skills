@@ -1,6 +1,6 @@
 ---
 name: playwright-web-e2e
-description: "Use when a web app needs browser end-to-end tests, a post-deploy smoke test, sign-in reuse in tests, or when existing Playwright or Cypress tests are slow, brittle or failing in CI."
+description: "Use when a web app needs browser end-to-end tests, a post-deploy smoke test, sign-in reuse in tests, or when existing Playwright tests are slow, brittle or failing in CI."
 license: Apache-2.0
 metadata:
   department: qa-testing-cicd
@@ -12,7 +12,7 @@ metadata:
 
 ## Purpose & When to Use
 
-Test the few journeys a user cannot do without (sign in, main task, payment, sign out) in a real browser, plus a read-only smoke suite for deployed environments. Logic belongs in unit tests; service shapes in `contract-testing`; WCAG checks in `accessibility-testing`; unstable tests in `flaky-test-management`.
+Test the few journeys a user cannot do without (sign in, main task, payment, sign out) in a real browser, plus a read-only smoke suite for deployed environments. Logic belongs in unit tests; service shapes in `contract-testing`; WCAG checks in `accessibility-testing`; unstable tests in `flaky-test-management`. Existing Cypress suite: `cypress-web-e2e`.
 
 ## Architecture & Design Pattern Mandate
 

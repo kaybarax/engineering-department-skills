@@ -39,7 +39,7 @@ Runs in any repository with a user interface. **Greenfield**: all gates from the
 ## Handoff Contract
 - **Consumes**: running app or Storybook; page list; target level.
 - **Produces**: `e2e/accessibility.e2e.ts`, mobile tests, a record of manual checks.
-- **Next Recommended Skills**: `design-tokens-pipeline` (contrast), `ui-web-component-library`, `playwright-web-e2e`.
+- **Next Recommended Skills**: `design-tokens-pipeline` (contrast), `ui-web-component-library`, `playwright-web-e2e` or `cypress-web-e2e`, `maestro-mobile-e2e`.
 
 ## Prerequisites & Latest-Version Check
 - `npm view @playwright/test version`, `npm view @axe-core/playwright version`. The test was run with 1.65.1 and 4.14.1.
