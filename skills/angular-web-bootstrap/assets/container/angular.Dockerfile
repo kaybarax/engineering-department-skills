@@ -13,7 +13,8 @@ RUN set -eu; \
   else echo "no lockfile" >&2; exit 1; fi
 COPY . .
 ENV NG_CLI_ANALYTICS=false
-RUN if [ -f pnpm-lock.yaml ]; then pnpm run build; else npm run build; fi
+# public/app-config.json holds local defaults only. It must not reach an image.
+RUN set -eu; if [ -f pnpm-lock.yaml ]; then pnpm run build; else npm run build; fi; rm -f dist/*/browser/app-config.json
 
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 AS runtime
 ARG APP_NAME

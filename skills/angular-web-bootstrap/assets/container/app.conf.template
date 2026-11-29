@@ -24,6 +24,10 @@ server {
     alias /tmp/app-config/app-config.json;
     add_header Cache-Control no-store always;
   }
+  # The API is not here. A page instead of a 404 would hide a wrong API_BASE_URL or edge route.
+  location ^~ /api/ {
+    return 404;
+  }
   # Content-hashed bundles. A missing one must be 404, never index.html.
   location ~* "-[A-Z0-9]{8}\.(?:js|css|woff2|png|svg|jpg|webp)$" {
     try_files $uri =404;
