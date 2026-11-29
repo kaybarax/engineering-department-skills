@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('./check-log-line.mjs', import.meta.url));
 const good = { time: '2026-01-02T03:04:05.678Z', level: 'info', service: 'api', msg: 'x', requestId: 'req-12345678' };
-const run = (input, ...args) => {
-  const r = spawnSync(process.execPath, [script, ...args], { input, encoding: 'utf8' });
+const run = (input, ...args) => start({}, script, input, ...args);
+const start = (env, file, input, ...args) => {
+  const r = spawnSync(process.execPath, [file, ...args], { input, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
   return { code: r.status, text: r.stdout + r.stderr };
 };
 const line = (patch = {}, drop) => {
@@ -43,6 +47,13 @@ for (const [name, patch, want] of [
   ['all-zero trace_id', { trace_id: '0'.repeat(32), span_id: 'b'.repeat(16) }, 'trace_id: not 32'],
   ['unredacted secret', { a: [{ 'X-Api-Key': 'LEAK' }] }, 'a.0.X-Api-Key: looks like'],
   ['unredacted header', { Authorization: 'LEAK' }, 'Authorization: looks like'],
+  ['number under a secret key', { token: 482913 }, 'token: looks like'],
+  ['list under a secret key', { password: ['LEAK'] }, 'password: looks like'],
+  ['object under a secret key', { a: { token: { id: 'LEAK', b: '[Redacted]' } } }, 'a.token: looks like'],
+  ['short key name', { pwd: 'LEAK' }, 'pwd: looks like'],
+  ['request body', { requestBody: 'LEAK' }, 'requestBody: looks like'],
+  ['request headers', { request_headers: { 'x-a': 'LEAK' } }, 'request_headers: looks like'],
+  ['value in brackets', { password: '[LEAK]' }, 'password: looks like'],
 ]) {
   test(`${name} fails, without printing the value`, () => {
     const r = run(line(patch));
@@ -51,6 +62,48 @@ for (const [name, patch, want] of [
     assert.ok(!r.text.includes('LEAK'));
   });
 }
+
+test('keys that only speak about a secret pass', () => {
+  const r = run(line({ cookieConsent: 'all', passwordChangedAt: '2026-01-02', secretary: 'Ann', hasPassword: true, maxTokens: 5, tokenCount: 3, primaryKey: 'id', password: null, token: ['[Redacted]'], body: '[Omitted]' }));
+  assert.equal(r.code, 0, r.text);
+});
+
+test('the value of a variable with a secret name fails and is not printed', () => {
+  const env = { API_KEY: 'LEAK-5f2b9e', DB_PASSWORD: 'a"b\\LEAK', SHORT_TOKEN: 'info', PUBLIC_KEY: 'LEAK-public' };
+  for (const name of ['API_KEY', 'DB_PASSWORD']) {
+    const r = start(env, script, line({ msg: `using ${env[name]}` }));
+    assert.equal(r.code, 1);
+    assert.ok(r.text.includes(`contains the value of ${name}`), r.text);
+    assert.ok(!r.text.includes('LEAK'));
+  }
+  assert.equal(start(env, script, line({ note: 'LEAK-public' })).code, 0);
+});
+
+test('it runs through a symlinked file and a symlinked folder', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'check-log-line-'));
+  try {
+    symlinkSync(script, path.join(dir, 'file.mjs'));
+    symlinkSync(path.dirname(script), path.join(dir, 'folder'));
+    for (const file of [path.join(dir, 'file.mjs'), path.join(dir, 'folder', path.basename(script))]) {
+      assert.equal(start({}, file, 'plain').code, 1);
+      assert.match(start({}, file, line()).text, /OK: 1 line/);
+      assert.equal(spawnSync(process.execPath, ['--preserve-symlinks', '--preserve-symlinks-main', file], { input: 'plain' }).status, 1);
+    }
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+const redact = ['../src/logging/redact.ts', '../assets/src/logging/redact.ts'].map((p) => fileURLToPath(new URL(p, import.meta.url))).find(existsSync);
+test('the key rules are those of redact.ts', { skip: redact ? false : 'no redact.ts beside this script' }, () => {
+  const rules = (file) => {
+    const block = readFileSync(file, 'utf8').split(/\/\/ key-rules:start.*\n/)[1]?.split('// key-rules:end')[0];
+    assert.ok(block, `no key rules in ${file}`);
+    return block;
+  };
+  const untyped = rules(redact).replace(/: (?:string|unknown)(?:\[\])?(?=[,)]| \{)/g, '');
+  assert.equal(rules(script).replace('export function', 'function'), untyped);
+});
 
 test('text that is not a JSON object fails', () => {
   for (const bad of ['plain', '[1]', 'null', '"x"', '{"a":']) assert.equal(run(bad).code, 1, bad);
