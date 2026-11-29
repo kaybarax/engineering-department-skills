@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mobile end-to-end flows of every folder that has .maestro/config.yaml (the app itself, apps/mobile, ...).
+# Mobile end-to-end flows of every folder that has .maestro/ (the app itself, apps/mobile, ...). Each needs a config.yaml.
 # Always: the static rules, and the YAML syntax when the Maestro CLI is installed. No device is needed for that.
 # With MOBILE_E2E_DEVICE (adb serial or simulator UDID) and MOBILE_E2E_APP (.apk or .app, never a build that needs Metro):
 # installs the build, runs every flow, and judges the JUnit report against quality-baseline.json.
@@ -10,11 +10,23 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "${root}"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
+# -z: without it Git quotes a path that is not ASCII. A file that was deleted and not yet committed is still in the list.
 dirs=()
-while IFS= read -r file; do
-  dirs+=("$(dirname "$(dirname "${file}")")")
-done < <(git ls-files -co --exclude-standard -- '.maestro/config.yaml' ':(glob)**/.maestro/config.yaml' | sort -u)
-((${#dirs[@]} > 0)) || fail "no .maestro/config.yaml found"
+seen=$'\n'
+while IFS= read -r -d '' file; do
+  [[ -f "${file}" ]] || continue
+  dir="/${file}"
+  dir="${dir%%/.maestro/*}"
+  dir="${dir#/}"
+  dir="${dir:-.}"
+  [[ "${seen}" != *$'\n'"${dir}"$'\n'* ]] || continue
+  seen+="${dir}"$'\n'
+  dirs+=("${dir}")
+done < <(git ls-files -coz --exclude-standard -- ':(glob)**/.maestro/**/*.yaml' ':(glob)**/.maestro/**/*.yml')
+((${#dirs[@]} > 0)) || fail "no .maestro/*.yaml found"
+for dir in "${dirs[@]}"; do
+  [[ -f "${dir}/.maestro/config.yaml" ]] || fail "${dir}/.maestro has flows and no config.yaml; without it Maestro leaves out the flows in sub-folders (copy config.yaml from maestro-mobile-e2e)"
+done
 
 for dir in "${dirs[@]}"; do
   echo "--> ${dir}/.maestro"

@@ -1,4 +1,5 @@
 # Owner: maestro-mobile-e2e. Device run of scripts/verify.d/78-mobile-e2e.sh on an Android emulator; ci.yml runs its static part.
+# Needs the repository variable E2E_API_BASE_URL (test API, never production) and the secrets E2E_TEST_USER_EMAIL and E2E_TEST_USER_PASSWORD.
 # Change the build step for Flutter or a monorepo (references/platforms.md). Flows and rules do not need a change here.
 # It runs on main and on demand because a device run is slow; add pull_request if the project wants it on every change.
 name: mobile-e2e
@@ -58,6 +59,7 @@ jobs:
           EXPO_PUBLIC_APP_ENV: test
         run: |
           set -euo pipefail
+          [[ "${EXPO_PUBLIC_API_BASE_URL}" == http* ]] || { echo "::error::set the repository variable E2E_API_BASE_URL to the address of the test API"; exit 1; }
           npm ci
           CI=1 npx --no-install expo prebuild --platform android --no-install
           cd android
