@@ -101,12 +101,14 @@ node --test src/storage/s3-media-store.int.test.mjs   # 12 tests against a dispo
 It covers upload to download, wrong size, wrong content, wrong content-type, another tenant, the swap protection, cache headers, lifecycle prefix and CORS. Run it against the real provider's test bucket too: providers differ. Then over HTTP with a test user's token and a real PNG:
 
 ```bash
+( set -euo pipefail
 size=$(wc -c < fixture.png | tr -d ' ')
 post() { curl -sS --fail-with-body -X POST "$API_BASE_URL/api/v1/media/$1" -H "authorization: Bearer $TEST_TOKEN" -H 'content-type: application/json' -d "$2"; }
 p=$(post presign "{\"mimeType\":\"image/png\",\"sizeBytes\":$size}")
 curl -sS --fail -X PUT "$(jq -er .uploadUrl <<<"$p")" -H 'content-type: image/png' --data-binary @fixture.png
 post confirm "{\"uploadId\":\"$(jq -er .uploadId <<<"$p")\"}" | jq -e '.status == "ready"'
-post presign '{"mimeType":"text/html","sizeBytes":10}'; test $? -eq 22    # must be refused
+code=0; post presign '{"mimeType":"text/html","sizeBytes":10}' || code=$?; test "$code" -eq 22    # must be refused
+); echo "exit $?"
 ```
 
 ## Common Failure Modes & Rollback

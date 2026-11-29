@@ -53,7 +53,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 7. **Record** the approval with the user's own words:
    ```bash
    node <engineering-contract>/scripts/manifest.mjs record stage requirements --document docs/spec.md \
-     --summary "<requirement count and scope>" --approved-by "<name>" --approval "<their words>" --status passed
+     --summary "<requirement count and scope>" --approved-by "<name>" --approval "<their words>" --decision approved --status passed
    ```
    No manifest stage for this feature: add one with `--title`, `--evidence-required document --approval-required true`.
 

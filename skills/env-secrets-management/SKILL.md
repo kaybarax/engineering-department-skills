@@ -67,9 +67,9 @@ Look up current stable versions of the validator (`zod`, `pydantic-settings`, or
 2. **Ignore rules first.** Append [gitignore-secrets.txt](assets/gitignore-secrets.txt) to `.gitignore` before any secret exists, then prove it:
    ```bash
    git check-ignore -v secrets/prod.env .env.production          # must list both
-   git check-ignore -v --no-index secrets/prod.enc.env .env.example   # must show only "!" rules, or nothing
+   git check-ignore -v --no-index secrets/prod.enc.env .env.example   # must show only "!" rules, or nothing; check services/*/.env.example too
    ```
-3. **`.env.example`.** One block per skill between `# >>> <skill>` and `# <<< <skill>`. Safe local values; secrets blank. **A key is declared once per file**: the first block that needs it owns it, later blocks leave it out (name it in a comment if that helps). Order follows the manifest: contract keys such as `APP_ENV`, `PORT` and `OTEL_*` stay where they were first written. Several services: one root file, or one `.env.example` per `services/<name>` or `apps/<name>`. Never put key material, even a sample, in it.
+3. **`.env.example`.** One block per skill between `# >>> <skill>` and `# <<< <skill>`. Safe local values; secrets blank. **A key is declared once per file**: the first block that needs it owns it, later blocks leave it out (name it in a comment if that helps). Order follows the manifest: contract keys such as `APP_ENV`, `PORT` and `OTEL_*` stay where they were first written. Several services: one root file, or one `.env.example` per `services/<name>` or `apps/<name>`. Never put key material, even a sample, in it. A generator that ignores `.env*` in a service folder (create-next-app) needs `!.env.example` after that line, or no clone gets the file.
 4. **Drift check.** Copy [check-env-example.sh](scripts/check-env-example.sh) and [skill-dirs.mjs](scripts/skill-dirs.mjs) to `scripts/`, and [05-env.sh](assets/verify.d/05-env.sh) to `scripts/verify.d/`. Each service adds one `scripts/env-keys.d/<service>.sh` that prints its keys, for example:
    ```bash
    #!/usr/bin/env bash
@@ -130,7 +130,7 @@ out="$(printf 'CANARY=ok\n' | sops encrypt --filename-override secrets/test.enc.
 [ "$out" = 'CANARY=ok' ]
 ```
 
-Show the drift check failing once: add `API_TOKEN=x` to `.env.example`, run it, expect exit 1, then remove the line.
+After changing the checker run [its tests](scripts/check-env-example.test.mjs) from the skill folder. Show the drift check failing once: add `API_TOKEN=x` to `.env.example`, run it, expect exit 1, then remove the line.
 
 ## Common Failure Modes & Rollback
 

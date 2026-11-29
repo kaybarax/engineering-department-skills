@@ -169,3 +169,45 @@ test('limits must be real numbers', () => {
   for (const o of [{ maxTxPerHour: Infinity }, { maxTxPerHour: '5' }, { approvalTtlMs: 1.5 }, { allow: [{ chainId: 84532, tokenAddress: 'x', recipients: [A] }] }, { allow: [{ chainId: 84532, tokenAddress: T, recipients: 'all' }] }]) assert.throws(() => mk(o), c('BAD_POLICY'), String(Object.entries(o)));
   assert.throws(() => mk().submit('ag', it(), NaN), c('BAD_TIME'));
 });
+
+// Signing re-checks caps and velocity: intents can be submitted far apart and approved together.
+test('an intent may not live longer than the 24 h window', () => {
+  assert.throws(() => mk({ maxIntentTtlMs: DAY + 1 }), c('BAD_POLICY')); mk({ maxIntentTtlMs: DAY });
+  for (const expiresAt of [new Date(now + 1000), String(now + 1000), now + 0.5]) assert.equal(mk().submit('ag', it({ expiresAt }), now).reason, 'BAD_SCHEMA');
+});
+test('intents submitted hours apart and approved together are still rate limited when signed', () => {
+  const H = 3_600_000;
+  const w = mk({ maxTxPerHour: 1, maxIntentTtlMs: DAY, approvalTtlMs: DAY });
+  const list = [0, 2, 4].map((h) => { const t = now + h * H; const i = it({ intentId: `v${h}`, recipient: B, expiresAt: t + 20 * H }); assert.equal(w.submit('ag', i, t).decision, 'PENDING_APPROVAL'); return i; });
+  const t = now + 6 * H;
+  for (const i of list) w.decide('alice', i.intentId, { approve: true, approvedHash: intentHash(i) }, t);
+  w.takeForSigning('v0', sim(list[0]), t);
+  assert.throws(() => w.takeForSigning('v2', sim(list[1]), t), c('VELOCITY'));
+  w.record('v0', 'SUBMITTED', { txHash: '0x1' }, t); w.record('v0', 'CONFIRMED', {}, t);
+  assert.throws(() => w.takeForSigning('v2', sim(list[1]), t + H - 1), c('VELOCITY'));
+  assert.equal(w.takeForSigning('v2', sim(list[1]), t + H).intentId, 'v2', 'refused for now, not lost');
+});
+test('the intent being signed and every other live approval count against the 24 h cap, whatever their age', () => {
+  const w = mk({ autoMaxMinor: 50n, max24hMinor: 50n }); w.submit('ag', it({ amountMinor: 50n }), now);
+  const old = { ...w.intents.get('i1'), at: now - 2 * DAY }; // a row stored under an older policy
+  w.intents.set('i1', { ...old, status: 'APPROVED' });
+  w.intents.set('i0', { ...old, intent: { ...old.intent, intentId: 'i0' }, status: 'SUBMITTED' });
+  assert.throws(() => w.takeForSigning('i1', sim(old.intent), now), c('CAP_24H'));
+  assert.equal(w.submit('ag', it({ intentId: 'i2' }), now).reason, 'CAP_24H');
+  w.intents.set('i0', { ...w.intents.get('i0'), status: 'PENDING_APPROVAL', approvalDeadline: now + 1 });
+  assert.throws(() => w.takeForSigning('i1', sim(old.intent), now), c('CAP_24H'));
+  assert.equal(w.takeForSigning('i1', sim(old.intent), now + 1).intentId, 'i1', 'the other one can no longer be approved');
+});
+test('a missing time is refused everywhere a limit depends on it', () => {
+  const w = mk(); taken(w); w.record('i1', 'SUBMITTED', { txHash: '0x1' }, now);
+  assert.throws(() => w.record('i1', 'CONFIRMED', {}), c('BAD_TIME'));
+  assert.throws(() => w.takeForSigning('i1', sim(it())), c('BAD_TIME'));
+  assert.throws(() => w.decide('alice', 'i1', { approve: true }), c('BAD_TIME'));
+  w.freeze('mon', now); assert.throws(() => w.propose('alice', { type: 'unfreeze' }), c('BAD_TIME'));
+  const id = w.propose('alice', { type: 'unfreeze' }, now); assert.throws(() => w.confirm('bob', id), c('BAD_TIME'));
+});
+test('hashing refuses what it cannot represent', () => {
+  for (const v of [new Map(), new Date(0), { a: NaN }, { a: [undefined] }, { a() {} }, undefined]) assert.throws(() => intentHash(v), c('NOT_CANONICAL'));
+  const loop = {}; loop.a = loop; assert.throws(() => intentHash(loop), c('NOT_CANONICAL'));
+  assert.equal(intentHash({ a: 1, b: undefined }), intentHash({ a: 1 }), 'as JSON stores it');
+});

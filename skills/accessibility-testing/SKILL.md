@@ -56,7 +56,7 @@ Runs in any repository with a user interface. **Greenfield**: all gates from the
 1. **Tokens**: contrast gate in `design-tokens-pipeline`.
 2. **Components**: Storybook `a11y.test: 'error'` (`ui-web-component-library`); role-based tests in React Native; `meetsGuideline` tests in Flutter (`flutter-mobile-bootstrap` ships one).
 3. **Web pages**: copy [accessibility.e2e.ts](assets/e2e/accessibility.e2e.ts) to `e2e/` and fill `PAGES`. It checks axe in light and dark, title/language/`main`/`h1`, a full keyboard walk with visible focus and no trap, and reflow at 320 px. Needs `testMatch` for `*.e2e.ts`, `baseURL` and `webServer` in the Playwright config (`playwright-web-e2e`). If themes are switched by `data-theme`, set it in `open`.
-4. Copy [60-accessibility.sh](assets/verify.d/60-accessibility.sh) to `scripts/verify.d/`.
+4. Copy [60-accessibility.sh](assets/verify.d/60-accessibility.sh) to `scripts/verify.d/` and `each-package.mjs` (`assets/` of `engineering-contract`) to `scripts/` if missing.
 5. **Native automated checks**: iOS UI tests can call `performAccessibilityAudit()` (XCTest); Android Espresso can enable `AccessibilityChecks`. Look up the current API first.
 6. **Manual checks** for each release that changes the interface; record page, tool, version, result:
    - Keyboard only: order follows reading order, dialogs trap and return focus, nothing needs a mouse or drag.

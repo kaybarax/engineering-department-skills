@@ -54,7 +54,7 @@ else
     if [[ "$custom" == true && "$rules" == "branch:${branch}" ]]; then pass "environment $name only from $branch"
     elif [[ " ${PR_ENVIRONMENTS:-infra-plan} " == *" $name "* ]]; then echo "NOTE environment $name is open to pull requests; it may hold read-only access only"
     else fail "environment $name is not limited to $branch (rules: ${rules:-none})"; fi
-    if [[ "$name" =~ [Pp][Rr][Oo][Dd]|[Rr]elease ]]; then
+    if [[ "$name" =~ [Pp][Rr][Oo][Dd]|[Rr][Ee][Ll][Ee][Aa][Ss][Ee] ]]; then
       if ((reviewers > 0)); then pass "environment $name has reviewers"; else fail "environment $name has no required reviewers"; fi
     fi
   done < <(jq -r '.environments[]? | [.name, ([.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length), (.deployment_branch_policy.custom_branch_policies == true)] | @tsv' <<<"$list")

@@ -39,7 +39,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Topology & Execution Mode
 
-- **Standalone (default):** `playwright.config.ts` and `e2e/` at the root. **Monorepo:** inside the web app's package.
+- **Standalone (default):** `playwright.config.ts` and `e2e/` at the root. **Several services or monorepo:** inside the web app's package, or in an `e2e/` package of its own.
 - **Greenfield:** full path below. **Brownfield:** smoke suite and gates first, then migrate one journey at a time.
 
 ## Handoff Contract
@@ -67,9 +67,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
 1. Install `@playwright/test` as an exact dev dependency and its browser: `npx --no-install playwright install chromium`.
 2. Copy [playwright.config.ts](assets/playwright.config.ts). Keep `forbidOnly: true` and `failOnFlakyTests: true`: one retry collects a trace, but a test that needed the retry still fails.
 3. Copy [deploy-smoke.e2e.ts](assets/e2e/deploy-smoke.e2e.ts) to `e2e/` and replace the heading placeholder.
-4. Sign-in: copy [auth.setup.ts](assets/e2e/auth.setup.ts) and [sign-in.page.ts](assets/e2e/pages/sign-in.page.ts), adapt the labels, and add `playwright/.auth/` to `.gitignore` (it holds live cookies). The config then signs in through `/login` and `/api/v1/auth/*` (`identity-provider-auth-contract`) and gives a local run a throwaway user: it passes `E2E_TEST_USER_EMAIL` and `E2E_TEST_USER_PASSWORD` to the start command, whose local test identity provider (refusing any `APP_ENV` but `local`/`test`) must accept exactly that user. No CI secret is needed. If tests change server-side state, use one account per worker.
+4. Sign-in: copy [auth.setup.ts](assets/e2e/auth.setup.ts), [sign-in.page.ts](assets/e2e/pages/sign-in.page.ts) and [oidc.sh](assets/e2e/oidc.sh), and check that `.gitignore` has `**/playwright/.auth/` (it holds live cookies; a pattern without `**/` protects only the root). The config then signs in through `/login` and `/api/v1/auth/*` (`identity-provider-auth-contract`) with a throwaway user for each local run. `oidc.sh` starts a pinned Keycloak on loopback port 3018, seeds exactly that user, sets the `AUTH_*` variables and runs the start command; it refuses any `APP_ENV` but `local`/`test`. No CI secret is needed. An API behind the app reads the same variables. Stop it with `APP_ENV=test bash e2e/oidc.sh down`. Several processes, or a `next build` with `output: 'standalone'` (which `next start` does not serve): put the steps into a script and set `E2E_SERVER_COMMAND="bash <script>"`; migrations and other services start there. Without `oidc.sh`, the start command must bring its own provider. If tests change server-side state, use one account per worker.
 5. Write each journey test-first. Locator order: `getByRole`, `getByLabel`, `getByText`, then `getByTestId`. No CSS or XPath. Always `await expect(locator)...`; never `waitForTimeout`.
-6. Copy the gates if missing (`jest-unit-integration-testing` steps 3 and 4) and [75-e2e.sh](assets/verify.d/75-e2e.sh) to `scripts/verify.d/`. Ignore `reports/`, `test-results/`, `playwright-report/`.
+6. Copy the gates if missing (`jest-unit-integration-testing` steps 3 and 4, with `each-package.mjs`) and [75-e2e.sh](assets/verify.d/75-e2e.sh) to `scripts/verify.d/`. It runs every package with a `playwright.config.ts`; a separate `e2e/` package also needs `lint` and `typecheck` scripts. Ignore `reports/`, `test-results/`, `playwright-report/`.
 7. Record the count: `node scripts/check-tests.mjs --suite e2e --junit reports/e2e.xml --write`, then commit `quality-baseline.json`.
 8. Optional: [Dockerfile.playwright](assets/Dockerfile.playwright) (npm; change the install lines for another package manager). It runs as `pwuser`, so Chromium keeps its sandbox. Build command is in its header.
 
@@ -98,7 +98,7 @@ Wait for a yes before: running non-smoke tests against a shared or production UR
 ## Owned Files & Environment Contract
 
 - **Owned:** `playwright.config.ts`, `e2e/**`, `Dockerfile.playwright`, `scripts/verify.d/75-e2e.sh`.
-- **`.env.example` block:** `PLAYWRIGHT_BASE_URL=`, `E2E_TEST_USER_EMAIL=`, `E2E_TEST_USER_PASSWORD=` (both only for an external target, otherwise generated), `E2E_SERVER_COMMAND=` (default `node --run start`).
+- **`.env.example` block:** `PLAYWRIGHT_BASE_URL=`, `E2E_TEST_USER_EMAIL=`, `E2E_TEST_USER_PASSWORD=` (both only for an external target, otherwise generated), `E2E_SERVER_COMMAND=` (default `node --run start`). Optional for `oidc.sh`: `E2E_OIDC_PORT`, `E2E_OIDC_NAME`, `E2E_OIDC_AUDIENCE`, `E2E_OIDC_ROLES`, `E2E_OIDC_TENANT`.
 
 ## Verification & Smoke Tests
 
@@ -116,5 +116,6 @@ Break the page on purpose (rename the heading), show the smoke test fail, undo.
 - **`Executable doesn't exist` in Docker:** image tag and `@playwright/test` version differ.
 - **Chromium crashes in Docker:** run with `--init --ipc=host`.
 - **`webServer` times out:** `/health/ready` is not 200; check the server log and dependencies.
+- **Sign-in fails with `invalid redirect_uri`:** the app's address is not `http://127.0.0.1:$PORT`; set `PUBLIC_BASE_URL`.
 - **Passes alone, fails together:** shared data or account. Give each test its own.
 - **Rollback:** revert the owned paths from the restore point. A flaky test stays blocking until it is fixed, or quarantined with approval through `flaky-test-management`; never use `test.fixme()` or more retries to get green.

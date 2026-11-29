@@ -4,7 +4,7 @@ Principles for decisions that outlive one function. Take the section for the wor
 
 ## Complexity and module design
 - **Work on the cost over the code's life.** Match rigour to how long it must live and how many depend on it; state trade-offs with their costs. [S2]
-- **Strategic over tactical.** Working code is not enough if each change makes the next harder. Design effort pays back sooner than people expect; a throwaway prototype is the exception, and is thrown away. [S8]
+- **Strategic over tactical.** Working code is not enough if each change makes the next harder. Design effort usually pays back within weeks, not months; that is judgment, not measurement. [S8] A throwaway prototype is an exception, and is thrown away.
 - **Deep modules** (Ousterhout). Small interface, much behaviour hidden. Many shallow pass-through classes raise total complexity.
 - **No information leakage.** One design decision lives in one module. The same decision visible in two is a hidden dependency.
 - **Pull complexity down.** The module absorbs a hard case rather than passing it to every caller.

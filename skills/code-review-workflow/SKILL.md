@@ -37,7 +37,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 2. **Scope:**
    ```bash
    base=$(git merge-base <target-branch> HEAD)
-   git diff --stat "$base"...HEAD && git diff "$base"...HEAD
+   git diff --stat "$base"...HEAD && git diff --text --no-textconv --no-ext-diff "$base"...HEAD
    ```
    Unrelated changes, or a diff too large to hold in mind: ask for a split.
 3. **Run it.** The project's verify command and `check-integrity.mjs` from `completion-verification`, on the commit itself: a hook may have been skipped. A FAIL is a blocker. Answer each REVIEW line as accepted with the reason, or as a finding. Do not review by reading alone. Known failures: compare the approval in `engineering-manifest.json` with what fails, and check that the change did not edit that record.

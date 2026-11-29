@@ -81,7 +81,7 @@ If the project lints with `typescript-eslint`, stay inside its peer range (`<6.1
    ```
    Every folder with TypeScript must be included, tests too: files outside are not type-checked, and tools that match files against `include` may not apply the decorator options to them. Browser tests (`e2e/`) need DOM types; give them their own `tsconfig.json` and check it in the same script.
 3. When `tsc` emits, also copy [tsconfig.build.json](assets/tsconfig.build.json).
-4. Add `"typecheck": "tsc --noEmit"` if missing and copy [verify.d/30-typecheck.sh](assets/verify.d/30-typecheck.sh) to `scripts/verify.d/`.
+4. Add `"typecheck": "tsc --noEmit"` if missing and copy [verify.d/30-typecheck.sh](assets/verify.d/30-typecheck.sh) to `scripts/verify.d/` and `each-package.mjs` (`assets/` of `engineering-contract`) to `scripts/` if missing. The gate checks every package with a `typecheck` script; none, or a package with TypeScript that has neither the script nor a parent with it, fails.
 
 **CommonJS Node packages.** Under `node.json` every `import` and `export` in a CommonJS file fails (TS1295, TS1287), because `verbatimModuleSyntax` forbids rewriting them to `require`. Use `node-cjs.json`; keep the package's `"type"` unless the user approves a move to ES modules. Only files named `.mts` stay ES modules there.
 
@@ -123,7 +123,7 @@ If `tsc` emits, also run the built entry point; a type check does not prove impo
 
 - **`Cannot find type definition file for 'bun'`:** `@types/bun` is not installed.
 - **TS1287 or TS1295 (`export`/`import` in a CommonJS module):** CommonJS package on the `node` preset; use `node-cjs`.
-- **`FAIL: tsconfig.json selects no project files`:** a solution file (`"files": []` with `references`); point the script at each project, or use `tsc -b`.
+- **`FAIL: tsconfig.json selects no project files`:** a solution file (`"files": []` with `references`); give each project its own `package.json` with a `typecheck` script, or list the files.
 - **`Cannot find name 'process'`:** `types` is `[]`; use the `node` preset.
 - **Node cannot find a module at run time:** `bundler` resolution used for unbundled code. Use `NodeNext`.
 - **`Cannot read properties of undefined` in NestJS:** decorator metadata is off or a type-only import was used for an injected class.

@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { toJson } from './json.mjs';
 import { inTx, noProbe } from './tx.mjs';
 
 export class StaleFence extends Error {}
 
 /** Call with the transaction that writes the business rows. Lock the aggregate row first if order within a stream matters. */
 export const enqueue = (tx, { stream, topic, payload }) =>
-  tx.query('INSERT INTO durable.outbox (stream, topic, payload) VALUES ($1, $2, $3)', [stream, topic, JSON.stringify(payload)]);
+  tx.query('INSERT INTO durable.outbox (stream, topic, payload) VALUES ($1, $2, $3)', [stream, topic, toJson(payload)]);
 
 /**
  * One active relay per name. publish(event, { fence, signal }) must resolve only after the broker confirmed the event.

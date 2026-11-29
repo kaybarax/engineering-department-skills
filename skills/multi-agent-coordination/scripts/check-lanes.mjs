@@ -34,13 +34,18 @@ if (cmd === 'changes' && !problems.length) {
   if (!lane || (!me && lane !== 'integrator')) die(`--lane must be one of ${[...ids, 'integrator'].join(', ')}`);
   if (!base || base.startsWith('-')) die('--base is required');
   const git = (...a) => {
-    const r = spawnSync('git', a, { encoding: 'utf8', maxBuffer: 1 << 28 });
+    const r = spawnSync('git', ['-c', 'core.fsmonitor=false', ...a], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' } });
     if (r.status !== 0) die(`git ${a.join(' ')} failed: ${r.stderr}`);
     return r.stdout;
   };
   process.chdir(git('rev-parse', '--show-toplevel').trim());
   const from = git('merge-base', base, 'HEAD').trim();
-  const changed = new Set([...git('diff', '--name-only', '--no-renames', '-z', from).split('\0'), ...git('ls-files', '--others', '--exclude-standard', '-z').split('\0')].filter(Boolean));
+  // assume-unchanged and skip-worktree make git diff blind to a file.
+  const hidden = git('ls-files', '-v', '-z').split('\0').filter((l) => /^[a-zS]/.test(l)).map((l) => l.slice(2));
+  if (hidden.length) die(`cannot judge: Git is told to ignore changes of ${hidden.slice(0, 20).join(', ')} (assume-unchanged or skip-worktree)`);
+  // Working tree, index and commits: a filter or a restored file can hide a change from one of them.
+  const names = ['--name-only', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-relative', '--ignore-submodules=none', '-z'];
+  const changed = new Set([git('diff', ...names, from), git('diff', '--cached', ...names, from), git('diff', ...names, from, 'HEAD'), git('ls-files', '--others', '--exclude-standard', '-z')].flatMap((x) => x.split('\0')).filter(Boolean));
   for (const f of changed) {
     if (lane === 'integrator') { if (!inside(f, cfg.shared)) problems.push(`integrator changed ${f}, which is not shared`); continue; }
     if (inside(f, cfg.shared)) problems.push(`${lane} changed shared file ${f}; hand it to ${cfg.integrator}`);

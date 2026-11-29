@@ -67,7 +67,7 @@ Node 22+, a SQL database. Confirm the signer's current documentation and pin SDK
 ### Greenfield Path
 
 1. **Isolate.** Agent credential can call only `POST intents` and `GET intents/:id`. Separate credentials, network rules and deployment for policy and signer. No key in any file or variable an agent can read.
-2. **Policy engine.** Copy [agent-wallet.mjs](assets/agent-wallet.mjs) and [its tests](assets/agent-wallet.test.mjs). Persist state in SQL; `submit`, `decide`, `takeForSigning`, `record` and `freeze` each run in one transaction holding a row lock on the agent, so concurrent requests cannot both pass a cap. `callerAgentId` comes from the verified token. The engine refuses to sign unless `SIGNER_MODE` is set, and accepts only the testnets in `TESTNETS`. Any other chain must be listed in `valueChainIds`, and a person approves **every** transfer on it whatever the amount; there is no switch for automatic approval there.
+2. **Policy engine.** Copy [agent-wallet.mjs](assets/agent-wallet.mjs) and [its tests](assets/agent-wallet.test.mjs). Persist state in SQL; `submit`, `decide`, `takeForSigning`, `record` and `freeze` each run in one transaction holding a row lock on the agent, so concurrent requests cannot both pass a cap. `callerAgentId` comes from the verified token. The engine refuses to sign unless `SIGNER_MODE` is set, and accepts only the testnets in `TESTNETS`. Any other chain must be listed in `valueChainIds`, and a person approves **every** transfer on it whatever the amount; there is no switch for automatic approval there. An intent lives 24 hours at most, and `takeForSigning` re-checks the 24-hour cap and the hourly rate; `VELOCITY` means try again later.
 3. **API and who may call it:**
 
    | Endpoint | Caller | Rule |

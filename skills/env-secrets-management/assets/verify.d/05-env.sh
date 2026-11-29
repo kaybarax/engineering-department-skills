@@ -12,7 +12,8 @@ for command in "${commands[@]}"; do
   [[ -n "$out" ]] || { echo "FAIL: $command printed no keys" >&2; exit 1; }
   keys+="$out"$'\n'
 done
-examples=()
-while IFS= read -r f; do examples+=("$f"); done < <(git ls-files -co --exclude-standard -- .env.example ':(glob)services/*/.env.example' ':(glob)apps/*/.env.example')
+# Read from disk, not from Git: an example that Git ignores must fail the check, not disappear from it.
+examples=(.env.example services/*/.env.example apps/*/.env.example packages/*/.env.example)
+[[ -f .env.example ]] || examples=("${examples[@]:1}")
 ((${#examples[@]} > 0)) || { echo "FAIL: no .env.example" >&2; exit 1; }
 printf '%s' "$keys" | bash scripts/check-env-example.sh "${examples[@]}"

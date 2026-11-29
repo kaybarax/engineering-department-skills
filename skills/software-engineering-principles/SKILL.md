@@ -6,7 +6,6 @@ metadata:
   department: engineering-foundations
   kind: process
   requires: agent-working-agreement engineering-contract
-  last-verified: "2026-11-29"
 ---
 
 # Software Engineering Principles

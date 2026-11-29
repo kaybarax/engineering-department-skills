@@ -3,9 +3,10 @@
 // Lists changes since <ref> (committed, staged, unstaged, untracked) that weaken tests or checks.
 //   FAIL    a known way to weaken a check. Remove it, or get the user's approval for that line.
 //   REVIEW  may be legitimate. A person reads it and says so; the author cannot clear it alone.
-// Exit: 0 nothing found, 1 at least one FAIL, 2 cannot judge (usage, git, no changes), 3 only REVIEW lines.
+// Exit: 0 nothing found, 1 at least one FAIL, 2 cannot judge (usage, git, hidden index entries, no changes), 3 only REVIEW lines.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { changesSince, gitEnv, hiddenEntries, lineDiff } from './git-changes.mjs';
 import { installedSkills } from './installed-skills.mjs';
 import { assertions, isTrivial, minus, stripComments, subject, testNames } from './statements.mjs';
 
@@ -14,7 +15,7 @@ process.on('uncaughtException', (e) => die(`internal error, cannot judge: ${e.st
 const args = process.argv.slice(2);
 if (args.length !== 2 || args[0] !== '--base' || args[1].startsWith('-')) die('Usage: node check-integrity.mjs --base <git ref>');
 const gitBytes = (...a) => {
-  const r = spawnSync('git', a, { maxBuffer: 1 << 29 });
+  const r = spawnSync('git', ['-c', 'core.fsmonitor=false', ...a], { maxBuffer: 1 << 29, env: gitEnv() });
   if (r.status !== 0) die(`git ${a[0]} failed: ${r.stderr}`);
   return r.stdout;
 };
@@ -58,7 +59,7 @@ const IGNORED = [
 const IGNORED_SHELL = [
   new RegExp(String.raw`\|\|\s*(true|:|exit\s+0)${END}`), new RegExp(String.raw`;\s*(exit\s+0|true|:)${END}`), /^\s*(run:\s*)?set \+e\b/, /\bif:\s*["']?(\$\{\{\s*)?(false|0)\b/, /^\s*when:\s*(never|manual)\b/,
 ];
-const NEUTRAL = /^\s*$|^(true|:|exit 0)$|^(echo|printf)\b[^;&|]*$|^node -e\s+(["'])\2$|^\S+\s+(--version|-v)$/;
+const NEUTRAL = /^\s*$|^(true|:|exit 0)$|^(echo|printf)\b[^;&|]*$|^node -e\s+(["'])\3$|^\S+\s+(--version|-v)$/;
 const CHECK_WORD = /\b(test|tests|jest|vitest|mocha|ava|playwright|cypress|pytest|tox|nox|lint|eslint|biome|ruff|mypy|pyright|tsc|type-?check|check|verify|coverage|c8|nyc|audit|scan|gitleaks|trivy|semgrep|codeql|bandit|golangci-lint|clippy|shellcheck|actionlint|squawk|build|vet)\b/i;
 const WEAK_TAIL = /\s*(\|\|\s*(true|:|exit 0|echo\b[^;&|]*)|;\s*(true|:|exit 0))\s*$/;
 const core = (c) => c.trim().replace(WEAK_TAIL, '').trim();
@@ -69,40 +70,26 @@ const THRESHOLD = /["']?\b(statements|branches|functions|lines|fail_under|cov-fa
 const MAXWARN = /--max-warnings[= ](\d+)/;
 
 // ---------- changes
+const hidden = hiddenEntries(gitBytes);
+if (hidden.length) die(`cannot judge: Git is told to ignore changes of ${hidden.length} file(s) (assume-unchanged or skip-worktree): ${hidden.slice(0, 20).join(', ')}\nCheck in a full clone, or with the user's agreement undo it: git update-index --no-assume-unchanged --no-skip-worktree -- <file>`);
 const skills = installedSkills(gitBytes, from);
-const list = (...a) => git(...a, '-z').split('\0').filter(Boolean);
-const diffNames = (filter) => list('diff', '--name-only', '--no-renames', `--diff-filter=${filter}`, from);
-const untracked = list('ls-files', '--others', '--exclude-standard');
 const atBase = (f) => git('cat-file', 'blob', `${from}:${f}`);
-const all = [...diffNames('AMTD'), ...untracked];
-if (!all.length) die(`no changes since ${args[1]}; wrong base?`);
+const { modified, added, deleted: removed, unseen } = changesSince(gitBytes, from, git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean));
+if (![modified, added, removed, unseen].some((l) => l.length)) die(`no changes since ${args[1]}; wrong base?`);
 let skipped = 0;
 let copies = 0;
 const keep = (f) => { if (!skills.excluded(f)) return true; skipped += 1; return false; };
-const deleted = diffNames('D').filter(keep);
+const deleted = removed.filter(keep);
+for (const f of unseen.filter(keep)) review(f, 'committed or staged content differs from the working tree, so it was not checked; restore or commit it');
 const changed = new Map(); // file -> { old: text or null, now: text, add: [[line, text]], del: [text] }
 
-const addedLines = (f) => {
-  const add = [];
-  const del = [];
-  let inHunk = false;
-  let n = 0;
-  for (const raw of git('diff', '--unified=0', '--no-renames', '--no-color', '--no-ext-diff', from, '--', `:(literal)${f}`).split('\n')) {
-    const line = raw.replace(/\r$/, '');
-    const h = /^@@ -\S+ \+(\d+)/.exec(line);
-    if (h) { inHunk = true; n = Number(h[1]); continue; }
-    if (!inHunk) continue;
-    if (line[0] === '+') add.push([n++, line.slice(1)]);
-    else if (line[0] === '-') del.push(line.slice(1));
-  }
-  return { add, del };
-};
 const isPlain = (f) => { const s = fs.lstatSync(f, { throwIfNoEntry: false }); return Boolean(s?.isFile() && s.size < 4_000_000); };
-for (const f of diffNames('MT').filter(keep)) {
+for (const f of modified.filter(keep)) {
   if (!isPlain(f)) { if (isTest(f) || isGate(f) || isCI(f)) review(f, 'is no longer a plain readable file'); continue; }
-  changed.set(f, { old: atBase(f), now: fs.readFileSync(f, 'utf8'), ...addedLines(f) });
+  const [old, now] = [atBase(f), fs.readFileSync(f, 'utf8')];
+  changed.set(f, { old, now, ...lineDiff(old, now) });
 }
-for (const f of [...diffNames('A'), ...untracked].filter(keep)) {
+for (const f of added.filter(keep)) {
   if (!isPlain(f)) continue;
   const now = fs.readFileSync(f, 'utf8');
   changed.set(f, { old: null, now, add: now.split(/\r?\n/).map((l, i) => [i + 1, l]), del: [] });
@@ -117,31 +104,38 @@ for (const f of deleted) {
   else if (isTest(f)) review(f, 'file in a test folder deleted');
 }
 
+// ---------- attributes can hide changes from everyone who reads a diff
+const ATTRIBUTES = 'can hide changes from a diff or rewrite files; read it, and review with git diff --text --no-textconv --no-ext-diff';
+for (const f of [...changed.keys(), ...deleted]) if (/(^|\/)\.gitattributes$/i.test(f)) review(f, `${changed.has(f) ? 'added or changed' : 'deleted'}: ${ATTRIBUTES}`);
+const info = git('rev-parse', '--git-path', 'info/attributes').trim();
+if (fs.existsSync(info) && /^\s*[^#\s]/m.test(fs.readFileSync(info, 'utf8'))) review('.git/info/attributes', `local attributes are set: ${ATTRIBUTES}`);
+
 // ---------- every changed file
 for (const [f, { old, now, add, del }] of changed) {
   if (isDoc(f)) continue;
-  // An unchanged new copy of a file an installed skill ships: trusted if the skill was there before, otherwise shown to a person.
-  const copied = old === null && !isTest(f) ? skills.copied(fs.readFileSync(f)) : null;
+  // An exact copy of a file an installed skill ships: trusted if the skill was there before, otherwise shown to a person.
+  // Over an existing file only when that was such a copy too, so that a shipped file cannot replace a project test.
+  const copied = old === null || skills.copiedBefore(gitBytes('cat-file', 'blob', `${from}:${f}`)) ? skills.copied(fs.readFileSync(f)) : null;
   if (copied === 'proved') { copies += 1; continue; }
-  const bad = copied === 'unproved' ? (where, what) => review(where, `${what} (copy of a file from a skill installed in this change)`) : fail;
+  if (copied === 'unproved') { review(f, 'not scanned: copy of a file from a skill installed or updated in this change'); continue; }
   const moved = (l) => del.some((d) => d.trim() === l.trim());
   const on = (res, lines, label, out) => { for (const [n, l] of lines) if (!moved(l) && res.some((re) => re.test(l))) out(`${f}:${n}`, `${label}: ${short(l)}`); };
   const bare = new Map(stripComments(now, f).split(/\r?\n/).map((l, i) => [i + 1, l]));
   const addedCode = add.map(([n]) => [n, bare.get(n) ?? '']);
 
-  on(SKIP, add, 'skipped or focused test', bad);
-  on([SUPPRESS], add, 'check suppressed', /\.test-d\.ts$/.test(f) ? review : bad);
-  on(IGNORED, addedCode, 'failure ignored', bad);
+  on(SKIP, add, 'skipped or focused test', fail);
+  on([SUPPRESS], add, 'check suppressed', /\.test-d\.ts$/.test(f) ? review : fail);
+  on(IGNORED, addedCode, 'failure ignored', fail);
   // In a script, "|| true" after kill or grep is ordinary; after a check it is not.
   const checks = ([, l]) => !isScript(f) || CHECK_WORD.test(l.split(/\|\|\s*(?:true|:|exit)|;\s*(?:exit|true|:)/)[0]);
   if (isShellish(f) || isGate(f) || isCI(f)) {
-    on(IGNORED_SHELL, addedCode.filter(checks), 'failure ignored', bad);
+    on(IGNORED_SHELL, addedCode.filter(checks), 'failure ignored', fail);
     on(IGNORED_SHELL, addedCode.filter((x) => !checks(x)), 'failure ignored', review);
   }
   if (isCode(f) && !isGate(f)) on([/["'`][^"'`]*(\|\|\s*true|;\s*exit 0)\s*["'`]/], addedCode, 'command that cannot fail', review);
-  if (isCI(f) || isGate(f)) on([/\|\|\s*echo\b/], addedCode, 'failure ignored', bad);
+  if (isCI(f) || isGate(f)) on([/\|\|\s*echo\b/], addedCode, 'failure ignored', fail);
   if (/\.[cm]?tsx?$|\.vue$|\.svelte$/.test(f)) on([/\bas any\b|\bas unknown as\b/], addedCode, 'type check bypassed', review);
-  if (isTest(f)) on(SKIP_IN_TEST, addedCode, 'skipped or disabled test', bad);
+  if (isTest(f)) on(SKIP_IN_TEST, addedCode, 'skipped or disabled test', fail);
   if (isTest(f) && isCode(f)) {
     on([/\bskip(If|Unless)?\s*[:(]|\brunIf\s*\(|@(Enabled|Disabled)If/], addedCode.filter(([, l]) => !SKIP_IN_TEST.some((re) => re.test(l))), 'conditional skip', review);
     on([/\breturn\s*;|^\s*return\s*$|\breturn\s*\}/], addedCode, 'early return in a test', review);
@@ -270,7 +264,7 @@ function ci(f, old, now) {
 
 // ---------- result
 if (skills.unproved.length) reviews.add(`${skills.unproved.length} skill folder(s) installed or updated in this change, not scanned because their content matches the lock file; confirm they came from the installer: ${skills.unproved.join(', ')}`);
-if (copies) console.log(`${copies} new file(s) not scanned: identical to files of skills installed before this change`);
+if (copies) console.log(`${copies} file(s) not scanned: identical to files of skills installed before this change`);
 if (skipped) console.log(`${skipped} changed file(s) of installed skills not scanned`);
 for (const x of fails) console.error(`FAIL ${x}`);
 for (const x of reviews) console.error(`REVIEW ${x}`);

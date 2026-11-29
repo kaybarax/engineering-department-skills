@@ -108,10 +108,12 @@ Index builds: the `background` option has been ignored since MongoDB 4.2. Builds
 ## Verification & Smoke Tests
 
 ```bash
+( set -euo pipefail
 node scripts/check-migrations.mjs                   # offline: names, exports, edits to recorded files
 # up, down, up on a throwaway server; exit 78 unless APP_ENV and host pass the guard, 1 unless the name ends in _test
 APP_ENV=test TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?directConnection=true' MONGODB_DATABASE=app_test scripts/verify-roundtrip.sh
-env -u APP_ENV node db/seed.mjs demo; test $? -ne 0  # must be refused
+code=0; env -u APP_ENV node db/seed.mjs demo || code=$?; test "$code" -ne 0  # must be refused
+); echo "exit $?"
 ```
 
 Never point the round trip at `MONGODB_URI`: `down` removes indexes and validators.

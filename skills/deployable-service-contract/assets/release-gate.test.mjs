@@ -117,6 +117,9 @@ refuses('wildcard branch rule', { w: world({ policies: { branch_policies: [{ nam
 refuses('empty branch rules', { w: world({ policies: { branch_policies: [] } }) }, /nothing else/);
 refuses('tag rule named like the branch', { w: world({ policies: { branch_policies: [{ name: 'main', type: 'tag' }] } }) }, /nothing else/);
 refuses('branch rules unreadable', { w: world({ policies: null }) }, /cannot read the branch rules/);
+for (const name of ['RELEASE', 'npm-Release', 'reLEASE', 'PRODUCTION', 'eu-PrOd']) {
+  refuses(`${name} configured without reviewers`, { env: { GATE_ENVIRONMENT: name }, config: { ...CONFIG, environments: { [name]: { reviewers: false } } } }, /may not be configured/);
+}
 refuses('production configured without reviewers', { config: { ...CONFIG, environments: { production: { reviewers: false } } } }, /may not be configured/);
 refuses('production configured for unmerged commits', { config: { ...CONFIG, environments: { production: { unmerged: true } } } }, /may not be configured/);
 refuses('unmerged commit where the environment does not allow it', { env: { ...noImage, GATE_ENVIRONMENT: 'staging' }, w: world({ compare: { status: 'ahead' } }) }, /is not on main/);

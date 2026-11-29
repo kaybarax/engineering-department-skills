@@ -121,7 +121,7 @@ case "${GATE_MODE:-deploy}" in
       stop "bad rule for ${environment} in $config"
     jq -e --arg e "$GITHUB_EVENT_NAME" '.events | index($e)' <<<"$rule" >/dev/null || stop "${environment} does not accept ${GITHUB_EVENT_NAME}"
     reviewers=$(jq -r .reviewers <<<"$rule")
-    if [[ "$environment" =~ [Pp][Rr][Oo][Dd]|[Rr]elease ]] && ! jq -e '.reviewers and (.unmerged | not)' <<<"$rule" >/dev/null; then
+    if [[ "$environment" =~ [Pp][Rr][Oo][Dd]|[Rr][Ee][Ll][Ee][Aa][Ss][Ee] ]] && ! jq -e '.reviewers and (.unmerged | not)' <<<"$rule" >/dev/null; then
       stop "${environment} may not be configured without reviewers or for unmerged commits"
     fi
     relation=$(api "/compare/${default}...${commit}" | jq -er .status) || stop "cannot compare ${commit} with ${default}"

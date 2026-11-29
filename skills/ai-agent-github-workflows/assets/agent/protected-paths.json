@@ -1,14 +1,20 @@
 {
-  "dirs": [".git", ".github", ".gitlab", ".gitea", ".forgejo", ".circleci", ".buildkite", ".woodpecker", ".tekton", ".azuredevops", ".claude", ".claude-plugin", ".codex", ".cursor", ".gemini", ".agents", ".windsurf", ".clinerules", ".roo", ".kiro", ".junie", ".amazonq", ".continue", ".opencode", ".aider", ".husky", ".githooks", ".devcontainer", ".vscode", ".idea", "infra", "terraform", "deploy"],
+  "dirs": [".git", ".github", ".gitlab", ".gitea", ".forgejo", ".circleci", ".buildkite", ".woodpecker", ".tekton", ".azuredevops", ".claude", ".claude-plugin", ".codex", ".cursor", ".gemini", ".agents", ".windsurf", ".clinerules", ".roo", ".kiro", ".junie", ".amazonq", ".continue", ".opencode", ".aider", ".husky", ".githooks", ".devcontainer", ".cargo", ".mvn", ".config", ".vscode", ".idea", "infra", "terraform", "deploy"],
   "names": [
     "CODEOWNERS", "AGENTS.md", "AGENTS.*.md", "CLAUDE.md", "CLAUDE.*.md", "GEMINI.md", "GEMINI.*.md", "copilot-instructions*.md", "*.mdc", ".cursorrules", ".cursorignore", ".cursorindexingignore", ".windsurfrules", ".clinerules*", ".roorules*", ".aider*", ".goosehints", ".mcp.json", "mcp.json", "opencode.json*",
     "engineering-manifest.json", ".engineering-skills.lock.json", "quarantine.json", "quality-baseline.json", "release-gate*", "*allowlist*.json", "*thresholds*.json",
     ".gitleaks*", "gitleaks.toml", ".secrets.baseline", ".trivyignore*", "trivy.y*ml", ".oasdiff*", ".semgrep*", ".snyk", ".grype*", ".checkov*", ".tfsec*", ".tflint*", ".hadolint*", ".zizmor*", "zizmor.y*ml", ".bandit", "osv-scanner.toml", ".nsprc", "audit-ci*", "sonar-project.properties", "codecov.y*ml", ".codecov.y*ml", ".eslintignore", ".prettierignore",
     ".gitlab-ci*", "azure-pipelines*", "bitbucket-pipelines.y*ml", ".travis.y*ml", ".drone.y*ml", ".woodpecker.y*ml", "cloudbuild.y*ml", "buildspec.y*ml", "appveyor.y*ml", "Jenkinsfile*",
     ".gitattributes", ".gitmodules", ".npmrc", ".yarnrc*", ".pnpmfile.*", "pnpm-workspace.yaml", "bunfig.toml", "lefthook.y*ml", ".lefthook*", ".pre-commit-config.y*ml", ".lintstagedrc*", ".env*", ".envrc", ".netrc", "pip.conf",
-    "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock*", "uv.lock", "poetry.lock", "go.sum", "Cargo.lock"
+    "Makefile", "GNUmakefile", "*.mk", "justfile", ".justfile", "*.just", "Taskfile*.y*ml", "Rakefile", "gulpfile*", "Gruntfile*", "noxfile.py", "tox.ini", "turbo.json*", "nx.json", "lerna.json",
+    "*vitest*.config.*", "vitest.config*", "vitest.workspace*", "vitest.setup*", "vite*.config.*", "jest*.config*", "jest.*config*", "jest.setup*", "jest.preset*", "jest-*.json", "playwright*.config.*", "cypress*.config.*", "cypress.json", "karma*.conf*", ".mocharc*", ".nycrc*", "nyc.config*", ".c8rc*", "ava.config*", "wdio*.conf*", "web-test-runner.config*", "stryker.con*", "setupTests.*", "setupFiles*", "globalSetup*", "globalTeardown*", "global-setup*", "global-teardown*",
+    "eslint*.config.*", ".eslintrc*", "biome.json*", ".prettierrc*", "prettier.config*", ".stylelintrc*", "stylelint.config*", "tslint.json", "tsconfig*.json", "jsconfig*.json", "babel.config*", ".babelrc*", ".swcrc", "commitlint.config*", ".commitlintrc*", "lint-staged.config*", "knip.json*", ".dependency-cruiser*", ".shellcheckrc", ".editorconfig",
+    "pytest.ini", ".pytest.ini", "pytest.toml", "pyproject.toml", "setup.cfg", "setup.py", "conftest.py", ".coveragerc", "ruff.toml", ".ruff.toml", "mypy.ini", ".mypy.ini", "pyrightconfig.json", ".flake8", ".pylintrc", "pylintrc", "requirements*.txt", "requirements*.in", "constraints*.txt", "Pipfile",
+    "go.mod", "go.work", ".golangci*", "Cargo.toml", "build.rs", "clippy.toml", ".clippy.toml", "rustfmt.toml", ".rustfmt.toml", "rust-toolchain*", "pom.xml", "build.gradle*", "settings.gradle*", "gradle.properties", "gradle-wrapper*", "dart_test.yaml", "analysis_options.yaml", "foundry.toml", "hardhat.config.*", "Directory.Build.*", "*.runsettings",
+    "package.yaml", "package.json5", "deno.json*", "composer.json", "Gemfile", "*.gemspec", ".node-version", ".nvmrc", ".python-version", ".ruby-version", ".tool-versions", "mise.toml", ".mise.toml", "mise.local.toml",
+    "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock*", "deno.lock", "uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock", "pylock*.toml", "go.sum", "go.work.sum", "Cargo.lock", "Gemfile.lock", "composer.lock", "pubspec.lock", "Podfile.lock", "mix.lock", "gradle.lockfile", "Package.resolved", "packages.lock.json"
   ],
-  "prefixes": ["scripts/verify", "scripts/check-", "scripts/release-gate"],
+  "prefixes": ["scripts/verify", "scripts/check-", "scripts/test-integrity", "scripts/release-gate"],
   "max_files": 50,
   "max_changed_lines": 2000
 }

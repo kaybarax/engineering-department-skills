@@ -1,8 +1,8 @@
 import { expect, test as setup } from '@playwright/test';
 
-import { SignInPage } from './pages/sign-in.page';
+import { SignInPage } from './pages/sign-in.page.js';
 
-const authFile = 'playwright/.auth/user.json'; // add playwright/.auth/ to .gitignore: it holds live cookies
+const authFile = 'playwright/.auth/user.json'; // **/playwright/.auth/ must be in .gitignore: it holds live cookies
 
 setup('sign in', async ({ page }) => {
   const email = process.env.E2E_TEST_USER_EMAIL;

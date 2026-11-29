@@ -36,7 +36,7 @@ export function assertDisposable(url, env = process.env) {
   if (!ENVS.has(env.APP_ENV)) throw new Error(`APP_ENV must be local or test, got ${env.APP_ENV ? `"${env.APP_ENV}"` : 'nothing'}`);
   for (const name of REDIRECTING_ENV) if (env[name]) throw new Error(`${name} is set and can redirect the connection`);
   if (typeof url !== 'string' || url === '') throw new Error('connection URL is empty');
-  if (/[\s\\\x00-\x1f#]/.test(url)) throw new Error('connection URL contains whitespace, a backslash, # or a control character');
+  if (/[\s\\\p{Cc}#]/u.test(url)) throw new Error('connection URL contains whitespace, a backslash, # or a control character');
   const match = /^([a-z][a-z0-9+.-]*):\/\/([^/?]*)([^?]*)(?:\?(.*))?$/i.exec(url);
   if (!match) throw new Error('connection URL is not in scheme://host form');
   const [, scheme, authority, path, query = ''] = match;
@@ -68,7 +68,7 @@ function main(argv, env) {
   }
   if (!names.length || !command.length) throw new Error('usage: --url-env VAR [...] -- command [args...]');
   for (const name of names) {
-    try { assertDisposable(env[name], env); } catch (error) { throw new Error(`${name}: ${error.message}`); }
+    try { assertDisposable(env[name], env); } catch (error) { throw new Error(`${name}: ${error.message}`, { cause: error }); }
   }
   const result = spawnSync(command[0], command.slice(1), { stdio: 'inherit', env });
   if (result.error) throw result.error;

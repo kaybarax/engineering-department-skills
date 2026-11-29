@@ -119,10 +119,14 @@ The `NOT VALID` check rejects new rows immediately, so it goes in only when ever
 ## Verification & Smoke Tests
 
 ```bash
+( set -euo pipefail                                                 # the block stops at the first failing line
+exits() { local want=$1 code=0; shift; "$@" || code=$?; test "$code" -eq "$want"; }
 node --test scripts/destructive-guard.test.mjs                      # 71 tests, exit 0
-env -u APP_ENV node scripts/destructive-guard.mjs --url-env DATABASE_DIRECT_URL -- true; test $? -eq 78
-APP_ENV=production node scripts/destructive-guard.mjs --url-env DATABASE_DIRECT_URL -- true; test $? -eq 78
-echo 'ALTER TABLE t DROP COLUMN c;' > "$TMPDIR/bad.sql"; npx --no-install squawk "$TMPDIR/bad.sql"; test $? -eq 1
+exits 78 env -u APP_ENV node scripts/destructive-guard.mjs --url-env DATABASE_DIRECT_URL -- true
+exits 78 env APP_ENV=production node scripts/destructive-guard.mjs --url-env DATABASE_DIRECT_URL -- true
+bad="$(mktemp -d)/bad.sql"; echo 'ALTER TABLE t DROP COLUMN c;' > "$bad"
+exits 1 npx --no-install squawk "$bad"
+); echo "exit $?"
 ```
 
 ## Common Failure Modes & Rollback

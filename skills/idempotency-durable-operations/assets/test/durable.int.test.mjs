@@ -233,6 +233,78 @@ test('http: fingerprint ignores member order and nothing else', () => {
   assert.notEqual(fingerprint([1, 2]), fingerprint([2, 1]));
 });
 
+test('http: fingerprint refuses what it cannot represent instead of hashing it to nothing', () => {
+  const loop = {}; loop.a = loop; const ring = []; ring.push(ring);
+  const bad = [new Map([[1, 2]]), new Set([1]), new Date(0), new URL('http://a/'), new URLSearchParams('a=1'), new Headers(), Buffer.from('a'), new Error('x'), /x/, new String('x'),
+    new (class A { x = 1; })(), Object.create({ inherited: 1 }), { [Symbol('s')]: 1 }, NaN, Infinity, 1n, () => {}, Symbol('s'), undefined, loop, ring, new Array(1)];
+  for (const v of bad) {
+    if (v !== undefined) assert.throws(() => fingerprint({ body: v }), TypeError, typeof v);
+    assert.throws(() => fingerprint([v]), TypeError, typeof v);
+    assert.throws(() => fingerprint(v), TypeError, typeof v);
+  }
+  assert.notEqual(fingerprint({ a: undefined }), fingerprint({ a: null }));
+  assert.equal(fingerprint({ a: undefined }), fingerprint({}), 'an absent member, as in JSON');
+  const shared = { x: 1 }; assert.equal(fingerprint([shared, shared]), fingerprint([{ x: 1 }, { x: 1 }]), 'the same object twice is not a cycle');
+  assert.equal(fingerprint(Object.assign(Object.create(null), { a: 1 })), fingerprint({ a: 1 }));
+  assert.notEqual(fingerprint(JSON.parse('{"__proto__":{"a":1}}')), fingerprint({}));
+});
+
+for (const [name, response] of [['204 without body', { status: 204 }], ['null body', { status: 200, body: null }], ['empty string body', { status: 200, body: '' }]]) {
+  test(`http: an answer (${name}) is stored and replayed unchanged`, async () => {
+    const k = key(); let runs = 0;
+    const atomic = () => runAtomic(pool, atomicReq(k), async () => { runs += 1; return response; });
+    const d = key(); let calls = 0;
+    const durable = () => pay(d, async () => { calls += 1; return {}; }, {}, { respond: () => response });
+    for (const go of [atomic, durable]) {
+      const [a, b] = [await go(), await go()];
+      assert.deepEqual([a.kind, b.kind], ['completed', 'replayed']);
+      for (const r of [a, b]) assert.deepEqual([r.status, r.body], [response.status, response.body]);
+    }
+    assert.deepEqual([runs, calls], [1, 1]);
+  });
+}
+
+test('http: an answer that cannot be stored is an error, and nothing is kept', async () => {
+  for (const response of [undefined, {}, { status: '200' }, { status: 200, body: () => {} }, { status: 200, body: 1n }]) {
+    const k = key();
+    await assert.rejects(runAtomic(pool, atomicReq(k), async (tx) => { await tx.query('INSERT INTO t_effects VALUES ($1, $2)', [k, 'order']); return response; }), TypeError);
+    assert.equal(await count(k, 'order'), 0);
+  }
+});
+
+test('errors: a refusal without a response, or without a body, is stored as a refusal', async () => {
+  for (const [response, status] of [[undefined, 422], [{ body: 'no status' }, 422], [{ status: 410 }, 410]]) {
+    const k = key(); let calls = 0;
+    const call = async () => { calls += 1; throw new PermanentError('declined', response); };
+    const a = await pay(k, call); const b = await pay(k, call);
+    assert.deepEqual([a.kind, a.status, b.kind, b.status, calls], ['refused', status, 'replayed', status, 1]);
+    assert.deepEqual(a.body, b.body);
+    const r = await runAtomic(pool, atomicReq(key()), async () => { throw new PermanentError('declined', response); });
+    assert.deepEqual([r.kind, r.status], ['rejected', status]);
+  }
+});
+
+test('state: a step sees the same values on the first run as after a crash', async () => {
+  const k = key(); const seen = [];
+  const run = (fail) => runDurable(pool, { caller: 'a', operation: 's', key: k, fingerprint: 'f', input: { at: new Date(0) } }, [
+    { name: 'one', local: async () => ({ when: new Date(0), gone: undefined }) },
+    { name: 'two', local: async (tx, s) => { seen.push(s); if (fail) throw new Error('crash'); } }],
+  { leaseMs: 200, backoffMs: () => 0, respond: () => ({ status: 204 }) });
+  assert.equal((await run(true)).status, 503);
+  assert.equal((await run(false)).status, 204);
+  assert.deepEqual(seen[0], seen[1]);
+});
+
+test('state and events: content that JSON would drop is refused before anything is stored', async () => {
+  for (const bad of [new Map([[1, 2]]), { a: new Set([1]) }, { q: new URLSearchParams('a=1') }, { n: NaN }, { f() {} }]) {
+    const k = key();
+    await assert.rejects(runDurable(pool, { caller: 'a', operation: 's', key: k, fingerprint: 'f', input: bad }, [], { respond: () => ({ status: 204 }) }), TypeError);
+    await assert.rejects(inTx(pool, 'x', noProbe, (tx) => enqueue(tx, { stream: k, topic: 'x', payload: bad })), TypeError);
+    assert.equal(await outboxCount(k), 0);
+    assert.equal((await pool.query('SELECT 1 FROM durable.idempotency_keys WHERE key = $1', [k])).rowCount, 0);
+  }
+});
+
 test('http: same key, different request is refused and changes nothing', async () => {
   const k = key(); let runs = 0;
   const go = (over) => runAtomic(pool, atomicReq(k, over), async () => { runs += 1; return { status: 200, body: {} }; });

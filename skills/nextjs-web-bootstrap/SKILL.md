@@ -57,14 +57,14 @@ These apply to every step below. Full version: `agent-working-agreement`.
 ## Step-by-Step Procedure
 
 ### Greenfield Path
-1. **Scaffold** with the pinned version you looked up: `npx create-next-app@<version> web --ts --eslint --tailwind --app --src-dir --import-alias '@/*' --use-<npm|pnpm> --disable-git --yes`. Merge the keys of [next.config.ts](assets/next.config.ts) into the generated one; keep generated keys such as `cacheComponents` and `turbopack.rules`.
+1. **Scaffold** with the pinned version you looked up: `npx create-next-app@<version> web --ts --eslint --tailwind --app --src-dir --import-alias '@/*' --use-<npm|pnpm> --disable-git --yes`. Its `.gitignore` ignores `.env*`, which hides `.env.example` from every clone: `printf '!.env.example\n' >> .gitignore`, then `git check-ignore -q --no-index .env.example` must exit 1. Merge the keys of [next.config.ts](assets/next.config.ts) into the generated one; keep generated keys such as `cacheComponents` and `turbopack.rules`.
 2. **Copy** [assets/src](assets/src) into `src/`. Copy `assets/typescript/token-verifier.ts` and `assets/contract/auth-contract.ts` from `identity-provider-auth-contract` to `src/lib/auth/`. Install `jose` and `server-only`. With pnpm set `packageManager` to the exact version (`npm pkg set packageManager="pnpm@$(pnpm -v)"`). pnpm 11 refuses to run any script while a dependency's build script is undecided (`ERR_PNPM_IGNORED_BUILDS`). After installing: `perl -pi -e 's/: set this to true or false/: false/' pnpm-workspace.yaml`, read the list, set `true` only for a package that fails without its script, commit the file, and repeat after adding dependencies.
 3. **Auth**
    - `src/lib/server/session.ts`: call `requireSession()` or `requireRole()` in every protected page, Server Action, Route Handler and data function. With Cache Components put the call inside `<Suspense>`; a signed-out visitor then gets a 200 shell plus a client redirect, so never render private data outside it.
    - `src/proxy.ts`: list protected prefixes. It only checks that a cookie exists, to redirect early.
    - The cookie name is `AUTH_COOKIE_NAME`, read in one function (`authCookieName`); set it to the same value at the gateway.
    - `/login` is the sign-in page: it continues an existing session, otherwise links to `/api/v1/auth/login`. `safeReturnPath` accepts only a path on this origin. `signOut()` ends the session here and at the provider.
-   - No gateway: mount the login module with its `adapters/next-route.ts`; it needs `ioredis` and `openid-client`.
+   - No gateway: mount the login module with its `adapters/next-route.ts`; it needs `ioredis` and `openid-client`. Copy [auth-ready.ts](assets/optional/login-module/auth-ready.ts) to `src/lib/server/` and add `auth: authReady` to `checks` in `src/lib/server/readiness.ts`, so `/health/ready` is 503 without auth configuration, session store or provider; the smoke script fails if this is missing.
 4. **API calls**: the browser uses `api('/items')` from `src/lib/api-client.ts`. Server components call the gateway with `apiBaseUrl()` and the cookie token. The backend-for-frontend route forwards an allowlist of headers, so `x-user-id` and similar are dropped, and rejects cross-site writes. It sends the visitor's address to the gateway only when `TRUSTED_PROXY_HOPS` says how many proxies in front append to `x-forwarded-for` (0 sends none, because the entry could be forged). It times out at 30 s; give streaming endpoints their own route.
 5. **Runtime configuration**: never use `NEXT_PUBLIC_*` for anything that differs between environments, because `next build` freezes it. Add browser-visible values to `publicConfig()` and read `/runtime-config`.
 6. **Theme**: import `@<scope>/design-tokens/variables.css` and `tailwind-theme.css` in `globals.css`. Without `data-theme` the system preference applies with no script. For a saved choice follow `preventing-flash-before-hydration.md` in the bundled docs: inline script plus `suppressHydrationWarning` on `<html>`.
@@ -93,7 +93,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 ## Verification & Smoke Tests
 ```bash
 npm run typecheck && npm run lint && npm test && npm run build   # or the project's package manager
-bash scripts/smoke.sh . 3999        # starts the built server and a stub gateway, checks 22 behaviours, stops both; third argument: a protected path, default the first in src/proxy.ts
+bash scripts/smoke.sh . 3999        # starts the built server and a stub gateway, checks 22 behaviours (25 with the login module in this app), stops both; third argument: a protected path, default the first in src/proxy.ts
 docker build -t web:local .
 bash <deployable-service-contract>/scripts/smoke-image.sh web:local 3000 -e API_BASE_URL=<reachable gateway or stub>
 ```

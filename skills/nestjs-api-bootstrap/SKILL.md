@@ -39,7 +39,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Topology & Execution Mode
 
-`standalone` (default) or `monorepo` (`apps/<name>`, when a workspace exists). **Several services in one repository without a workspace**: `services/<name>` (for example `services/api`, `services/web`), each with its own `package.json`, lockfile, `pnpm-workspace.yaml` and `Dockerfile`; `e2e/` with its own lockfile, `scripts/`, Compose file and manifest stay at the root. CI installs every lockfile it finds; each `verify.d` script starts with `cd services/<name>`. `greenfield` or `brownfield` below.
+`standalone` (default) or `monorepo` (`apps/<name>`, when a workspace exists). **Several services in one repository without a workspace**: `services/<name>` (for example `services/api`, `services/web`), each with its own `package.json`, lockfile, `pnpm-workspace.yaml` and `Dockerfile`; `e2e/` with its own lockfile, `scripts/`, Compose file and manifest stay at the root. CI installs every lockfile it finds; `verify.d` scripts find the packages (`each-package.mjs` of `engineering-contract`) or start with `cd services/<name>`. `greenfield` or `brownfield` below.
 
 ## Handoff Contract
 
@@ -68,7 +68,7 @@ Checked with NestJS 12 (ESM packages, Vitest and oxlint by default, TypeScript 6
    ```
    `--no-observe` and `--skip-skills` matter: without them the CLI wires a hosted telemetry product and installs agent instructions. Review the generated `AGENTS.md` and remove `@nestjs/mau` and the `deploy` script unless the user wants that hosting.
 2. Delete the sample `app.controller*`, `app.service.ts`, `test/app.e2e-spec.ts`, `vitest.config.e2e.ts` and the `test:e2e` script.
-3. Copy [assets](assets/) over the project, except `optional/`, and token-verifier.ts with its test (`assets/typescript/`) and auth-contract.ts (`assets/contract/`) of [identity-provider-auth-contract](../identity-provider-auth-contract/SKILL.md) into `src/auth/`.
+3. Copy [assets](assets/) over the project, except `optional/` ([tsconfig.build.json](assets/tsconfig.build.json) replaces the generated one, which compiles `*.test.ts` into `dist/`), and token-verifier.ts with its test (`assets/typescript/`) and auth-contract.ts (`assets/contract/`) of [identity-provider-auth-contract](../identity-provider-auth-contract/SKILL.md) into `src/auth/`.
 4. Install:
    ```bash
    pnpm add @nestjs/swagger helmet class-validator class-transformer zod jose
@@ -80,9 +80,9 @@ Checked with NestJS 12 (ESM packages, Vitest and oxlint by default, TypeScript 6
 5. Database. All settings go through `src/config/env.ts`; no other file reads `process.env`. PostgreSQL: `pnpm add pg` and `pnpm add -D @types/pg`, copy [database.module.ts](assets/optional/database/database.module.ts) to `src/database/`, import it in `app.module.ts`, and
    - `env.ts`: `DATABASE_URL: z.url(), DB_POOL_MAX: z.coerce.number().int().min(1).default(10),`
    - `health.module.ts`: `{ provide: READINESS_CHECKS, inject: [DATABASE_POOL], useFactory: (pool: Pool): Record<string, Check> => ({ db: () => pool.query('select 1') }) }`
-   - `app.int.test.ts`: add `DATABASE_URL: 'postgres://unused'` to `base` and `.overrideProvider(DATABASE_POOL).useValue({ query: async () => ({}), end: async () => {} })` in `start`, so these tests need no database.
+   - `app.int.test.ts`: add `DATABASE_URL: 'postgres://unused'` to `base` and `.overrideProvider(DATABASE_POOL).useValue({ query: () => Promise.resolve({}), end: () => Promise.resolve() })` in `start`, so these tests need no database.
 
-   ORM clients wrap this pool (`drizzle(pool)`); do not create a second one at module load. MongoDB: same shape with `MONGODB_URI` and `MONGODB_DATABASE`.
+   ORM clients wrap this pool (`drizzle(pool)`); do not create a second one, so leave out `client.ts` and `client.int.test.mjs` of `postgresql-migrations-orm`. MongoDB: same shape with `MONGODB_URI` and `MONGODB_DATABASE`.
 6. Build one domain slice (controller, service, repository interface, DTOs), test first. DTOs carry validators; never return database entities.
 7. `node src/config/env.ts --print-keys` feeds `check-env-example.sh` (`env-secrets-management`); list `OTEL_SERVICE_NAME` and `OTEL_EXPORTER_OTLP_ENDPOINT`, which the SDK reads itself, in `scripts/env-external-keys.txt`. Tracing: follow `opentelemetry-jaeger-tracing`. `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL without `/v1/traces`. The SDK must load before the app (`node --import`), not from an import inside `main.ts`.
 8. Image: `deployable-service-contract`. Set `HOST=0.0.0.0` in the container.
@@ -106,7 +106,7 @@ Day to day: a new route needs a DTO, a 401 test, a validation test and a happy p
 
 ## Owned Files & Environment Contract
 
-`src/main.ts`, `src/configure-app.ts`, `src/app.module.ts`, `src/{auth,common,config,health}/*`, `vitest.config.ts`, `test/app.int.test.ts`. `.env.example` block:
+`src/main.ts`, `src/configure-app.ts`, `src/app.module.ts`, `src/{auth,common,config,health}/*`, `vitest.config.ts`, `tsconfig.build.json`, `test/app.int.test.ts`. `.env.example` block:
 ```dotenv
 # >>> nestjs-api-bootstrap
 APP_ENV=local
@@ -126,6 +126,7 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
 
 ```bash
 pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm build && pnpm test
+test -z "$(find dist -name '*.test.*')"      # no tests in the image
 node dist/main.js &  # with the variables above set
 curl -fsS localhost:3001/health/live && curl -fsS localhost:3001/health/ready
 test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3001/api/v1/me)" = 401

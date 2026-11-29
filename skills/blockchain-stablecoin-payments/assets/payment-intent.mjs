@@ -38,13 +38,17 @@ export function createIntent({ id, chainId, token, depositAddress, expectedMinor
 export const transferKey = (t) => `${t.chainId}:${lower(t.txHash)}:${t.logIndex}`;
 const sum = (items) => items.reduce((a, x) => a + x.amountMinor, 0n);
 export const receivedMinor = (i) => sum(i.transfers.filter((t) => t.finalized));
-export const excessMinor = (i) => { const x = receivedMinor(i) - i.expectedMinor; return x > 0n ? x : 0n; };
+/** Refunds that were paid out or may still be. Money in one of them cannot pay for the order. */
+const reservedRefunds = (i) => sum(i.refunds.filter((r) => !['REJECTED', 'FAILED'].includes(r.status)));
+/** Overpayment that is not refunded yet. */
+export const excessMinor = (i) => { const x = receivedMinor(i) - reservedRefunds(i) - i.expectedMinor; return x > 0n ? x : 0n; };
+const OPEN = ['AWAITING_FUNDS', 'CONFIRMING'];
 
 function evaluate(intent) {
   const onTime = intent.transfers.filter((t) => t.blockTimeMs <= intent.expiresAt);
   const finalOnTime = sum(onTime.filter((t) => t.finalized));
-  if (['AWAITING_FUNDS', 'CONFIRMING'].includes(intent.status)) {
-    if (finalOnTime >= intent.expectedMinor) {
+  if (OPEN.includes(intent.status)) {
+    if (finalOnTime - reservedRefunds(intent) >= intent.expectedMinor) {
       const s = move(intent, 'SETTLED');
       // The caller writes this event to the outbox in the same transaction.
       return { ...s, events: [...s.events, { type: 'PaymentSettled', intentId: s.id }] };
@@ -91,7 +95,7 @@ export function dropTransfer(intent, key) {
  *  do not expire on wall-clock time, or an on-time payment that is still confirming is lost. */
 export function expire(intent, finalizedTimeMs) {
   requireTime(finalizedTimeMs);
-  if (!['AWAITING_FUNDS', 'CONFIRMING'].includes(intent.status) || finalizedTimeMs <= intent.expiresAt) return intent;
+  if (!OPEN.includes(intent.status) || finalizedTimeMs <= intent.expiresAt) return intent;
   if (intent.transfers.some((t) => !t.finalized && !t.late)) return intent;
   const closed = move(intent, receivedMinor({ ...intent, transfers: intent.transfers.filter((t) => !t.late) }) > 0n ? 'UNDERPAID' : 'EXPIRED');
   return evaluate(closed);
@@ -102,7 +106,11 @@ export function cancel(intent) {
 }
 
 const REFUND_NEXT = { REQUESTED: ['APPROVED', 'REJECTED'], APPROVED: ['SUBMITTED', 'REJECTED'], SUBMITTED: ['CONFIRMED', 'FAILED'] };
-const reservedRefunds = (i) => sum(i.refunds.filter((r) => !['REJECTED', 'FAILED'].includes(r.status)));
+/** An open payment could still settle with the same money: let it expire first. */
+function refundable(intent) {
+  if (intent.status === 'REVERSAL_REVIEW') throw new PaymentError('UNDER_REVIEW');
+  if (OPEN.includes(intent.status)) throw new PaymentError('PAYMENT_OPEN');
+}
 /** `to` is confirmed by the payer. Do not default to the sender: it may be an exchange hot wallet. */
 export function requestRefund(intent, { key, to, amountMinor, requestedBy }) {
   requireMinor(amountMinor, 'amountMinor');
@@ -112,7 +120,7 @@ export function requestRefund(intent, { key, to, amountMinor, requestedBy }) {
     if (dup.amountMinor !== amountMinor || dup.to !== lower(to)) throw new PaymentError('IDEMPOTENCY_CONFLICT');
     return intent;
   }
-  if (intent.status === 'REVERSAL_REVIEW') throw new PaymentError('UNDER_REVIEW');
+  refundable(intent);
   if (reservedRefunds(intent) + amountMinor > receivedMinor(intent)) throw new PaymentError('REFUND_CAP');
   return { ...intent, refunds: [...intent.refunds, { key, to: lower(to), amountMinor, requestedBy, status: 'REQUESTED' }] };
 }
@@ -124,7 +132,7 @@ export function advanceRefund(intent, key, to, { by, txHash, replaces, failurePr
   if (!r) throw new PaymentError('REFUND_NOT_FOUND');
   if (!REFUND_NEXT[r.status]?.includes(to)) throw new PaymentError('ILLEGAL_TRANSITION', `${r.status} -> ${to}`);
   if (to === 'APPROVED' || to === 'SUBMITTED') {
-    if (intent.status === 'REVERSAL_REVIEW') throw new PaymentError('UNDER_REVIEW');
+    refundable(intent);
     if (reservedRefunds(intent) > receivedMinor(intent)) throw new PaymentError('REFUND_CAP');
   }
   if (to === 'APPROVED' && (!person(by) || person(by) === person(r.requestedBy))) throw new PaymentError('SECOND_PERSON_REQUIRED');
@@ -141,7 +149,8 @@ export function advanceRefund(intent, key, to, { by, txHash, replaces, failurePr
     if (to !== 'CONFIRMED' || !replaces || lower(replaces) !== r.txHash) throw new PaymentError('TX_HASH_CHANGED');
     n.replacedTxHash = r.txHash; n.txHash = lower(txHash);
   }
-  return { ...intent, refunds: intent.refunds.map((x) => (x === r ? n : x)) };
+  // A refund that will not be paid may complete a payment that is still open.
+  return evaluate({ ...intent, refunds: intent.refunds.map((x) => (x === r ? n : x)) });
 }
 
 /** lines: [{account, asset, amountMinor}] with debits positive and credits negative. */

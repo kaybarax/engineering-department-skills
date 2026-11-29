@@ -44,7 +44,7 @@ export function assertTestTarget(name: string, url: string | undefined): string 
   assertTestEnv();
   for (const key of REDIRECTING_ENV) if (process.env[key]) refuse(`${key} is set and can redirect the connection`);
   if (!url) refuse(`${name} is not set`);
-  if (/[\s\\\x00-\x1f#]/.test(url)) refuse(`${name} contains whitespace, a backslash, # or a control character`);
+  if (/[\s\\\p{Cc}#]/u.test(url)) refuse(`${name} contains whitespace, a backslash, # or a control character`);
   const match = /^([a-z][a-z0-9+.-]*):\/\/([^/?]*)([^?]*)(?:\?(.*))?$/i.exec(url);
   if (!match) refuse(`${name} is not in scheme://host form`);
   const [, scheme = '', authority = '', path = '', query = ''] = match;

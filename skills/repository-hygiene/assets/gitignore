@@ -14,7 +14,8 @@ build/
 .turbo/
 coverage/
 reports/
-playwright/.auth/
+**/playwright/.auth/
+**/.auth/*.json
 *.tsbuildinfo
 .eslintcache
 __pycache__/

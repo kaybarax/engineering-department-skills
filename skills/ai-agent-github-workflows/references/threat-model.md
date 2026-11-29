@@ -11,6 +11,7 @@
 | Model key stolen | key is in the proxy only | `run-sandboxed.sh` |
 | Agent plants git config, hooks, filters or symlinks | tree exported without `.git`; nested `.git` refused; global git config off; output links not followed | `collect-patch.sh` |
 | Patch changes CI, hooks, agent rules, approval files (quarantine, baselines, scanner ignores, release gates), lockfiles, deployment | whole patch rejected; App has no `workflows` permission | `validate-patch.mjs`, App |
+| Patch neutralises a check without touching it: `package.json` scripts and lifecycle hooks, Makefile, test, lint and type configuration, dependencies, lockfile only | rejected; a person makes that change | `protected-paths.json`, `packageProblem` in `validate-patch.mjs` |
 | Symlink, submodule, executable bit, binary, huge or credential-bearing patch | rejected | `validate-patch.mjs` |
 | Publish job executes agent code | it only runs git plumbing with hooks off; scripts come from the default branch | `agent.yml` |
 | Push to another branch, force push | branch name must match `agent/issue-N-RUN`; fast-forward only | `publish.sh` |

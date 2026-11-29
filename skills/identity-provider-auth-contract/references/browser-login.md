@@ -41,7 +41,8 @@ All are `HttpOnly`, without `Domain`, and `Secure` whenever the redirect URI is 
 - One refresh per session at a time, across replicas (a Redis lock). Parallel tabs get the same result; the provider sees one call.
 - The previous handle is accepted for `AUTH_REFRESH_GRACE_SECONDS` (10). A handle older than that is a replay: the session is deleted, its refresh token revoked, and a security event logged.
 - Only `invalid_grant` or a token that fails verification ends a session. A provider outage answers 503 and keeps it.
-- A crash between the provider's answer and the write loses the rotated token: that user signs in again.
+- The rotated refresh token is stored (with retries) as soon as the provider answers, before the new tokens are checked, and never leaves the server; access token and handle change only after the checks.
+- Remaining window: a crash, or a store that stays down, between the provider's answer and that first write loses the rotated token. That user signs in again.
 - `security-hardening-jwt-auth` ships rotation for an issuer you run yourself (PostgreSQL). Do not use both for the same token: here the provider issues and rotates.
 
 ## Native apps

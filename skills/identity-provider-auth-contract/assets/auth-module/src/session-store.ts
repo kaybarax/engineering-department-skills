@@ -56,8 +56,8 @@ export class RedisSessionStore implements SessionStore {
   private readonly lockMs: number;
   private readonly waitMs: number;
 
-  /** `lockMs` must exceed the longest refresh (provider timeouts add up to about 13 s). */
-  constructor(redis: RedisCommands, lockMs = 20_000, waitMs = 15_000) {
+  /** `lockMs` must exceed the longest refresh (provider and key-set timeouts add up to about 18 s). */
+  constructor(redis: RedisCommands, lockMs = 25_000, waitMs = 15_000) {
     this.redis = redis;
     this.lockMs = lockMs;
     this.waitMs = waitMs;

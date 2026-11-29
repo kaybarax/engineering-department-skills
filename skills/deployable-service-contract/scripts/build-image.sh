@@ -23,7 +23,14 @@ while (($# > 0)); do
 done
 file=${file:-$context/Dockerfile}
 [[ -f "$file" ]] || { echo "no Dockerfile at $file" >&2; exit 2; }
-if [[ -n "$(git -C "$context" status --porcelain)" ]]; then
+# Git ignores changes of assume-unchanged and skip-worktree entries, so a clean status proves nothing about them.
+changes=$(git -C "$context" -c core.fsmonitor=false status --porcelain --untracked-files=normal --ignore-submodules=none)
+hidden=$(git -C "$context" ls-files -v | grep '^[a-zS]' || true)
+if [[ -n "$hidden" ]]; then
+  printf 'refusing: Git is told to ignore changes of these files:\n%s\n' "$hidden" >&2
+  exit 1
+fi
+if [[ -n "$changes" ]]; then
   echo "refusing: uncommitted changes, so the image would not match a commit" >&2
   exit 1
 fi

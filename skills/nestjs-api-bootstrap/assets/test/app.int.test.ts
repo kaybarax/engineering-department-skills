@@ -26,12 +26,19 @@ class ProbeController {
 class TestModule {}
 
 const verifier: TokenVerifier = {
-  async verify(token) {
-    if (token === 'down') throw new VerifierUnavailableError();
-    if (token !== 'good') throw new InvalidTokenError();
-    return { subject: 'u1', roles: [], scopes: [] };
+  verify: (token) => {
+    if (token === 'down') return Promise.reject(new VerifierUnavailableError());
+    if (token !== 'good') return Promise.reject(new InvalidTokenError());
+    return Promise.resolve({ subject: 'u1', roles: [], scopes: [] });
   },
 };
+/** supertest types every body as any. */
+interface Body {
+  error: { code: string; requestId: string };
+  subject: string;
+  paths: Record<string, unknown>;
+}
+const bodyOf = (res: { body: unknown }) => res.body as Body;
 
 const base = { APP_ENV: 'test', AUTH_ISSUER: 'https://id.test', AUTH_AUDIENCE: 'api', AUTH_JWKS_URL: 'https://id.test/jwks' };
 let app: NestExpressApplication;
@@ -51,12 +58,12 @@ afterEach(() => app?.close());
 
 describe('health', () => {
   test('live and ready sit at the contract paths, without a token', async () => {
-    const http = await start({ db: async () => 1 });
+    const http = await start({ db: () => Promise.resolve(1) });
     await http.get('/health/live').expect(200);
     await http.get('/health/ready').expect(200, { status: 'ok', checks: { db: 'up' } });
   });
   test('ready answers 503 and leaks no error text; live stays 200', async () => {
-    const http = await start({ db: async () => { throw new Error('postgres://user:secret@host'); }, cache: () => new Promise(() => {}) });
+    const http = await start({ db: () => Promise.reject(new Error('postgres://user:secret@host')), cache: () => new Promise(() => {}) });
     const res = await http.get('/health/ready').expect(503);
     expect(res.body).toEqual({ status: 'unavailable', checks: { db: 'down', cache: 'down' } });
     await http.get('/health/live').expect(200);
@@ -66,7 +73,7 @@ describe('health', () => {
 describe('auth', () => {
   test.each([['', 401], ['Bearer bad', 401], ['Basic eDp5', 401], ['Bearer down', 503], ['Bearer good', 200]])('%s -> %i', async (header, status) => {
     const res = await (await start()).get('/api/v1/t/who').set('authorization', header).expect(status);
-    if (status === 200) expect(res.body.subject).toBe('u1');
+    if (status === 200) expect(bodyOf(res).subject).toBe('u1');
     if (status === 401) expect(res.headers['www-authenticate']).toBe('Bearer');
   });
   test('/me has the contract shape', async () => {
@@ -87,8 +94,8 @@ describe('error shape', () => {
     [JSON.stringify({ name: 'x'.repeat(1_200_000), count: 1 }), 413, 'BODY_TOO_LARGE'],
   ])('%.30s -> %i %s', async (body, status, code) => {
     const res = await post(body);
-    expect([res.status, res.body.error.code]).toEqual([status, code]);
-    expect(res.body.error.requestId).toBe(res.headers['x-request-id']);
+    expect([res.status, bodyOf(res).error.code]).toEqual([status, code]);
+    expect(bodyOf(res).error.requestId).toBe(res.headers['x-request-id']);
   });
   test('valid body passes', async () => {
     expect((await post('{"name":"a","count":1}')).status).toBe(201);
@@ -96,12 +103,12 @@ describe('error shape', () => {
   test('unknown errors are not described to the client', async () => {
     const res = await (await start()).get('/api/v1/t/boom').set('authorization', 'Bearer good').expect(500);
     expect(res.text).not.toContain('secret');
-    expect(res.body.error.code).toBe('INTERNAL');
+    expect(bodyOf(res).error.code).toBe('INTERNAL');
   });
   test('request id: kept when well formed, replaced otherwise', async () => {
     const http = await start();
-    expect((await http.get('/api/v1/nope').set('authorization', 'Bearer good')).body.error.code).toBe('NOT_FOUND');
-    expect((await http.get('/nope').set('x-request-id', 'abcdefgh-1')).body.error).toMatchObject({ code: 'NOT_FOUND', requestId: 'abcdefgh-1' });
+    expect(bodyOf(await http.get('/api/v1/nope').set('authorization', 'Bearer good')).error.code).toBe('NOT_FOUND');
+    expect(bodyOf(await http.get('/nope').set('x-request-id', 'abcdefgh-1')).error).toMatchObject({ code: 'NOT_FOUND', requestId: 'abcdefgh-1' });
     expect((await http.get('/nope').set('x-request-id', 'bad id')).headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
@@ -110,7 +117,7 @@ test('docs are off unless enabled', async () => {
   await (await start()).get('/api/docs-json').expect(404);
   await app.close();
   const res = await (await start({}, { OPENAPI_ENABLED: 'true' })).get('/api/docs-json').expect(200);
-  expect(Object.keys(res.body.paths)).toContain('/api/v1/t/echo');
+  expect(Object.keys(bodyOf(res).paths)).toContain('/api/v1/t/echo');
 });
 test('CORS answers listed origins only', async () => {
   const http = await start({}, { CORS_ALLOWED_ORIGINS: 'https://app.test' });

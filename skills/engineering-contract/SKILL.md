@@ -91,6 +91,7 @@ Asymmetric JWT only (EdDSA, ES256 or RS256), verified through JWKS with a fixed 
 | File | Owner | How other skills attach |
 |---|---|---|
 | `scripts/verify.sh` | `engineering-contract` ([asset](assets/verify.sh)) | add one executable `scripts/verify.d/NN-<name>.sh` |
+| `scripts/each-package.mjs` | `engineering-contract` ([asset](assets/each-package.mjs), [tests](assets/each-package.test.mjs)) | `verify.d` scripts call it to run in every package that has a script or file; zero packages fails |
 | `.github/workflows/ci.yml` | `github-actions-ci-cd` | nothing: it runs `scripts/verify.sh` |
 | `.github/workflows/deploy-<target>.yml` | that deployment skill | takes an image digest or commit already verified by CI; contains no lint or test steps |
 | `.github/workflows/release.yml` | `release-versioning-publishing` | no lint or test steps |

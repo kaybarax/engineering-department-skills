@@ -10,13 +10,16 @@ const baseURL = external ?? `http://127.0.0.1:${port}`;
 // Present when the app has sign-in (copied from this skill); then every test starts signed in.
 const signIn = existsSync('e2e/auth.setup.ts');
 // Local target: a throwaway user for this run only, so CI needs no secret. The server below receives both variables and
-// its test identity provider must accept exactly this user. Workers inherit the values from this process.
+// its test identity provider accepts exactly this user (e2e/oidc.sh). Workers inherit the values from this process.
 // An external target has real accounts: set both variables to its dedicated test user.
 const suppliedUser = Boolean(process.env.E2E_TEST_USER_EMAIL && process.env.E2E_TEST_USER_PASSWORD);
 if (signIn && !external && !suppliedUser) {
   process.env.E2E_TEST_USER_EMAIL = `e2e-${randomUUID()}@example.test`;
   process.env.E2E_TEST_USER_PASSWORD = randomUUID();
 }
+// Local target with sign-in: e2e/oidc.sh starts a seeded identity provider and passes AUTH_* to the start command.
+const start = process.env.E2E_SERVER_COMMAND ?? 'node --run start';
+const command = signIn && existsSync('e2e/oidc.sh') ? `bash e2e/oidc.sh run -- ${start}` : start;
 const quarantineOnly = process.env.E2E_QUARANTINED === '1';
 
 export default defineConfig({
@@ -52,11 +55,11 @@ export default defineConfig({
   webServer: external
     ? undefined
     : {
-        command: process.env.E2E_SERVER_COMMAND ?? 'node --run start',
+        command,
         url: `${baseURL}/health/ready`,
         // A server that is already running does not know this run's throwaway user.
         reuseExistingServer: !process.env.CI && (!signIn || suppliedUser),
-        timeout: 120_000,
+        timeout: 300_000, // the first run pulls the provider's image
         env: { PORT: String(port), APP_ENV: 'test' },
       },
 });

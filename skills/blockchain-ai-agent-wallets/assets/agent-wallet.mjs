@@ -7,11 +7,17 @@ const DAY = 86_400_000;
 const HOUR = 3_600_000;
 export class WalletError extends Error { constructor(code) { super(code); this.code = code; } }
 const sha = (s) => createHash('sha256').update(s).digest('hex');
-/** Sorted keys, bigint as decimal string. Both sides must hash exactly this. */
-export function canonical(o) {
-  if (Array.isArray(o)) return `[${o.map(canonical).join(',')}]`;
-  if (o && typeof o === 'object') return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`).join(',')}}`;
-  return typeof o === 'bigint' ? `"${o}"` : JSON.stringify(o);
+/** Sorted keys, bigint as decimal string, undefined members absent as in JSON. Both sides must hash exactly this.
+ *  Anything else without a JSON form (Map, Date, NaN, cycles) throws: it would hash like another value. */
+export function canonical(o, inside = []) {
+  if (typeof o === 'bigint') return `"${o}"`;
+  if (o === null || ['string', 'boolean'].includes(typeof o) || Number.isFinite(o)) return JSON.stringify(o);
+  if (typeof o !== 'object' || inside.includes(o)) throw new WalletError('NOT_CANONICAL');
+  const path = [...inside, o];
+  if (Array.isArray(o)) return `[${Array.from(o, (x) => canonical(x, path)).join(',')}]`;
+  const proto = Object.getPrototypeOf(o);
+  if ((proto !== null && !Object.hasOwn(proto, 'isPrototypeOf')) || Object.getOwnPropertySymbols(o).length) throw new WalletError('NOT_CANONICAL');
+  return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonical(o[k], path)}`).join(',')}}`;
 }
 export const intentHash = (i) => sha(canonical(i));
 /** Signing without a person is possible only on these chains. Not configurable: a policy must not be able to call a
@@ -21,6 +27,7 @@ export const TESTNETS = Object.freeze([31337, 80002, 84532, 421614, 11155111]);
 export const SIGNER_MODES = Object.freeze(['disabled', 'multisig-queue', 'session-key', 'kms']);
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const positiveInt = (v) => Number.isSafeInteger(v) && v > 0;
+const requireTime = (now) => { if (!Number.isFinite(now)) throw new WalletError('BAD_TIME'); };
 const person = (v) => String(v).trim().toLowerCase();
 const POLICY_KEYS = ['version', 'agentId', 'allow', 'autoMaxMinor', 'perTxMaxMinor', 'max24hMinor', 'maxTxPerHour', 'maxIntentTtlMs', 'approvalTtlMs', 'freezeAfterDenials', 'valueChainIds'];
 const FIELDS = ['intentId', 'agentId', 'chainId', 'actionType', 'tokenAddress', 'recipient', 'amountMinor', 'reason', 'expiresAt'];
@@ -28,6 +35,7 @@ const FIELDS = ['intentId', 'agentId', 'chainId', 'actionType', 'tokenAddress', 
 export class AgentWallet {
   /** policy: {version, agentId, allow:[{chainId, tokenAddress, recipients[]}], autoMaxMinor, perTxMaxMinor,
    *  max24hMinor, maxTxPerHour, maxIntentTtlMs, approvalTtlMs, freezeAfterDenials, valueChainIds?: []}; amounts are bigint.
+   *  maxIntentTtlMs is at most 24 h: a longer-lived approval could outlive the window it is counted in.
    *  operators: {[token sub]: ["approver"|"freezer"|"admin"]}. An agent is never a principal here.
    *  signerMode: the deployment's SIGNER_MODE. */
   constructor(policy, operators, { signerMode = 'disabled' } = {}) {
@@ -40,6 +48,7 @@ export class AgentWallet {
   #setPolicy(p) {
     for (const k of ['autoMaxMinor', 'perTxMaxMinor', 'max24hMinor']) if (typeof p[k] !== 'bigint' || p[k] < 0n) throw new WalletError('BAD_POLICY');
     for (const k of ['maxTxPerHour', 'maxIntentTtlMs', 'approvalTtlMs', 'freezeAfterDenials']) if (!positiveInt(p[k])) throw new WalletError('BAD_POLICY');
+    if (p.maxIntentTtlMs > DAY) throw new WalletError('BAD_POLICY');
     if (Object.keys(p).some((k) => !POLICY_KEYS.includes(k))) throw new WalletError('BAD_POLICY');
     if (!p.version || !p.agentId || !Array.isArray(p.allow) || p.autoMaxMinor > p.perTxMaxMinor || p.perTxMaxMinor > p.max24hMinor) throw new WalletError('BAD_POLICY');
     const value = p.valueChainIds ?? [];
@@ -57,9 +66,16 @@ export class AgentWallet {
   }
   #role(principal, role) { if (!Object.hasOwn(this.operators, principal) || !this.operators[principal].includes(role)) throw new WalletError('FORBIDDEN'); }
   /** Reservations. A transfer that may still move money counts until it is resolved, however old it is. */
-  #spending(now, ms) {
-    return [...this.intents.values()].filter((r) => ['SIGNING', 'SUBMITTED'].includes(r.status)
-      || (['APPROVED', 'PENDING_APPROVAL', 'CONFIRMED'].includes(r.status) && now - r.at < ms));
+  #spending(now) {
+    return [...this.intents.values()].filter((r) => ['APPROVED', 'PENDING_APPROVAL', 'SIGNING', 'SUBMITTED'].includes(r.status)
+      || (r.status === 'CONFIRMED' && now - r.at < DAY));
+  }
+  /** Intents of the last hour that still count; a transfer that is out or unresolved counts however old it is. */
+  #lastHour(now, statuses) {
+    return [...this.intents.values()].filter((r) => ['SIGNING', 'SUBMITTED'].includes(r.status) || (statuses.includes(r.status) && now - r.at < HOUR));
+  }
+  #expireStale(now) {
+    for (const [id, r] of this.intents) if ((r.status === 'PENDING_APPROVAL' && now >= r.approvalDeadline) || (r.status === 'APPROVED' && now >= r.intent.expiresAt)) this.intents.set(id, { ...r, status: 'EXPIRED' });
   }
   #freeze(by, now) {
     this.frozen = true;
@@ -70,8 +86,8 @@ export class AgentWallet {
   #capProblem(i, now) {
     const p = this.policy;
     if (i.amountMinor > p.perTxMaxMinor) return 'PER_TX_CAP';
-    if (this.#spending(now, DAY).reduce((a, r) => a + r.intent.amountMinor, 0n) + i.amountMinor > p.max24hMinor) return 'CAP_24H';
-    if (this.#spending(now, HOUR).length >= p.maxTxPerHour) return 'VELOCITY';
+    if (this.#spending(now).reduce((a, r) => a + r.intent.amountMinor, 0n) + i.amountMinor > p.max24hMinor) return 'CAP_24H';
+    if (this.#lastHour(now, ['APPROVED', 'PENDING_APPROVAL', 'CONFIRMED']).length >= p.maxTxPerHour) return 'VELOCITY';
     return null;
   }
   #allowRule(i) {
@@ -79,14 +95,15 @@ export class AgentWallet {
   }
   /** callerAgentId comes from the authenticated token, never from the request body. */
   submit(callerAgentId, intent, now) {
-    if (!Number.isFinite(now)) throw new WalletError('BAD_TIME');
-    for (const [id, r] of this.intents) if ((r.status === 'PENDING_APPROVAL' && now >= r.approvalDeadline) || (r.status === 'APPROVED' && now >= r.intent.expiresAt)) this.intents.set(id, { ...r, status: 'EXPIRED' });
+    requireTime(now);
+    this.#expireStale(now);
     if (callerAgentId !== this.policy.agentId || intent?.agentId !== callerAgentId) throw new WalletError('FORBIDDEN');
     const addr = (s) => ADDRESS.test(s ?? '');
     const bad = Object.keys(intent).length !== FIELDS.length || FIELDS.some((f) => !(f in intent)) // unknown fields such as calldata are refused
       || typeof intent.amountMinor !== 'bigint' || intent.amountMinor <= 0n || intent.actionType !== 'ERC20_TRANSFER'
       || typeof intent.intentId !== 'string' || !intent.intentId || !Number.isInteger(intent.chainId)
-      || !addr(intent.tokenAddress) || !addr(intent.recipient) || typeof intent.reason !== 'string';
+      || !addr(intent.tokenAddress) || !addr(intent.recipient) || typeof intent.reason !== 'string'
+      || !Number.isSafeInteger(intent.expiresAt);
     if (bad) return this.#deny(null, 'BAD_SCHEMA', now);
     const hash = intentHash(intent);
     const prior = this.intents.get(intent.intentId);
@@ -116,6 +133,7 @@ export class AgentWallet {
   }
   decide(principal, intentId, { approve, approvedHash }, now) {
     this.#role(principal, 'approver');
+    requireTime(now);
     const r = this.intents.get(intentId);
     if (r?.status !== 'PENDING_APPROVAL') throw new WalletError('NOT_PENDING');
     if (this.frozen) throw new WalletError('FROZEN');
@@ -129,6 +147,7 @@ export class AgentWallet {
   /** Called by the signer. Hands an intent out once, and only if today's policy still permits it.
    *  simulation: {ok, tokenAddress, recipient, outflowMinor} from a fresh eth_call or fork run. */
   takeForSigning(intentId, simulation, now) {
+    requireTime(now);
     const r = this.intents.get(intentId);
     if (this.signerMode === 'disabled') throw new WalletError('SIGNER_DISABLED');
     if (this.frozen) throw new WalletError('FROZEN');
@@ -136,8 +155,11 @@ export class AgentWallet {
     if (!TESTNETS.includes(r.intent.chainId) && !r.approvedBy) throw new WalletError('HUMAN_APPROVAL_REQUIRED');
     if (!(now < r.intent.expiresAt)) { this.intents.set(intentId, { ...r, status: 'EXPIRED' }); throw new WalletError('EXPIRED'); }
     if (!this.#allowRule(r.intent) || r.intent.amountMinor > this.policy.perTxMaxMinor) throw new WalletError('POLICY_CHANGED');
-    const total = this.#spending(now, DAY).reduce((a, x) => a + x.intent.amountMinor, 0n);
-    if (total > this.policy.max24hMinor) throw new WalletError('POLICY_CHANGED');
+    this.#expireStale(now);
+    const total = this.#spending(now).reduce((a, x) => a + x.intent.amountMinor, 0n); // includes this intent: it is APPROVED
+    if (total > this.policy.max24hMinor) throw new WalletError('CAP_24H');
+    // Approvals can pile up and be signed together, so the rate is checked on what was really handed out.
+    if (this.#lastHour(now, ['CONFIRMED']).length >= this.policy.maxTxPerHour) throw new WalletError('VELOCITY');
     const i = r.intent;
     if (simulation?.ok !== true || simulation.outflowMinor !== i.amountMinor || simulation.tokenAddress?.toLowerCase() !== i.tokenAddress.toLowerCase()
       || simulation.recipient?.toLowerCase() !== i.recipient.toLowerCase()) throw new WalletError('SIMULATION_MISMATCH');
@@ -148,6 +170,7 @@ export class AgentWallet {
   /** SUBMITTED is recorded before broadcast. FAILED needs proof that the transaction can never be mined
    *  (reverted and final, or its nonce consumed by another final transaction): it frees the cap. */
   record(intentId, status, { txHash, failureProof } = {}, now) {
+    requireTime(now);
     const r = this.intents.get(intentId);
     const ok = { SIGNING: ['SUBMITTED', 'FAILED'], SUBMITTED: ['CONFIRMED', 'FAILED'] }[r?.status]?.includes(status);
     if (!ok) throw new WalletError('ILLEGAL_TRANSITION');
@@ -169,6 +192,7 @@ export class AgentWallet {
   /** Unfreeze and policy changes need two different admins. `change` is {type:"unfreeze", reason} or {type:"policy", policy}. */
   propose(principal, change, now) {
     this.#role(principal, 'admin');
+    requireTime(now);
     if (!['unfreeze', 'policy'].includes(change?.type)) throw new WalletError('BAD_CHANGE');
     if (change.type === 'unfreeze' && !this.frozen) throw new WalletError('NOT_FROZEN');
     if (change.type === 'policy' && (!this.frozen || change.policy?.agentId !== this.policy.agentId)) throw new WalletError('FREEZE_FIRST');
@@ -179,6 +203,7 @@ export class AgentWallet {
   }
   confirm(principal, id, now) {
     this.#role(principal, 'admin');
+    requireTime(now);
     const p = this.proposals.get(id);
     if (!p || now >= p.expiresAt) throw new WalletError('NO_PROPOSAL');
     if (person(p.by) === person(principal)) throw new WalletError('SECOND_PERSON_REQUIRED');

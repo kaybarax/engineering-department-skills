@@ -1,5 +1,6 @@
 // Browser login for one app: authorization code + PKCE at any OpenID Connect provider, tokens in HttpOnly cookies.
 // `createAuthModule(...).handle` is a plain Request -> Response function; adapters/ shows where it can run.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
 import { AUTH_PATHS, cookieWriteAllowed, safeReturnPath, toMe, type LogoutResult, type Me } from './auth-contract';
@@ -31,6 +32,7 @@ interface Session {
 const LOGIN_SECONDS = 600;
 const COOKIE_LIMIT = 4096;
 const AUTH_PATH = '/api/v1/auth';
+const SAVE_RETRY_MS = [50, 250];
 
 class AuthError extends Error {
   readonly status: number;
@@ -87,6 +89,19 @@ export function createAuthModule({ config, verifier, sessions, log = (e) => cons
   }
   const redirect = (location: string, cookies: string[]) => respond(303, null, cookies, { location });
 
+  // A provider that rotates has spent the old refresh token as soon as it answers, while the client library can still
+  // reject that answer (ID-token keys unreachable). So the new token is read from the answer before anything is checked.
+  const rotation = new AsyncLocalStorage<{ refreshToken?: string }>();
+  const providerFetch: oidc.CustomFetch = async (target, options) => {
+    const response = await fetch(target, options as RequestInit);
+    const found = rotation.getStore();
+    if (found && options.method === 'POST' && response.ok) {
+      const body = (await response.clone().json().catch(() => null)) as { refresh_token?: unknown } | null;
+      if (typeof body?.refresh_token === 'string' && body.refresh_token) found.refreshToken = body.refresh_token;
+    }
+    return response;
+  };
+
   let discovered: Promise<oidc.Configuration> | undefined;
   function provider(): Promise<oidc.Configuration> {
     const insecure = new URL(config.issuer).protocol === 'http:'; // loadAuthConfig allows this for loopback only
@@ -98,6 +113,7 @@ export function createAuthModule({ config, verifier, sessions, log = (e) => cons
         clientAuth(config),
         {
           timeout: 5,
+          [oidc.customFetch]: providerFetch,
           execute: [oidc.enableNonRepudiationChecks, ...(insecure ? [oidc.allowInsecureRequests] : [])],
         },
       )
@@ -119,6 +135,16 @@ export function createAuthModule({ config, verifier, sessions, log = (e) => cons
   }
   const save = (id: string, session: Session) =>
     sessions.set(id, sealing.seal(`session:${id}`, session), Math.max(1, Math.ceil((session.endsAt - now()) / 1000)));
+  async function saveWithRetry(id: string, session: Session): Promise<void> {
+    for (const wait of SAVE_RETRY_MS) {
+      try {
+        return await save(id, session);
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
+    }
+    return save(id, session);
+  }
   const issued = (id: string, s: Session): string[] => [
     accessLine(s.accessToken, Math.max(0, Math.floor((s.accessExpiresAt - now()) / 1000))),
     sessionLine(sealing.handle(id, s.generation), Math.max(1, Math.floor((s.endsAt - now()) / 1000))),
@@ -221,29 +247,41 @@ export function createAuthModule({ config, verifier, sessions, log = (e) => cons
       }
       if (!session.refreshToken) throw expired;
       const found = await provider();
+      let current = session;
       let next: Session;
       try {
-        const tokens = await oidc.refreshTokenGrant(found, session.refreshToken);
+        const rotated: { refreshToken?: string } = {};
+        const grant = await Promise.allSettled([rotation.run(rotated, () => oidc.refreshTokenGrant(found, session.refreshToken!))]);
+        if (rotated.refreshToken && rotated.refreshToken !== session.refreshToken) {
+          // Before any check. Only the refresh token changes and it never leaves the server, so nothing unverified is
+          // handed out; a later refresh continues from it. Still lost: a crash, or a store that is down, right here.
+          current = { ...session, refreshToken: rotated.refreshToken };
+          await saveWithRetry(handle.id, current).catch((error: unknown) => {
+            log({ level: 'error', msg: 'rotated refresh token could not be stored', error: describe(error) });
+            throw error;
+          });
+        }
+        if (grant[0].status === 'rejected') throw grant[0].reason;
+        const tokens = grant[0].value;
         const { subject } = await verifier.verify(tokens.access_token);
         if (subject !== session.subject) throw new InvalidTokenError('subject changed');
         next = {
-          ...session,
+          ...current,
           generation: session.generation + 1,
           rotatedAt: now(),
           accessToken: tokens.access_token,
           accessExpiresAt: accessExpiry(tokens),
-          refreshToken: tokens.refresh_token ?? session.refreshToken,
           idToken: tokens.id_token ?? session.idToken,
         };
       } catch (error) {
-        // Only a definite refusal ends the session; an unreachable provider must not sign anyone out.
+        // Only a definite refusal ends the session. An unreachable provider, key set or store answers 503 and keeps it.
         const refused = error instanceof InvalidTokenError || (error instanceof oidc.ResponseBodyError && error.error === 'invalid_grant');
         if (!refused) throw error;
         await sessions.delete(handle.id);
         throw expired;
       }
       const cookies = issued(handle.id, next);
-      await save(handle.id, next);
+      await saveWithRetry(handle.id, next); // if this fails the old handle still works, with the rotated token
       return respond(204, null, cookies);
     });
   }

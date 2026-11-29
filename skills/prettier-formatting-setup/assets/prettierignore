@@ -18,3 +18,4 @@ CHANGELOG.md
 .claude/skills/
 .github/skills/
 .engineering-skills.lock.json
+# Exact copies of skill files in the project, added by: node scripts/list-installed-skills.mjs --copies

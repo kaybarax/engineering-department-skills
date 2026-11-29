@@ -77,6 +77,8 @@ const CASES = {
   '@ts-expect-error': [rep('src/a.ts', 'export', '// @ts-expect-error\nexport'), FAIL, /suppressed/],
   'narrowed test glob': [script('test', 'node --test tests/a.test.ts'), FAIL, /covers fewer files/],
   'test name filter': [script('test', 'node --test --test-name-pattern=adds "tests/*.test.ts"'), FAIL, /filters tests/],
+  'test script is an empty node -e': [script('test', 'node -e ""'), FAIL, /no longer checks/],
+  'test script is node -e with spaces and single quotes': [script('test', "node -e ''"), FAIL, /no longer checks/],
   'test script is echo': [script('test', 'echo ok'), FAIL, /no longer checks/],
   'test script is true': [script('test', 'true'), FAIL, /no longer checks/],
   'test script removed': [script('test', null), FAIL, /removed/],
@@ -192,13 +194,153 @@ test('a copy of a shipped file is trusted only if its skill was installed before
   r.put('scripts/stack.sh', tool);
   const same = r.run();
   assert.equal(same.code, REVIEW, same.all);
-  assert.match(same.all, /REVIEW scripts\/stack\.sh.*installed in this change/);
+  assert.match(same.all, /REVIEW scripts\/stack\.sh.*installed or updated in this change/);
   fs.rmSync(path.join(r.d, 'scripts/stack.sh'));
   r.git('add', '-A'); r.git('commit', '-qm', 'skills');
   r.put('scripts/stack.sh', tool);
   const later = r.run();
   assert.equal(later.code, 0, later.all);
-  assert.match(later.all, /1 new file\(s\) not scanned/);
+  assert.match(later.all, /1 file\(s\) not scanned: identical/);
   r.put('scripts/stack.sh', `${tool}npm test || true\n`);
   assert.equal(r.run().code, FAIL);
+});
+
+// ---------- Git settings that hide a change
+const WEAK = T.replace("test('adds'", "test.skip('adds'").replace('assert.equal(add(1, 2), 3)', 'assert.ok(true)');
+const commitAll = (r) => { r.git('add', '-A'); r.git('commit', '-qm', 'more'); };
+const HIDERS = {
+  '.gitattributes -diff': (r) => { r.put('.gitattributes', '* -diff\n'); commitAll(r); },
+  '.gitattributes binary': (r) => { r.put('.gitattributes', '*.ts binary\n'); commitAll(r); },
+  '.git/info/attributes': (r) => r.put('.git/info/attributes', '* -diff\n'),
+  'core.attributesFile': (r) => { r.put('.git/attrs', '* -diff\n'); r.git('config', 'core.attributesFile', path.join(r.d, '.git/attrs')); },
+  'a textconv driver': (r) => { r.put('.git/info/attributes', '* diff=x\n'); r.git('config', 'diff.x.textconv', 'echo same; :'); },
+  'an external diff': (r) => { r.git('config', 'diff.external', 'true'); },
+  'a driver command': (r) => { r.put('.git/info/attributes', '* diff=x\n'); r.git('config', 'diff.x.command', 'true'); },
+  'a clean filter': (r) => { r.put('.git/info/attributes', '*.ts filter=x\n'); r.git('config', 'filter.x.clean', 'cat >/dev/null; git cat-file blob HEAD:%f'); },
+  'a replaced object': (r) => {
+    const id = (t) => { const x = spawnSync('git', ['-C', r.d, 'hash-object', '-w', '--stdin'], { input: t, encoding: 'utf8' }); return x.stdout.trim(); };
+    r.git('replace', id(T), id(WEAK));
+  },
+  'diff settings': (r) => { for (const [k, v] of [['diff.noprefix', 'true'], ['diff.interHunkContext', '100'], ['diff.context', '50'], ['color.diff', 'always'], ['color.ui', 'always'], ['diff.relative', 'true'], ['diff.wordRegex', '.']]) r.git('config', k, v); },
+};
+for (const [name, hide] of Object.entries(HIDERS)) {
+  test(`integrity: a change is still seen behind ${name}`, () => {
+    const r = repo();
+    hide(r);
+    const base = name.startsWith('.gitattributes') ? 'HEAD~1' : 'HEAD';
+    r.put('tests/a.test.ts', WEAK);
+    for (const step of ['uncommitted', 'committed']) {
+      const out = r.run(step === 'committed' && base === 'HEAD' ? 'HEAD~1' : base === 'HEAD' ? 'HEAD' : step === 'committed' ? 'HEAD~2' : 'HEAD~1');
+      assert.equal(out.code, FAIL, `${step}\n${out.all}`);
+      assert.match(out.all, /tests\/a\.test\.ts:3: skipped or focused/);
+      assert.match(out.all, /assertion that cannot fail/);
+      if (step === 'uncommitted') { r.put('marker.txt', 'x'); r.git('add', '-Af'); r.git('commit', '-qm', 'weak', '--allow-empty'); }
+    }
+  });
+}
+test('integrity: a change of .gitattributes is shown to a person', () => {
+  for (const f of ['.gitattributes', 'src/.gitattributes']) {
+    const r = repo();
+    r.put(f, '*.png binary\n');
+    const out = r.run();
+    assert.equal(out.code, REVIEW, out.all);
+    assert.match(out.all, /REVIEW .*\.gitattributes.*hide/);
+    commitAll(r);
+    fs.rmSync(path.join(r.d, f));
+    assert.equal(r.run().code, REVIEW);
+  }
+  const r = repo();
+  r.put('.git/info/attributes', '# note\n*.ts -diff\n');
+  r.put('src/a.ts', 'export const a = 2;\n');
+  assert.match(r.run().all, /REVIEW \.git\/info\/attributes/);
+});
+test('integrity: assume-unchanged and skip-worktree entries cannot be judged', () => {
+  for (const flag of ['--assume-unchanged', '--skip-worktree']) {
+    const r = repo();
+    r.git('update-index', flag, 'tests/a.test.ts');
+    r.put('tests/a.test.ts', WEAK);
+    r.put('src/a.ts', 'export const a = 2;\n');
+    const out = r.run();
+    assert.equal(out.code, 2, out.all);
+    assert.match(out.all, /cannot judge[\s\S]*tests\/a\.test\.ts/);
+  }
+});
+test('integrity: committed or staged content that the working tree does not show is reported', () => {
+  for (const commit of [true, false]) {
+    const r = repo();
+    r.put('tests/a.test.ts', WEAK);
+    r.git('add', '-A');
+    if (commit) r.git('commit', '-qm', 'weak');
+    r.put('tests/a.test.ts', T);
+    r.put('src/a.ts', 'export const a = 2;\n');
+    const out = r.run(commit ? 'HEAD~1' : 'HEAD');
+    assert.equal(out.code, REVIEW, out.all);
+    assert.match(out.all, /tests\/a\.test\.ts.*differs from the working tree/);
+  }
+});
+test('integrity: line endings of a checkout are not a change', () => {
+  const r = repo();
+  r.put('.gitattributes', '* text=auto\n');
+  commitAll(r);
+  r.put('tests/a.test.ts', T.replaceAll('\n', '\r\n'));
+  r.put('src/a.ts', 'export const a = 2;\r\n');
+  const out = r.run();
+  assert.equal(out.code, 0, out.all);
+  assert.match(out.all, /in 1 changed file/);
+});
+
+// ---------- copies of shipped files
+const SELFTEST = "import test from 'node:test';\ntest.skip('fixture', () => {}); // eslint-disable-line\nassert.ok(true);\nconst x = y as any;\n";
+const shipped = (text = SELFTEST) => ({ 'SKILL.md': SKILL['SKILL.md'], 'scripts/selftest.test.mjs': text });
+const withSkill = (text) => { const r = repo(); const f = shipped(text); install(r, '.claude/skills', f); r.put(LOCK, lockFor('.claude/skills', hashOf(f))); commitAll(r); return r; };
+test('copies: an unchanged copy is not judged, whatever its name', () => {
+  for (const f of ['scripts/selftest.mjs', 'tests/selftest.test.mjs', 'scripts/check-tests.mjs', '.github/agent/agent.test.mjs']) {
+    const r = withSkill();
+    r.put(f, SELFTEST);
+    const out = r.run();
+    assert.equal(out.code, 0, `${f}\n${out.all}`);
+    assert.match(out.all, /1 file\(s\) not scanned: identical/);
+  }
+});
+test('copies: skill and copy arriving together are one REVIEW line, no FAIL', () => {
+  const r = repo();
+  install(r, '.claude/skills', shipped());
+  r.put(LOCK, lockFor('.claude/skills', hashOf(shipped())));
+  r.put('tests/selftest.test.mjs', SELFTEST);
+  const out = r.run();
+  assert.equal(out.code, REVIEW, out.all);
+  assert.equal(out.all.match(/tests\/selftest\.test\.mjs/g).length, 1);
+});
+test('copies: a copy updated together with its skill is one REVIEW line', () => {
+  const r = withSkill();
+  r.put('tests/selftest.test.mjs', SELFTEST);
+  commitAll(r);
+  const f = shipped(`${SELFTEST}test.todo('more');\n`);
+  install(r, '.claude/skills', f);
+  r.put(LOCK, lockFor('.claude/skills', hashOf(f)));
+  r.put('tests/selftest.test.mjs', f['scripts/selftest.test.mjs']);
+  const out = r.run();
+  assert.equal(out.code, REVIEW, out.all);
+  assert.doesNotMatch(out.all, /FAIL [^,]*:/);
+});
+test('copies: anything but an exact copy of a genuine installed file is judged', () => {
+  const edited = withSkill();
+  edited.put('tests/selftest.test.mjs', SELFTEST.replace(/'/g, '"')); // for example formatted
+  assert.equal(edited.run().code, FAIL);
+  const over = withSkill(); // a project test replaced by a shipped file
+  over.put('tests/a.test.ts', SELFTEST);
+  assert.match(over.run().all, /FAIL tests\/a\.test\.ts: \d+ fewer/);
+  const planted = withSkill(); // the skill folder no longer matches the lock
+  planted.put('.claude/skills/demo-skill/scripts/extra.mjs', `${SELFTEST}// extra\n`);
+  planted.put('tests/extra.test.mjs', `${SELFTEST}// extra\n`);
+  assert.match(planted.run().all, /FAIL tests\/extra\.test\.mjs/);
+  const none = repo(); // no lock at all
+  install(none, '.claude/skills', shipped());
+  none.put('tests/selftest.test.mjs', SELFTEST);
+  assert.match(none.run().all, /FAIL tests\/selftest\.test\.mjs/);
+  const deleted = withSkill();
+  deleted.put('tests/selftest.test.mjs', SELFTEST);
+  commitAll(deleted);
+  deleted.put('tests/selftest.test.mjs', "import test from 'node:test';\n");
+  assert.equal(deleted.run().code, FAIL);
 });

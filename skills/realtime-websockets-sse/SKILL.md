@@ -105,14 +105,19 @@ AUTH_JWKS_URL=
 ## Verification & Smoke Tests
 
 ```bash
+( set -euo pipefail
 docker run -d --rm --name rt-test-redis -p 127.0.0.1:16379:6379 redis:<verify: latest stable redis tag>
-REDIS_URL=redis://127.0.0.1:16379 bun test; bun run typecheck; docker stop rt-test-redis
-bun test; test $? -ne 0        # without REDIS_URL the suite fails, it does not skip
-bun src/index.ts &             # with the variables above set
+trap 'docker stop rt-test-redis; kill ${server:-} 2>/dev/null || :' EXIT
+REDIS_URL=redis://127.0.0.1:16379 bun test; bun run typecheck
+code=0; env -u REDIS_URL bun test || code=$?; test "$code" -ne 0        # without REDIS_URL the suite fails, it does not skip
+bun src/index.ts & server=$!             # with the variables above set
+for _ in $(seq 1 50); do curl -fsS -o /dev/null localhost:3005/health/live 2>/dev/null && break; sleep 0.2; done
 test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3005/api/v1/realtime/events)" = 401
-curl -sN --max-time 25 -H "Authorization: Bearer $TOKEN" localhost:3005/api/v1/realtime/events | grep -q ': ping'
+curl -sN --max-time 25 -H "Authorization: Bearer $TOKEN" localhost:3005/api/v1/realtime/events > events.log || test $? -eq 28   # 28: --max-time ended the stream
+grep ': ping' events.log; rm events.log
+); echo "exit $?"
 ```
-Run the last line once more through the real edge; buffering shows up only there.
+Run the last `curl` once more through the real edge; buffering shows up only there.
 
 ## Common Failure Modes & Rollback
 

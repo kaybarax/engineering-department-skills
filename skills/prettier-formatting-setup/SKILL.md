@@ -63,7 +63,11 @@ npm view prettier version; npm view prettier-plugin-tailwindcss version; npm vie
 ### Greenfield Path
 
 1. `pnpm add -D prettier` (or the project's package manager) and the chosen plugins.
-2. Copy [assets/prettierrc.json](assets/prettierrc.json) to `.prettierrc.json`, [assets/prettierignore](assets/prettierignore) to `.prettierignore`, [assets/verify.d/10-format.sh](assets/verify.d/10-format.sh) to `scripts/verify.d/`. If skills are installed in the project, copy the two installed-skills scripts (`repository-hygiene` step 2).
+2. Copy [assets/prettierrc.json](assets/prettierrc.json) to `.prettierrc.json`, [assets/prettierignore](assets/prettierignore) to `.prettierignore`, [assets/verify.d/10-format.sh](assets/verify.d/10-format.sh) to `scripts/verify.d/`. If skills are installed in the project, copy the two installed-skills scripts (`repository-hygiene` step 2). Then, **before the first `--write`** and after every skill that copies files into the project, keep the formatter off those copies; their bytes prove they are unchanged to `check-integrity.mjs` and to skill updates:
+   ```bash
+   node scripts/list-installed-skills.mjs --copies | while IFS= read -r f; do grep -qxF -- "$f" .prettierignore || printf '%s\n' "$f" >> .prettierignore; done
+   ```
+   A copy that was already formatted is not listed: copy it again from the skill first. Once the project edits a copy on purpose it is project code: remove its line.
 3. Plugins: list in `"plugins"`; `prettier-plugin-tailwindcss` must be last. Solidity needs an `overrides` entry for `*.sol`.
 4. Add missing keys: `"format": "prettier --write ."`, `"format:check": "prettier --check ."`.
 5. `eslint-config-prettier` goes last in `eslint.config.mjs`.
@@ -101,5 +105,6 @@ npx eslint-config-prettier src/<real-file>.ts
 
 - **Line endings flip between systems:** `.gitattributes` is missing. Run `repository-hygiene`.
 - **Tailwind classes not sorted:** plugin not last, or not a direct dependency.
+- **Integrity check fails on copied scripts:** they were formatted. Copy them again and add their lines (step 2).
 - **Generated files reformatted:** add them to `.prettierignore`.
 - **Rollback:** restore only the owned files. A whole-repository format is undone with `git revert <that commit>`, after approval.

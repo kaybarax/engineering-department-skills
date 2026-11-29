@@ -108,8 +108,9 @@ jobs:
         with:
           name: reports-${{ github.run_attempt }}
           path: |
-            reports/
-            playwright-report/
-            test-results/
+            **/reports/
+            **/playwright-report/
+            **/test-results/
+            !**/node_modules/**
           if-no-files-found: ignore
           retention-days: 7

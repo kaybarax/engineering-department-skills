@@ -115,3 +115,27 @@ test('bad use is refused', () => {
   assert.equal(inside.status, 2); assert.match(inside.stderr, /outside the project/);
   assert.equal(spawnSync(process.execPath, [TOOL, 'check', '/nonexistent/x'], { cwd: r.d }).status, 2);
 });
+test('work hidden with assume-unchanged or skip-worktree is protected too', () => {
+  for (const flag of ['--assume-unchanged', '--skip-worktree']) {
+    const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wt-')));
+    dirs.push(top);
+    const d = path.join(top, 'repo');
+    fs.mkdirSync(d);
+    const sh = (c, ...a) => spawnSync(c, a, { cwd: d, encoding: 'utf8' });
+    const git = (...a) => { const r = sh('git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a); assert.equal(r.status, 0, r.stderr); };
+    git('init', '-q');
+    fs.writeFileSync(path.join(d, 'local.cfg'), 'shared\n'); fs.writeFileSync(path.join(d, 'same.cfg'), 'x\n');
+    git('add', '-A'); git('commit', '-qm', 'base');
+    git('update-index', flag, 'local.cfg', 'same.cfg');
+    fs.writeFileSync(path.join(d, 'local.cfg'), 'shared\nUSER\n');
+    const snap = path.join(top, 'snap');
+    const save = sh(process.execPath, TOOL, 'save', snap);
+    assert.equal(save.status, 0, save.stderr);
+    assert.match(save.stdout, /saved 1 uncommitted/);
+    const same = sh(process.execPath, TOOL, 'check', snap);
+    assert.equal(same.status, 0, same.stderr);
+    fs.writeFileSync(path.join(d, 'local.cfg'), 'shared\n');
+    const lost = sh(process.execPath, TOOL, 'check', snap);
+    assert.equal(lost.status, 1, lost.stdout + lost.stderr);
+  }
+});

@@ -81,7 +81,7 @@ PostgreSQL 14+, Node 22+, `npm view pg version`. Tested with PostgreSQL 18.7, pg
 1. **Crash-point analysis before code.** Fill the table in [crash-analysis.md](references/crash-analysis.md): every effect, crash before and after each, what a restart sees. Every row needs an answer.
 2. Copy [assets](assets) to `src/durable/` keeping `sql`, `src` and `test` (imports depend on it), and [001_durable.sql](assets/sql/001_durable.sql) into migrations. Run the tests before adapting.
 3. Call `assertDurable(pool)` at startup. Check the engine settings in [storage-durability.md](references/storage-durability.md).
-4. HTTP: parse with `parseKey`; missing or invalid is 400. `caller` is tenant plus subject from the verified token, `operation` is a constant with a version (`payments.create.v1`), `fingerprint` covers method, path, query and body. Authorize **before** replaying. Validate before claiming, so validation errors are not stored.
+4. HTTP: parse with `parseKey`; missing or invalid is 400. `caller` is tenant plus subject from the verified token, `operation` is a constant with a version (`payments.create.v1`), `fingerprint` covers method, path, query (`[...url.searchParams]`) and the parsed JSON body; it throws on values JSON cannot represent, and for uploads takes a digest of the bytes. Answers without a body (204) are stored and replayed as such. Authorize **before** replaying. Validate before claiming, so validation errors are not stored.
 
    | Case | Answer |
    |---|---|

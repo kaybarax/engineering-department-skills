@@ -7,7 +7,7 @@ allowed='(^|/)debug\.keystore$'
 git rev-parse --git-dir >/dev/null
 
 if [[ "${1:-}" == --history ]]; then
-  list=$(git log --all --diff-filter=A --name-only --format=)
+  list=$(git log --all -m --no-renames --diff-filter=A --name-only --format=)
 else
   list=$(git ls-files)
 fi

@@ -317,3 +317,51 @@ const refused = {
   'legacy status failing': () => merge({ [`/commits/${A}/status`]: { paged: 'statuses', items: [{ context: 'legacy', state: 'failure' }] } }),
 };
 for (const [name, f] of Object.entries(refused)) test(`merge guard refuses: ${name}`, async () => assert.notDeepEqual(await f(), []));
+
+// --- files that can neutralise a check without touching it
+test('runner, build, lint, type and dependency files are protected', () => {
+  for (const f of ['Makefile', 'GNUmakefile', 'rules.mk', 'justfile', '.justfile', 'Taskfile.yml', 'Taskfile.dist.yaml', 'Rakefile', 'gulpfile.js', 'Gruntfile.js', 'noxfile.py', 'tox.ini', 'turbo.json', 'nx.json',
+    'vitest.config.ts', 'vitest.workspace.ts', 'vitest.setup.ts', 'vitest.integration.config.mts', 'vite.config.ts', 'jest.config.js', 'jest.config.e2e.cjs', 'jest.setup.ts', 'jest-e2e.json', 'playwright.config.ts', 'playwright-ct.config.ts', 'cypress.config.js', 'karma.conf.js', '.mocharc.json', '.nycrc', '.c8rc.json', 'ava.config.js', 'wdio.conf.ts', 'setupTests.ts', 'globalSetup.ts',
+    'eslint.config.mjs', '.eslintrc.json', 'biome.json', 'biome.jsonc', '.prettierrc', 'prettier.config.js', 'tsconfig.json', 'tsconfig.build.json', 'jsconfig.json', 'babel.config.js', '.babelrc', '.swcrc', 'commitlint.config.js', 'lint-staged.config.js',
+    'pytest.ini', '.pytest.ini', 'pyproject.toml', 'setup.cfg', 'setup.py', 'conftest.py', '.coveragerc', 'ruff.toml', '.ruff.toml', 'mypy.ini', 'pyrightconfig.json', '.flake8', '.pylintrc', 'requirements.txt', 'requirements-dev.txt',
+    'go.mod', '.golangci.yml', 'Cargo.toml', 'build.rs', 'clippy.toml', 'pom.xml', 'build.gradle.kts', 'settings.gradle', 'dart_test.yaml', 'analysis_options.yaml', 'foundry.toml', 'hardhat.config.ts', '.shellcheckrc',
+    'bun.lockb', 'deno.json', 'deno.lock', 'composer.json', 'composer.lock', 'Gemfile', 'Gemfile.lock', 'Pipfile.lock', 'pdm.lock', 'pubspec.lock', 'go.work', 'package.yaml', 'package.json5', '.node-version', '.tool-versions'])
+    for (const p of [f, `pkg/a/${f}`, f.toUpperCase()]) assert.ok(pathProblem(p, cfg), p);
+  for (const p of ['src/config.ts', 'src/make.ts', 'src/setup.ts', 'src/jest.ts', 'src/requirements.ts', 'docs/tsconfig-notes.md', 'src/a.test.ts', 'tests/test_a.py', 'src/tasks/taskfile.ts', 'src/eslint.ts', 'docs/pyproject.md'])
+    assert.equal(pathProblem(p, cfg), null, p);
+});
+const PKG = { name: 'x', version: '1.0.0', description: 'd', scripts: { test: 'node --test' }, dependencies: { a: '1.0.0' } };
+function packageRun(file, next, from = PKG) {
+  const { d, git } = repo();
+  if (from !== null) { put(file, typeof from === 'string' ? from : `${JSON.stringify(from, null, 2)}\n`)(d); git('add', '-A'); git('commit', '-qm', 'y'); }
+  if (next === null) git('rm', '-q', file); else put(file, typeof next === 'string' ? next : `${JSON.stringify(next, null, 2)}\n`)(d);
+  git('add', '-Af', '.');
+  const patch = join(mkdtempSync(join(tmpdir(), 'p-')), 'x.patch');
+  writeFileSync(patch, git('diff', '--cached', '--binary', '--full-index', '--no-renames', 'HEAD'));
+  git('reset', '-q', '--hard'); git('clean', '-fdq');
+  return validate(d, patch, cfg).join();
+}
+const unsafePackage = {
+  'test script': { ...PKG, scripts: { test: 'true' } },
+  'new prepare script': { ...PKG, scripts: { ...PKG.scripts, prepare: 'node x.js' } },
+  'pretest hook': { ...PKG, scripts: { ...PKG.scripts, pretest: 'exit 0' } },
+  postinstall: { ...PKG, scripts: { ...PKG.scripts, postinstall: 'node x.js' } },
+  'scripts removed': { name: 'x', version: '1.0.0', description: 'd', dependencies: PKG.dependencies },
+  'new dependency': { ...PKG, dependencies: { a: '1.0.0', evil: '1.0.0' } },
+  'dependency source': { ...PKG, dependencies: { a: 'github:evil/a' } },
+  'dev dependency': { ...PKG, devDependencies: { vitest: 'npm:evil@1' } },
+  overrides: { ...PKG, overrides: { a: '2.0.0' } }, resolutions: { ...PKG, resolutions: { a: '2.0.0' } }, pnpm: { ...PKG, pnpm: { onlyBuiltDependencies: ['evil'] } },
+  trusted: { ...PKG, trustedDependencies: ['evil'] }, jest: { ...PKG, jest: { testMatch: [] } }, eslint: { ...PKG, eslintConfig: {} }, workspaces: { ...PKG, workspaces: [] },
+  type: { ...PKG, type: 'module' }, bin: { ...PKG, bin: './x.js' }, imports: { ...PKG, imports: { '#a': './b.js' } }, gypfile: { ...PKG, gypfile: true },
+  'not JSON': '{ "name": "x", ', 'an array': '[]', deleted: null,
+  'duplicate key': '{"name":"x","version":"1.0.0","description":"d","scripts":{"test":"true"},"scripts":{"test":"node --test"},"dependencies":{"a":"1.0.0"}}\n',
+};
+for (const [name, next] of Object.entries(unsafePackage)) {
+  test(`validator rejects package.json: ${name}`, () => {
+    for (const f of ['package.json', 'pkg/a/package.json', 'pkg/PACKAGE.json']) assert.match(packageRun(f, next), /package\.json/i, f);
+  });
+}
+test('validator rejects a new package.json', () => assert.match(packageRun('src/package.json', { type: 'commonjs' }, null), /package\.json/));
+test('validator accepts descriptive package.json changes', () => {
+  assert.equal(packageRun('package.json', { ...PKG, version: '1.0.1', description: 'better', keywords: ['k'] }), '');
+});

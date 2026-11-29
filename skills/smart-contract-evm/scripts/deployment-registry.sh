@@ -165,7 +165,8 @@ record)
   chain="$(cast chain-id "${rpc[@]}")"
   [[ "$(jq -r .chain "$2")" == "$chain" ]] || fail "broadcast file is for another chain than the RPC ($chain)"
   commit="$(git rev-parse HEAD)"
-  [[ -z "$(git status --porcelain --untracked-files=no)" ]] || fail "working tree has changes; the registry must point at a commit"
+  [[ -z "$(git ls-files -v | grep '^[a-zS]' || true)" ]] || fail "Git is told to ignore changes of some files (git ls-files -v); the registry must point at a commit"
+  [[ -z "$(git -c core.fsmonitor=false status --porcelain --untracked-files=no --ignore-submodules=none)" ]] || fail "working tree has changes; the registry must point at a commit"
   built="$(jq -r '.commit // empty' "$2")"
   [[ ${#built} -ge 7 && "$commit" == "$built"* ]] || fail "the broadcast was built from commit '${built:-unknown}', HEAD is $commit; check out the commit that was deployed"
   out='[]'

@@ -14,7 +14,7 @@ process.on('uncaughtException', (e) => die(`internal error, cannot judge: ${e.st
 const [cmd, folder, file, ...extra] = process.argv.slice(2);
 if (!['save', 'check', 'stage'].includes(cmd) || !folder || extra.length || (cmd === 'stage') !== (file !== undefined)) die('Usage: worktree-snapshot.mjs save|check <folder>  |  stage <folder> <file>');
 const dir = path.resolve(folder);
-const run = (args, input) => spawnSync('git', args, { input, maxBuffer: 1 << 29 });
+const run = (args, input) => spawnSync('git', ['-c', 'core.fsmonitor=false', ...args], { input, maxBuffer: 1 << 29, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' } });
 const git = (args, input) => { const r = run(args, input); if (r.status !== 0) die(`git ${args[0]} failed: ${r.stderr}`); return r.stdout; };
 const start = process.cwd();
 const root = git(['rev-parse', '--show-toplevel']).toString().trim();
@@ -24,6 +24,9 @@ const hash = (b) => createHash('sha256').update(b).digest('hex');
 /** Bytes of a file, the target of a link, or null when there is nothing. */
 const bytes = (f) => { const s = fs.lstatSync(f, { throwIfNoEntry: false }); return !s ? null : s.isSymbolicLink() ? Buffer.from(fs.readlinkSync(f)) : s.isFile() ? fs.readFileSync(f) : Buffer.from(`<${s.isDirectory() ? 'folder' : 'special'}>`); };
 const blob = (spec) => { const r = run(['cat-file', 'blob', spec]); return r.status === 0 ? r.stdout : null; };
+const NAMES = ['--name-only', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-relative', '--ignore-submodules=none'];
+/** Files Git is told not to look at (assume-unchanged, skip-worktree) whose content differs from a stored version. */
+const hiddenChanges = (spec) => list('ls-files', '-v').filter((l) => /^[a-zS]/.test(l)).map((l) => l.slice(2)).filter((f) => { const b = bytes(f); return b && !blob(spec + f)?.equals(b); });
 const copy = (i) => path.join(dir, 'files', String(i));
 
 if (cmd === 'save') {
@@ -32,8 +35,8 @@ if (cmd === 'save') {
   if (real.startsWith(fs.realpathSync(root) + path.sep)) die('choose a folder outside the project');
   const head = run(['rev-parse', '--verify', '--quiet', 'HEAD']).stdout.toString().trim() || null;
   const untracked = new Set(list('ls-files', '--others', '--exclude-standard'));
-  const unstaged = new Set(list('diff', '--name-only', '--no-renames'));
-  const staged = new Set(head ? list('diff', '--cached', '--name-only', '--no-renames') : list('ls-files', '--cached'));
+  const unstaged = new Set([...list('diff', ...NAMES), ...hiddenChanges(':')]);
+  const staged = new Set(head ? list('diff', '--cached', ...NAMES) : list('ls-files', '--cached'));
   fs.mkdirSync(path.join(dir, 'files'), { recursive: true, mode: 0o700 });
   const files = [...new Set([...untracked, ...unstaged, ...staged])].sort().map((f, i) => {
     const b = bytes(f);
@@ -82,7 +85,7 @@ const lost = [];
 const review = [];
 const lines = (b) => (b ? b.toString('utf8').split(/\r?\n/) : []);
 const minus = (a, b) => { const n = new Map(); for (const x of b) n.set(x, (n.get(x) ?? 0) + 1); return a.filter((x) => { const c = n.get(x) ?? 0; if (c) n.set(x, c - 1); return !c; }); };
-const changedNow = new Set([...list('diff', '--name-only', '--no-renames', 'HEAD'), ...list('ls-files', '--others', '--exclude-standard')]);
+const changedNow = new Set([...list('diff', ...NAMES, 'HEAD'), ...hiddenChanges('HEAD:'), ...list('ls-files', '--others', '--exclude-standard')]);
 state.files.forEach((s, i) => {
   const now = bytes(s.file);
   const was = s.sha256 ? fs.readFileSync(copy(i)) : null;

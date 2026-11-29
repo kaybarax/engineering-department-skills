@@ -19,6 +19,8 @@ export async function startProvider() {
     rogueIdToken: false,
     expiresIn: 300,
     tokenStatus: 200,
+    jwksStatus: 200,
+    padding: '',
     refreshCalls: 0,
     revoked: [] as string[],
     issuer: '',
@@ -33,7 +35,7 @@ export async function startProvider() {
     const refresh = randomUUID();
     live.add(refresh);
     return {
-      access_token: await sign({ sub: state.accessSubject, tenant_id: 't1', roles: ['reader'], scope: 'read write' }, state.accessAudience),
+      access_token: await sign({ sub: state.accessSubject, tenant_id: 't1', roles: ['reader'], scope: 'read write', ...(state.padding && { padding: state.padding }) }, state.accessAudience),
       id_token: await sign({ sub: 'user-1', ...(nonce && { nonce: state.nonce ?? nonce }) }, CLIENT.id, state.rogueIdToken ? rogue.privateKey : good.privateKey),
       refresh_token: refresh,
       token_type: 'Bearer',
@@ -55,7 +57,7 @@ export async function startProvider() {
           id_token_signing_alg_values_supported: ['RS256'], code_challenge_methods_supported: ['S256'],
         });
       case '/jwks':
-        return send(200, { keys: [jwk] });
+        return send(state.jwksStatus, { keys: [jwk] });
       case '/revoke':
         state.revoked.push(form.get('token') ?? '');
         return send(200, {});

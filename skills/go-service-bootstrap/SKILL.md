@@ -114,13 +114,17 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
 ## Verification & Smoke Tests
 
 ```bash
-go mod tidy -diff && go vet ./... && go test -race -count=1 ./... && go build -trimpath -o ./bin/server ./cmd/server
+( set -euo pipefail                                     # the block stops at the first failing line
+go mod tidy -diff; go vet ./...; go test -race -count=1 ./...; go build -trimpath -o ./bin/server ./cmd/server
 ./bin/server & pid=$!   # with the variables above set
-curl -fsS localhost:8080/health/live && ./bin/server -healthcheck
+trap 'kill $pid 2>/dev/null || :' EXIT
+for _ in $(seq 1 50); do curl -fsS -o /dev/null localhost:8080/health/live 2>/dev/null && break; sleep 0.2; done
+curl -fsS localhost:8080/health/live; ./bin/server -healthcheck
 test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/api/v1/me)" = 401
 curl -s localhost:8080/nope | jq -e '.error | .code and .message and .requestId'
-kill -TERM $pid; wait $pid; test $? -eq 0
-PORT=1 ./bin/server -healthcheck; test $? -eq 1     # the check can fail
+kill -TERM $pid; wait $pid
+code=0; PORT=1 ./bin/server -healthcheck || code=$?; test "$code" -eq 1     # the check can fail
+); echo "exit $?"
 ```
 
 ## Common Failure Modes & Rollback

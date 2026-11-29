@@ -19,7 +19,7 @@ const HELP = `Usage: node manifest.mjs <command> [options]
               or --document <path> --summary "<text>"
               or --command "<command>" --exit-code <n> --summary "<text>"   (reported, not captured)
        any command form: --needs-env A,B   names of variables it needs to run again, never values
-       approval: --approved-by <name> --approval "<the user's own words>"
+       approval: --approved-by <name> --approval "<the user's own words>" --decision approved|rejected
        new stage: --title "<text>" [--depends-on a,b] [--required-by x,y]
                   [--evidence-required command|document] [--approval-required true|false]
        other:    --owner <who> --files a,b --skills a,b --reason "<text>"
@@ -31,7 +31,7 @@ const HELP = `Usage: node manifest.mjs <command> [options]
   record command <name> "<command>"
   record test-runner <package-path> <runner>
   record known-failures --run "<test command>" (--junit <report file>|--tap) --summary "<text>"
-       --approved-by <name> --approval "<the user's own words>" [--replace]
+       --approved-by <name> --approval "<the user's own words>" --decision approved [--replace]
        accepts the tests that fail today for this exact command. Later runs of it count as evidence only if no other
        test fails, no fewer tests run and no more are skipped. Fixed tests leave the set and may not fail again.
   record edge <none|nginx|caddy|traefik|ingress|platform|other> [--owner skill] [--note t]
@@ -40,7 +40,9 @@ const HELP = `Usage: node manifest.mjs <command> [options]
 Options: --file <path> (default ./engineering-manifest.json), --help
 A stage passes only when its dependencies passed, its approval is recorded if required, and the
 latest run of every recorded command exited 0 (or matched its known failures). Approval words must name what
-was approved: the stage id, its title or the document. --run executes the command in the manifest's folder.
+was approved: the stage id, its title or the document, and --decision says yes or no: words alone never approve.
+--run executes the command in the manifest's folder with bash -o pipefail. Commands that hide a failure (";", "&",
+"|| <other command>") are refused: join checks with "&&" or put them in a script.
 Exit codes: 0 ok, 1 invalid or gate not met, 2 wrong usage, 3 file, lock or I/O problem.`;
 
 class Fail extends Error { constructor(code, msg) { super(msg); this.code = code; } }
@@ -117,7 +119,28 @@ function findSecrets(v, at, out) {
 
 const CANNOT_FAIL = [/^\s*(true|:|exit 0|echo\b[^;&|]*)\s*$/, /\|\|\s*(true|:|exit\s+0|echo)\b/, /\|\|\s*:\s*$/,
   /;\s*(true|:|exit\s+0|echo\b[^;&|]*)\s*$/, /^\s*\S+\s+(--version|-v|-V)\s*$/];
-const cannotFail = (c) => CANNOT_FAIL.some((r) => r.test(c));
+/** The command with quoted text and escapes replaced by "q" and comments removed, so that only shell syntax is left. */
+const bare = (c) => c.replace(/\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|(^|[\s;&|()])#[^\n]*/g, (t, before) => (before !== undefined ? before : 'q'));
+const NO_WORK = /^\s*(true|:|exit(\s+0)?|(echo|printf)\b.*)?\s*$/;
+const cannotFail = (c) => {
+  const b = bare(c);
+  return CANNOT_FAIL.filter((r) => r.source.startsWith('^')).some((r) => r.test(c)) || CANNOT_FAIL.some((r) => r.test(b)) || b.split(/&&|\|&?/).every((x) => NO_WORK.test(x));
+};
+const MASK = 'can hide a failure';
+/** Why a failing part of this command would not fail the whole of it; null when it would. */
+function hidesFailure(c) {
+  const b = bare(c);
+  const syntax = b.replace(/&&|\|&|[<>]&|&>>?/g, ' && ');
+  if (/[;\n\r]/.test(b.trim())) return `${MASK}: ";" and line breaks ignore the result before them. Join checks with "&&" or put them in a script`;
+  if (/&/.test(syntax.replaceAll(' && ', ' '))) return `${MASK}: "&" runs a command in the background. Run it in the foreground`;
+  if (/\|\|(?!\s*(false|exit\s+0*[1-9]\d*)\s*($|[|)]|&&))/.test(b)) return `${MASK}: after "||" only "exit <non-zero>" or "false" is accepted`;
+  if (/(^|[&|(!])\s*(\w+=\S*\s+|(command|builtin)\s+)*(set|shopt|trap|eval|exec|source|\.)(\s|$)/.test(b)) return `${MASK}: set, shopt, trap, eval, exec and source change how the result is decided. Put them in a script`;
+  if (/[<>]\(/.test(b)) return `${MASK}: the result of a process substitution is ignored`;
+  if (b.split(/&&|\|\|?&?/).slice(0, -1).some((x) => /^\s*\(?\s*exit(\s+0+)?\s*\)?\s*$/.test(x))) return `${MASK}: "exit" ends it before the rest runs`;
+  // An inner shell does not inherit pipefail.
+  if (/(^|[\s&|(/])(ba|z|da|k|a)?sh\s+(-\S+\s+)*-\w*c\b/.test(b) && /[;|&\n]/.test(c.replace(/&&|[<>]&|&>>?/g, ' '))) return `${MASK}: the inner shell ignores pipefail. Use "&&" only, or put it in a script`;
+  return null;
+}
 const done = (s) => s.status === 'passed' || s.status === 'skipped';
 
 // --- known failures: the tests a person agreed may fail, per command
@@ -159,8 +182,11 @@ function passProblems(stage, m, dir) {
     const dep = stages.find((s) => s.id === d);
     if (!dep || !done(dep)) p.push(`depends on "${d}", which is ${dep ? dep.status : 'missing'}`);
   }
+  if (undecided(stage)) p.push('the approval has no recorded decision; ask the user again and record it with --decision');
   return [...p, ...ownProblems(stage, m), ...collectProblems(stage, m, dir)];
 }
+/** Approval written before --decision existed. */
+const undecided = (stage) => Boolean(stage.approval) && stage.approval.decision === undefined;
 /** The stages that collect others: passing one needs at least one of those, and every planned task done. */
 const COLLECTS = { breadth: { base: 'walking-slice', plan: 'plan', what: 'capability' }, increments: { base: 'adoption-plan', plan: 'adoption-plan', what: 'increment' } };
 function collectProblems(stage, m, dir) {
@@ -189,7 +215,8 @@ function planTasks(m, stageId, dir) {
 }
 function ownProblems(stage, m) {
   const p = [];
-  if (stage.approvalRequired && !stage.approval) p.push('approval is required and not recorded');
+  if (stage.approval?.decision === 'rejected') p.push(`it was rejected by ${stage.approval.by}; change it, ask again and record the new answer`);
+  else if (stage.approvalRequired && !stage.approval) p.push('approval is required and not recorded');
   const kinds = new Set(stage.evidence.map((e) => e.kind));
   if (!kinds.has(stage.evidenceRequired)) p.push(`needs at least one ${stage.evidenceRequired} evidence entry`);
   const latest = new Map();
@@ -261,9 +288,14 @@ function inspect(m, dir) {
         warnings.push(`stage "${s.id}" rests only on reported evidence`);
       }
     }
-    if (s.status === 'skipped' && !(s.reason && s.approval)) errors.push(`stage "${s.id}" is skipped without a reason and the user's approval`);
+    if (s.status === 'skipped' && !(s.reason && s.approval && s.approval.decision !== 'rejected')) errors.push(`stage "${s.id}" is skipped without a reason and the user's approval`);
     if (s.status === 'passed') for (const p of collectProblems(s, m, dir)) warnings.push(`stage "${s.id}" is passed but ${p}`);
     if (s.approval && !names(s.approval.words, approvable(s))) warnings.push(`stage "${s.id}": the recorded approval does not name the stage or its document; ask again`);
+    if (undecided(s)) warnings.push(`stage "${s.id}": the approval has no recorded decision (approved or rejected); ask again`);
+    for (const e of s.evidence) {
+      const why = e.kind !== 'command' ? null : hidesFailure(e.command) ?? (e.source === 'captured' && e.shell === undefined && /\|(?!\|)/.test(bare(e.command).replaceAll('||', '')) ? `${MASK}: it was run without pipefail` : null);
+      if (why) warnings.push(`stage "${s.id}": "${e.command}" ${why}; run it again`);
+    }
     if (s.status === 'blocked' && !s.reason) errors.push(`stage "${s.id}" is blocked without a reason`);
     warnings.push(...changedDocuments(s, dir));
   }
@@ -362,14 +394,16 @@ function git(dir, args) {
 function runCommand(command, dir, seconds, keep) {
   return new Promise((resolve, reject) => {
     const hash = createHash('sha256');
-    const child = spawn(command, { cwd: dir, shell: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+    const env = { ...process.env };
+    delete env.BASH_ENV; // read before the command, so it could redefine it
+    const child = spawn('bash', ['--noprofile', '--norc', '-o', 'pipefail', '-c', command], { cwd: dir, env, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
     let timedOut = false;
     const stop = () => { try { process.kill(process.platform === 'win32' ? child.pid : -child.pid, 'SIGKILL'); } catch { /* already gone */ } };
     const timer = setTimeout(() => { timedOut = true; stop(); }, seconds * 1000);
     for (const s of ['SIGINT', 'SIGTERM']) process.once(s, () => { stop(); process.exit(130); });
     child.stdout.on('data', (d) => { hash.update(d); keep?.push(d); process.stdout.write(d); });
     child.stderr.on('data', (d) => { hash.update(d); process.stderr.write(d); });
-    child.on('error', (e) => { clearTimeout(timer); reject(io(`cannot run command: ${e.message}`)); });
+    child.on('error', (e) => { clearTimeout(timer); reject(io(e.code === 'ENOENT' ? 'bash is required to run evidence commands and was not found; nothing recorded' : `cannot run command: ${e.message}`)); });
     child.on('close', (code) => {
       clearTimeout(timer);
       if (timedOut) console.error(`TIMEOUT after ${seconds}s`);
@@ -401,6 +435,8 @@ async function evidenceFrom(o, dir, m) {
   }
   const command = o.run ?? o.command;
   if (cannotFail(command)) throw gate(`"${command}" cannot fail, so it is not evidence`);
+  const why = hidesFailure(command);
+  if (why) throw gate(`"${command}" ${why}`);
   const found = [];
   findSecrets(command, 'command', found);
   if (found.length) throw gate(found.join('\n'));
@@ -413,7 +449,7 @@ async function evidenceFrom(o, dir, m) {
   const how = o.format ?? entriesFor(m, command).at(-1);
   const r = await runWithResults(command, dir, seconds, how);
   const commit = git(dir, ['rev-parse', '--verify', '--quiet', 'HEAD']);
-  const e = { kind: 'command', command, exitCode: r.exitCode, source: 'captured', ...base, at: now(), outputSha256: r.outputSha256 };
+  const e = { kind: 'command', command, exitCode: r.exitCode, source: 'captured', shell: 'bash -o pipefail', ...base, at: now(), outputSha256: r.outputSha256 };
   if (commit) { e.commit = commit; e.dirty = git(dir, ['status', '--porcelain']) !== ''; }
   if (r.tests) e.tests = r.tests;
   return e;
@@ -539,6 +575,17 @@ const need = (pos, n, what) => {
 const int = (s, name) => { if (!/^\d+$/.test(s)) throw usage(`${name} must be a whole number`); return Number(s); };
 const put = (obj, key, v) => { if (v !== undefined) obj[key] = v; };
 
+const REFUSAL = /^\s*no\s*($|[,.;:!-])|\bI (reject|refuse|decline)\b|\b(do not|don't|cannot|can't|not|never) (yet )?approved?\b/i;
+/** The user's answer: who, their words and, separately, yes or no. Words are never interpreted as a yes. */
+function approvalFrom(o) {
+  const parts = [o['approved-by'], o.approval, o.decision];
+  if (parts.every((x) => x === undefined)) return null;
+  if (parts.some((x) => !x?.trim())) throw usage('--approved-by, --approval and --decision approved|rejected go together');
+  if (!['approved', 'rejected'].includes(o.decision)) throw usage('--decision must be approved or rejected');
+  if (o.decision === 'approved' && REFUSAL.test(o.approval)) throw gate(`"${o.approval}" reads like a refusal. Record it with --decision rejected, or ask the user again`);
+  return { by: o['approved-by'], words: o.approval, decision: o.decision, at: now() };
+}
+
 async function recordStage(file, o, id) {
   const before = parseFile(file); // fail before running a long command
   requireValid(before, file);
@@ -549,7 +596,8 @@ async function recordStage(file, o, id) {
     const open = s.dependsOn.filter((d) => !done(before.stages.find((x) => x.id === d)));
     if (open.length) throw gate(`stage "${id}" cannot pass: depends on ${open.join(', ')}`);
   }
-  if ((o['approved-by'] === undefined) !== (o.approval === undefined)) throw usage('--approved-by and --approval go together');
+  const given = approvalFrom(o);
+  if (given?.decision === 'rejected' && ['passed', 'skipped'].includes(o.status)) throw gate(`a rejected stage cannot be ${o.status}`);
   const ev = await evidenceFrom(o, path.dirname(fs.realpathSync(file)), parseFile(file));
   return update(file, (m) => {
     let s = m.stages.find((x) => x.id === id);
@@ -570,7 +618,7 @@ async function recordStage(file, o, id) {
       if (!t.dependsOn.includes(id)) t.dependsOn.push(id);
       if (t.status === 'passed') { t.status = 'in-progress'; console.error(`WARN "${other}" reopened: it now depends on "${id}"`); }
     }
-    if (o.approval !== undefined) s.approval = { by: o['approved-by'], words: o.approval, at: now() };
+    if (given) s.approval = given;
     const wasDoc = ev?.kind === 'document' && s.evidence.findLast?.((e) => e.kind === 'document' && e.path === ev.path);
     if (ev) {
       judge(ev, m);
@@ -580,6 +628,11 @@ async function recordStage(file, o, id) {
     if (wasDoc && wasDoc.sha256 !== ev.sha256 && wasDoc.contentSha256 !== ev.contentSha256 && s.approvalRequired && o.approval === undefined && s.approval) {
       delete s.approval;
       console.error(`WARN approval for "${id}" removed: ${ev.path} changed, ask again`);
+    }
+    if (given?.decision === 'rejected') {
+      if (done(s)) { s.status = 'in-progress'; delete s.reason; }
+      put(s, 'status', o.status);
+      return { code: 0, text: `stage "${id}": ${s.status}, rejected by ${given.by}` };
     }
     if (o.status === 'passed') {
       const p = passProblems(s, m, path.dirname(fs.realpathSync(file)));
@@ -591,7 +644,7 @@ async function recordStage(file, o, id) {
       s.status = 'passed';
       delete s.reason;
     } else if (o.status !== undefined) {
-      if (o.status === 'skipped' && (o.reason === undefined || o.approval === undefined)) throw usage('skipped needs --reason, --approved-by and --approval');
+      if (o.status === 'skipped' && (o.reason === undefined || o.approval === undefined)) throw usage('skipped needs --reason, --approved-by, --approval and --decision approved');
       if (o.status === 'blocked' && o.reason === undefined) throw usage('blocked needs --reason');
       s.status = o.status;
     } else if (s.status === 'passed' && ownProblems(s, m).length) {
@@ -635,7 +688,9 @@ async function recordKnownFailures(file, o) {
   const before = parseFile(file);
   requireValid(before, file);
   if (o.run === undefined || (o.junit === undefined) === !o.tap) throw usage('known-failures needs --run and either --junit <report file> or --tap');
-  if (!o['approved-by']?.trim() || !o.approval?.trim()) throw usage('known-failures needs --approved-by and --approval');
+  const given = approvalFrom(o);
+  if (!given) throw usage('known-failures needs --approved-by, --approval and --decision');
+  if (given.decision === 'rejected') throw gate('the user rejected the known failures, so nothing is recorded: fix the tests');
   if (/[;&|\n`]|\$\(/.test(o.run) || /\bverify\.sh\b/.test(o.run)) throw usage('known failures belong to one test command. In a chain, a failing test would hide the checks after it: record those as separate evidence');
   if (!names(o.approval, ['known failures', 'known failure', 'known-failures', 'baseline', 'failing tests', 'failing test'])) throw gate('the approval must name what was approved: say "known failures" or "baseline". Show the user the failing tests, ask, and record those words');
   const dir = path.dirname(fs.realpathSync(file));
@@ -658,7 +713,7 @@ async function recordKnownFailures(file, o) {
     const id = `known-${m.knownFailures.length + 1}`;
     m.knownFailures.push({ id, command: o.run, ...how, exitCode: ev.exitCode, summary: ev.summary, at: ev.at,
       ...(ev.commit ? { commit: ev.commit, dirty: ev.dirty } : {}), approved: ev.tests, floor: { failed: ev.tests.failed, run: ev.tests.run },
-      approval: { by: o['approved-by'], words: o.approval, at: now() } });
+      approval: given });
     return { code: 0, text: [`known failures "${id}" for "${o.run}": ${ev.tests.run} test(s) ran, accepted as failing:`, ...ev.tests.failed].join('\n  ') };
   });
 }
@@ -686,7 +741,7 @@ const setKey = (obj, k, value) => Object.defineProperty(obj, k, { value, enumera
 
 const EVIDENCE = ['run', 'command', 'exit-code', 'document', 'summary', 'timeout-seconds', 'needs-env'];
 const RECORD = {
-  stage: { opts: ['status', 'title', 'depends-on', 'required-by', 'evidence-required', 'approval-required', 'approved-by', 'approval', 'owner', 'files', 'skills', 'reason', ...EVIDENCE],
+  stage: { opts: ['status', 'title', 'depends-on', 'required-by', 'evidence-required', 'approval-required', 'approved-by', 'approval', 'decision', 'owner', 'files', 'skills', 'reason', ...EVIDENCE],
     run: (f, o, p) => { need(p, 1, 'stage id'); return recordStage(f, o, p[0]); } },
   service: { opts: ['status', 'port', 'extra-port', 'path', 'runtime', 'owner', 'live', 'ready', 'metrics', 'env', 'note'],
     run: (f, o, p) => { need(p, 1, 'service name'); return recordService(f, o, p[0]); } },
@@ -694,7 +749,7 @@ const RECORD = {
   decision: { opts: ['title', 'status', 'adr', 'alternatives', 'superseded-by'], run: (f, o, p) => { need(p, 1, 'decision id'); return recordDecision(f, o, p[0]); } },
   command: { opts: [], run: (f, o, p) => { need(p, 2, 'name and command'); return simple(f, (m) => setKey(m.commands, p[0], p[1]), `command "${p[0]}" recorded`); } },
   'test-runner': { opts: [], run: (f, o, p) => { need(p, 2, 'package path and runner'); return simple(f, (m) => setKey(m.testRunner, p[0], p[1]), `test runner for "${p[0]}" recorded`); } },
-  'known-failures': { opts: ['run', 'junit', 'tap', 'summary', 'timeout-seconds', 'approved-by', 'approval', 'replace'],
+  'known-failures': { opts: ['run', 'junit', 'tap', 'summary', 'timeout-seconds', 'approved-by', 'approval', 'decision', 'replace'],
     run: (f, o, p) => { need(p, 0, ''); return recordKnownFailures(f, o); } },
   edge: { opts: ['owner', 'note'], run: (f, o, p) => {
     need(p, 1, 'edge kind');

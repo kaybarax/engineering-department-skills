@@ -70,6 +70,7 @@ Git only. Extra ignore patterns come from github.com/github/gitignore, not memor
    ```
 2. Append missing lines between the marker comments. Show the diff.
 3. A tracked `.env`: treat its secrets as exposed. Report, recommend rotation first; then, with a yes, `git rm --cached <file>` (keeps the local copy). Removing it from history rewrites shared history and needs separate approval.
+   Tracked sign-in state (`**/.auth/*.json`): the same, and the user ends those sessions at the identity provider.
 4. Line endings: adding `.gitattributes` marks files changed. **Stop for a yes** with the file count, then one commit containing only `git add --renormalize .`.
 5. Untrack generated folders with `git rm -r --cached <path>` after showing the list. Never `git clean`.
 
@@ -82,6 +83,7 @@ Files in Produces. `HYGIENE_MAX_BYTES` sets the size limit (default 5 MiB).
 ```bash
 bash scripts/verify.d/02-hygiene.sh
 [ "$(git check-ignore --no-index .env .env.example)" = .env ]       # .env ignored, .env.example not
+git check-ignore --no-index -q services/web/playwright/.auth/user.json
 git check-attr eol -- README.md | grep 'eol: lf'
 ```
 

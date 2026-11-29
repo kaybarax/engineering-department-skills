@@ -54,15 +54,15 @@ These apply to every step below. Full version: `agent-working-agreement`.
    |---|---|---|
    | 0 | nothing known found | go on |
    | 1 | at least one FAIL | remove it, or the user approves that exact line |
-   | 2 | cannot judge | fix the base or the environment; not a pass |
+   | 2 | cannot judge, also when Git was told to ignore changes of a file (assume-unchanged, skip-worktree) | fix the base or the environment; not a pass |
    | 3 | only REVIEW lines | show every line to the user, or to a reviewer who did not write the change, and quote their answer |
 
-   You never clear a FAIL or REVIEW line yourself. Skill folders recorded by the installer and unchanged since are left out.
+   You never clear a FAIL or REVIEW line yourself. Skill folders recorded by the installer and unchanged since are left out, and so are exact copies of their files in the project; an edited or reformatted copy is project code and is judged.
 4. **Compare with the baseline.** A failure that existed before counts as such only if the user agreed and it is recorded as a known failure (`engineering-contract`, `references/manifest.md`): same or smaller set of failing tests, no fewer tests. Otherwise it is a failure.
    - **Hooks can be skipped without a trace.** So step 2 runs the same checks again: the whole `bash scripts/verify.sh` or `commands.verify` on the final commit, with a clean `git status`. Never rely on a hook having run.
    - **CI is the backstop** for a local run nobody else saw: a required check on the branch that runs the same command. No CI, or not required: say "not independently verified".
    - **The user's uncommitted work** is still there: `worktree-snapshot.mjs check <folder>` from `everyday-change-workflow`, if a snapshot was saved.
-5. **Read the diff** once as a stranger: `git status --short`, `git diff <base>`. Leftovers, secrets, unrelated files, files written outside your scope.
+5. **Read the diff** once as a stranger: `git status --short`, `git diff --text --no-textconv --no-ext-diff <base>` (attributes can hide a file from a plain diff). Leftovers, secrets, unrelated files, files written outside your scope.
 6. **Failed?** Fix the cause and start again at 2, or report it as failing. Never relabel it.
 7. **Record** it, so a reviewer can repeat it:
    ```bash

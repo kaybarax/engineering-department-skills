@@ -74,3 +74,12 @@ test('a symlinked skill folder is not trusted', () => {
   writeFileSync(join(root, '.engineering-skills.lock.json'), JSON.stringify(lock));
   assert.equal(run(root).filter((f) => f.startsWith('.agents')).length, 0);
 });
+
+test('--copies lists exact copies of genuine installed files, and nothing else', () => {
+  const asset = `${'// shipped asset '.repeat(5)}\n`;
+  const files = { ...SKILL, 'assets/tool.mjs': asset };
+  const make = (lock) => project({ lock, extra: { '.claude/skills/demo/assets/tool.mjs': asset, 'scripts/tool.mjs': asset, 'scripts/(a)/tool.mjs': asset, 'scripts/edited.mjs': `${asset}// mine\n`, 'src/app.mjs': 'export const a = 1; // some project code that is long enough\n' } });
+  assert.deepEqual(run(make(hash(files)), '--copies').sort(), ['/scripts/\\(a\\)/tool.mjs', '/scripts/tool.mjs']);
+  assert.deepEqual(run(make(hash(SKILL)), '--copies'), []); // folder does not match the lock
+  assert.deepEqual(run(make(null), '--copies'), []);
+});

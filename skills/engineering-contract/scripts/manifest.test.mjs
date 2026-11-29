@@ -24,7 +24,7 @@ const bad = (code, pattern, ...a) => {
   return r;
 };
 const init = (l = 'greenfield') => ok('init', '--project', 'demo', '--lifecycle', l);
-const APPROVE = (what) => ['--approved-by', 'owner', '--approval', `yes, ${what} is approved`];
+const APPROVE = (what) => ['--approved-by', 'owner', '--approval', `yes, ${what} is approved`, '--decision', 'approved'];
 const passDoc = (id, name, approve) => {
   fs.writeFileSync(path.join(dir, name), 'content');
   ok('record', 'stage', id, '--document', name, '--summary', 's', ...(approve ? APPROVE(id) : []), '--status', 'passed');
@@ -140,7 +140,7 @@ test('run: command that does not exist, and timeout', () => {
   init();
   bad(1, /exit 127/, 'record', 'stage', 'requirements', '--run', 'no-such-tool-xyz', '--summary', 's');
   const t = Date.now();
-  bad(1, /TIMEOUT[\s\S]*exit 124/, 'record', 'stage', 'requirements', '--run', 'sleep 30 & wait', '--timeout-seconds', '1', '--summary', 's');
+  bad(1, /TIMEOUT[\s\S]*exit 124/, 'record', 'stage', 'requirements', '--run', 'sleep 30 | sleep 30', '--timeout-seconds', '1', '--summary', 's');
   assert.ok(Date.now() - t < 10_000);
 });
 
@@ -255,11 +255,11 @@ test('parallel writers lose nothing', async () => {
 test('an approval that names nothing, or another stage, is refused', () => {
   init();
   fs.writeFileSync(path.join(dir, 'spec.md'), 'spec');
-  const rec = (words) => ['record', 'stage', 'requirements', '--document', 'spec.md', '--summary', 's', '--approved-by', 'o', '--approval', words, '--status', 'passed'];
+  const rec = (words) => ['record', 'stage', 'requirements', '--document', 'spec.md', '--summary', 's', '--approved-by', 'o', '--approval', words, '--decision', 'approved', '--status', 'passed'];
   for (const w of ['yes', 'approve local commits in the trial repo only', 'the architecture is approved', 'prerequirements ok']) bad(1, /must name what was approved/, ...rec(w));
   assert.equal(read().stages[0].approval, undefined);
   for (const w of ['Requirements: approved', 'I approve docs spec.md', 'the spec is fine', 'specification agreed, go']) { ok(...rec(w)); }
-  bad(1, /must name/, 'record', 'stage', 'release', '--status', 'skipped', '--reason', 'r', '--approved-by', 'o', '--approval', 'skip it');
+  bad(1, /must name/, 'record', 'stage', 'release', '--status', 'skipped', '--reason', 'r', '--approved-by', 'o', '--approval', 'skip it', '--decision', 'approved');
   edit((m) => { m.stages[0].approval.words = 'ok'; });
   assert.match(ok('validate').stderr, /does not name the stage/);
 });
@@ -270,7 +270,7 @@ const PASS = (n) => `test('${n}', () => assert.equal(1, 1));\n`;
 const BAD = (n) => `test('${n}', () => assert.equal(1, 2));\n`;
 const TAP = 'node --test --test-reporter=tap a.test.mjs';
 const JUNIT = 'node --test --test-reporter=junit --test-reporter-destination=out.xml a.test.mjs';
-const KNOWN = ['--approved-by', 'owner', '--approval', 'I accept these known failures'];
+const KNOWN = ['--approved-by', 'owner', '--approval', 'I accept these known failures', '--decision', 'approved'];
 const child = { ...process.env };
 delete child.NODE_TEST_CONTEXT;
 const known = (cmd, ...a) => spawnSync(process.execPath, [TOOL, 'record', 'known-failures', '--run', cmd, '--summary', 's', ...a], { cwd: dir, encoding: 'utf8', env: child });
@@ -284,7 +284,7 @@ for (const [kind, cmd, flag] of [['TAP', TAP, ['--tap']], ['JUnit', JUNIT, ['--j
     SUITE(PASS('a') + PASS('b') + BAD('old one') + BAD('old two'));
     want(stageRun(cmd, '--status', 'passed'), 1, /exited 1/);
     want(known(cmd, ...flag), 2, /approved-by/);
-    want(known(cmd, ...flag, '--approved-by', 'o', '--approval', 'yes'), 1, /must name/);
+    want(known(cmd, ...flag, '--approved-by', 'o', '--approval', 'yes', '--decision', 'approved'), 1, /must name/);
     want(known(cmd, ...flag, ...KNOWN), 0, /old one[\s\S]*old two/);
     want(stageRun(cmd, '--status', 'passed'), 0);
     assert.match(ok('validate').stderr, /2 known failing test\(s\), accepted by owner/);
@@ -374,4 +374,90 @@ test('needs-env takes names only', () => {
   init();
   bad(1, /does not match/, 'record', 'stage', 'requirements', '--run', 'test -d .', '--summary', 's', '--needs-env', 'A=b');
   bad(2, /belongs to a command/, 'record', 'stage', 'requirements', '--document', 'x', '--summary', 's', '--needs-env', 'A');
+});
+
+// ---------- evidence whose failure would be hidden
+test('run: a failure before a pipe counts', () => {
+  init();
+  bad(1, /exit 1/, 'record', 'stage', 'requirements', '--run', 'false | tail -5', '--summary', 's');
+  bad(1, /exit 3/, 'record', 'stage', 'requirements', '--run', 'node -e "process.exit(3)" | cat | cat', '--summary', 's');
+  ok('record', 'skill', 'x-skill', '--run', 'node -e "console.log(1)" | grep 1', '--summary', 's');
+  assert.equal(read().skillsApplied[0].evidence[0].shell, 'bash -o pipefail');
+});
+const HIDDEN = ['false; test -d .', 'npm test;', 'false\ntest -d .', 'false & test -d .', 'false &', 'npm test & wait', 'npm test || npm run other', 'npm test || test -d .', 'npm test || exit 0', 'npm test || exit',
+  'set +o pipefail && false | tail -5', 'bash -c "false | tail -5"', "sh -c 'false; true'", "bash -lc 'npm test || true'", 'eval "false | cat"', 'cat <(npm test)', 'trap "exit 0" EXIT && false', 'exit 0 && npm test', 'exit && npm test',
+  'true # npm test', 'true && echo ok', ': | true', '(npm test; true)', 'if false; then npm test; fi', 'command eval "npm test | cat"', 'npm test ||\ttrue', 'npm test || : # x', 'shopt -uo pipefail && false | cat', 'echo "$(npm test)"'];
+for (const c of HIDDEN) {
+  test(`run: refused, since a failure would be hidden: ${c}`, () => {
+    init();
+    for (const form of [['--run', c], ['--command', c, '--exit-code', '0']]) bad(1, /cannot fail|hide/, 'record', 'stage', 'requirements', ...form, '--summary', 's');
+    assert.equal(read().stages[0].evidence.length, 0);
+  });
+}
+test('run: ordinary commands are accepted', () => {
+  init();
+  for (const c of ['test -d . && test -d .', 'test -d . 2>&1 | cat', 'test -d . &>/dev/null', 'test "a;b&c|d" = "a;b&c|d"', "test 'x || true' = 'x || true'", 'test -d . || exit 4', 'test -d . || false', '! test -f nope', 'test "a;b" = a\\;b', 'bash -c "test -d . && test -d ."']) {
+    ok('record', 'skill', 'x-skill', '--run', c, '--summary', 's');
+  }
+});
+test('run: without bash nothing is recorded', () => {
+  init();
+  const before = text();
+  const r = spawnSync(process.execPath, [TOOL, 'record', 'stage', 'requirements', '--run', 'test -d .', '--summary', 's'], { cwd: dir, encoding: 'utf8', env: { PATH: path.join(dir, 'nowhere') } });
+  assert.equal(r.status, 3, r.stderr);
+  assert.match(r.stderr, /bash/);
+  assert.equal(text(), before);
+});
+test('run: BASH_ENV cannot redefine a command', () => {
+  init();
+  fs.writeFileSync(path.join(dir, 'env.sh'), 'npm() { :; }\n');
+  const r = spawnSync(process.execPath, [TOOL, 'record', 'skill', 'x-skill', '--run', 'npm no-such-command-xyz', '--summary', 's'], { cwd: dir, encoding: 'utf8', env: { ...process.env, BASH_ENV: path.join(dir, 'env.sh') } });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+});
+test('validate warns about older evidence that could hide a failure', () => {
+  init();
+  edit((m) => { m.stages[0].evidence = [{ kind: 'command', command: 'npm test | tail -5', exitCode: 0, source: 'captured', summary: 's', at: '2026-01-01T00:00:00Z' }, { kind: 'command', command: 'npm test; date', exitCode: 0, source: 'captured', summary: 's', at: '2026-01-01T00:00:00Z' }]; });
+  assert.match(ok('validate').stderr, /npm test \| tail -5[\s\S]*npm test; date/);
+});
+
+// ---------- the decision is separate from the words
+test('a rejection is never an approval', () => {
+  init('brownfield'); passDoc('discovery', 'd.md'); passDoc('baseline', 'b.md');
+  fs.writeFileSync(path.join(dir, 'p.md'), 'plan');
+  const words = ['--approved-by', 'owner', '--approval', 'No, I reject the adoption plan'];
+  const rec = (...a) => ['record', 'stage', 'adoption-plan', '--document', 'p.md', '--summary', 's', ...a];
+  bad(2, /--decision/, ...rec(...words, '--status', 'passed'));
+  bad(2, /--decision/, ...rec(...words));
+  bad(2, /approved or rejected/, ...rec(...words, '--decision', 'yes'));
+  bad(2, /go together/, ...rec('--decision', 'approved'));
+  bad(1, /refusal/, ...rec(...words, '--decision', 'approved', '--status', 'passed'));
+  bad(1, /rejected/, ...rec(...words, '--decision', 'rejected', '--status', 'passed'));
+  bad(1, /rejected/, ...rec(...words, '--decision', 'rejected', '--status', 'skipped', '--reason', 'r'));
+  bad(1, /must name/, ...rec('--approved-by', 'o', '--approval', 'no', '--decision', 'rejected'));
+  ok(...rec(...words, '--decision', 'rejected'));
+  assert.equal(read().stages[2].approval.decision, 'rejected');
+  assert.match(ok('next').stdout, /rejected by owner/);
+  bad(1, /rejected/, 'record', 'stage', 'adoption-plan', '--status', 'passed');
+  ok('record', 'stage', 'adoption-plan', ...APPROVE('adoption plan'), '--status', 'passed');
+  assert.equal(read().stages[2].approval.decision, 'approved');
+  assert.match(ok(...rec(...words, '--decision', 'rejected')).stdout, /in-progress/); // withdrawn later
+  ok('validate');
+  edit((m) => { m.stages[2].status = 'passed'; });
+  bad(1, /rejected/, 'validate');
+  edit((m) => { m.stages[2].status = 'skipped'; m.stages[2].reason = 'r'; });
+  bad(1, /skipped without/, 'validate');
+});
+test('an approval recorded without a decision warns and does not pass a stage again', () => {
+  init(); passDoc('requirements', 'a.md', true);
+  edit((m) => { delete m.stages[0].approval.decision; });
+  assert.match(ok('validate').stderr, /no recorded decision/);
+  bad(1, /no recorded decision/, 'record', 'stage', 'requirements', '--status', 'passed');
+});
+test('known failures need the decision too', () => {
+  start(); SUITE(BAD('a'));
+  const w = ['--approved-by', 'o', '--approval', 'I reject these known failures'];
+  want(known(TAP, '--tap', ...w), 2, /--decision/);
+  want(known(TAP, '--tap', ...w, '--decision', 'rejected'), 1, /rejected/);
+  want(known(TAP, '--tap', ...w, '--decision', 'approved'), 1, /refusal/);
+  assert.equal(read().knownFailures, undefined);
 });

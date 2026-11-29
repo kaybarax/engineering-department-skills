@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const work = process.argv[2];
-const I = 'src/idempotency.mjs'; const O = 'src/outbox.mjs'; const T = 'src/tx.mjs'; const F = 'src/atomic-file.mjs';
+const I = 'src/idempotency.mjs'; const O = 'src/outbox.mjs'; const T = 'src/tx.mjs'; const F = 'src/atomic-file.mjs'; const J = 'src/json.mjs';
 const list = [
   ['no transaction', T, `await client.query('BEGIN');`, '', 'crash atomic'],
   ['no transaction (inbox)', T, `await client.query('BEGIN');`, '', 'crash inbox'],
@@ -37,6 +37,13 @@ const list = [
   ['order in a stream ignored', O, 'AND NOT EXISTS (SELECT 1 FROM durable.outbox e WHERE e.stream = o.stream AND e.id < o.id AND e.published_at IS NULL)', '', 'only one leader'],
   ['poison retried forever', O, 'WHEN $2::int >= $5 THEN', 'WHEN $2::int >= $5 + 99 THEN', 'only one leader'],
   ['file written in place', F, 'const temp = join(dir, `.${basename(path)}.${randomUUID()}.tmp`);', 'const temp = path;', 'crash file', "'wx'", "'w'"],
+  ['non-JSON values hashed to nothing', J, 'if (!isPlain(v) || Object.getOwnPropertySymbols(v).length) throw', 'if (false) throw', 'refuses what it cannot represent'],
+  ['cycle not detected', J, "if (inside.includes(v)) throw new TypeError('not a JSON value: cycle');", '', 'refuses what it cannot represent'],
+  ['undefined hashed like null', J, '.filter((k) => v[k] !== undefined)', '', 'refuses what it cannot represent'],
+  ['answer without body not storable', I, "r.body === undefined ? '' : toJson(r.body)", 'JSON.stringify(r.body)', '204 without body'],
+  ['lossy content stored', J, 'if (lossy) throw', 'if (false) throw', 'content that JSON would drop'],
+  ['refusal without response not stored', I, 'Number.isInteger(response?.status) ? response : REFUSED', 'response', 'a refusal without a response'],
+  ['state differs after a restart', I, 'JSON.parse(JSON.stringify({ ...state, ...patch }))', '({ ...state, ...patch })', 'same values on the first run'],
 ];
 
 let bad = 0;

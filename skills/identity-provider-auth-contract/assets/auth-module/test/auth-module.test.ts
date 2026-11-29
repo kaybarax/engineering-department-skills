@@ -6,7 +6,7 @@ import { createAuthModule } from '../src/auth-module';
 import { loadAuthConfig } from '../src/config';
 import { createSealing } from '../src/sealing';
 import { MemorySessionStore } from '../src/session-store';
-import { createTokenVerifier } from '../src/token-verifier';
+import { VerifierUnavailableError, createTokenVerifier } from '../src/token-verifier';
 import { authModuleFromEnv } from '../src/wire';
 import { Browser } from './browser';
 import { CLIENT, startProvider } from './fake-provider';
@@ -25,7 +25,7 @@ beforeEach(() => {
   clock = Date.now();
   logs = [];
   Object.assign(provider.state, {
-    nonce: undefined, accessAudience: CLIENT.audience, accessSubject: 'user-1', rogueIdToken: false, expiresIn: 300, tokenStatus: 200, refreshCalls: 0, revoked: [],
+    nonce: undefined, accessAudience: CLIENT.audience, accessSubject: 'user-1', rogueIdToken: false, expiresIn: 300, tokenStatus: 200, jwksStatus: 200, padding: '', refreshCalls: 0, revoked: [],
   });
 });
 
@@ -34,10 +34,16 @@ const env = (over: Record<string, string> = {}) => ({
   AUTH_CLIENT_ID: CLIENT.id, AUTH_CLIENT_SECRET: CLIENT.secret, PUBLIC_BASE_URL: APP, AUTH_SESSION_KEY: Buffer.alloc(32, 7).toString('base64url'), ...over,
 });
 
-function start(over: Record<string, string> = {}) {
+function start(over: Record<string, string> = {}, sessions = new MemorySessionStore(), outage = { verifier: false }) {
   const config = loadAuthConfig(env(over));
-  const verifier = createTokenVerifier({ issuer: config.issuer, audience: CLIENT.audience, jwksUrl: `${provider.state.issuer}/jwks` });
-  const module = createAuthModule({ config, verifier, sessions: new MemorySessionStore(), log: (e) => logs.push(e), now: () => clock });
+  const real = createTokenVerifier({ issuer: config.issuer, audience: CLIENT.audience, jwksUrl: `${provider.state.issuer}/jwks` });
+  const verifier = {
+    verify: async (token: string) => {
+      if (outage.verifier) throw new VerifierUnavailableError('down');
+      return real.verify(token);
+    },
+  };
+  const module = createAuthModule({ config, verifier, sessions, log: (e) => logs.push(e), now: () => clock });
   return new Browser(module.handle, APP);
 }
 async function begin(browser: Browser, returnTo = '/account?tab=1') {
@@ -250,6 +256,96 @@ describe('refresh', () => {
     Object.assign(provider.state, change);
     expect((await write(browser, AUTH_PATHS.refresh)).status).toBe(401);
     expect(hasAccess(browser)).toBe(false);
+  });
+  /** Fails the writes whose number (1, 2, ...) `fails` accepts. */
+  class FlakyStore extends MemorySessionStore {
+    writes = 0;
+    fails: (n: number) => boolean = () => false;
+    override async set(id: string, value: string, ttl: number): Promise<void> {
+      this.writes += 1;
+      if (this.fails(this.writes)) throw new Error('store down');
+      return super.set(id, value, ttl);
+    }
+  }
+  const lost = async (browser: Browser) => {
+    const res = await write(browser, AUTH_PATHS.refresh);
+    expect([res.status, res.headers.getSetCookie()]).toEqual([503, []]);
+  };
+  test('key set outage while the new access token is checked: the rotated token is kept, nothing is handed out', async () => {
+    const outage = { verifier: false };
+    const browser = start({}, undefined, outage);
+    await signIn(browser);
+    outage.verifier = true;
+    await lost(browser);
+    await lost(browser);
+    outage.verifier = false;
+    expect((await write(browser, AUTH_PATHS.refresh)).status).toBe(204);
+    expect((await browser.request(AUTH_PATHS.me)).status).toBe(200);
+    expect(provider.state.refreshCalls).toBe(3);
+  });
+  test('an unchecked token stays inside: a wrong subject found later ends the session', async () => {
+    const outage = { verifier: false };
+    const browser = start({}, undefined, outage);
+    await signIn(browser);
+    const before = browser.snapshot();
+    Object.assign(provider.state, { accessSubject: 'user-2' });
+    outage.verifier = true;
+    await lost(browser);
+    expect(browser.snapshot()).toEqual(before);
+    outage.verifier = false;
+    expect((await write(browser, AUTH_PATHS.refresh)).status).toBe(401);
+    expect(hasAccess(browser)).toBe(false);
+  });
+  test('key set outage while the ID token is checked keeps the rotated token', async () => {
+    const sessions = new MemorySessionStore();
+    const first = start({}, sessions);
+    await signIn(first);
+    const second = start({}, sessions); // another replica, which has not fetched the keys yet
+    for (const [name, value] of first.jar) second.jar.set(name, value);
+    provider.state.jwksStatus = 500;
+    await lost(second);
+    provider.state.jwksStatus = 200;
+    expect((await write(second, AUTH_PATHS.refresh)).status).toBe(204);
+    expect(provider.state.refreshCalls).toBe(2);
+  });
+  test('a token too large for a cookie does not lose the rotated token', async () => {
+    const browser = start({ AUTH_COOKIE_NAME: 'c' });
+    await signIn(browser);
+    provider.state.padding = 'x'.repeat(4000);
+    expect((await write(browser, AUTH_PATHS.refresh)).status).toBe(500);
+    provider.state.padding = '';
+    expect((await write(browser, AUTH_PATHS.refresh)).status).toBe(204);
+  });
+  test.each([
+    ['the first write', (n: number) => n === 1],
+    ['the write after verification', (n: number) => n === 2],
+    ['two writes in a row', (n: number) => n === 1 || n === 2],
+  ])('a short store failure at %s is retried', async (_name, fails) => {
+    const store = new FlakyStore();
+    const browser = start({}, store);
+    await signIn(browser);
+    Object.assign(store, { writes: 0, fails });
+    expect((await write(browser, AUTH_PATHS.refresh)).status).toBe(204);
+    expect((await write(browser, AUTH_PATHS.refresh)).status).toBe(204);
+  });
+  test('a store that fails after the rotated token was written costs a retry, not the session', async () => {
+    const store = new FlakyStore();
+    const browser = start({}, store);
+    await signIn(browser);
+    Object.assign(store, { writes: 0, fails: (n: number) => n > 1 });
+    await lost(browser);
+    store.fails = () => false;
+    expect((await write(browser, AUTH_PATHS.refresh)).status).toBe(204);
+  });
+  test('the remaining window: a store that stays down right after rotation ends the session', async () => {
+    const store = new FlakyStore();
+    const browser = start({}, store);
+    await signIn(browser);
+    store.fails = () => true;
+    await lost(browser);
+    expect(logs.some((l) => String(l['msg']).includes('rotated refresh token'))).toBe(true);
+    store.fails = () => false;
+    expect((await write(browser, AUTH_PATHS.refresh)).status).toBe(401);
   });
   test('the session has an absolute end', async () => {
     const browser = start({ AUTH_SESSION_TTL_SECONDS: '3600' });

@@ -16,18 +16,6 @@ if (args.includes('--help')) {
 const rootIdx = args.indexOf('--root');
 const root = path.resolve(rootIdx >= 0 ? args[rootIdx + 1] : process.cwd());
 
-let parse;
-for (const base of [path.join(root, 'package.json'), import.meta.url]) {
-  try {
-    ({ parse } = createRequire(base)('@babel/parser'));
-    break;
-  } catch { /* try the next location */ }
-}
-if (!parse) {
-  console.error('FAIL: @babel/parser is not installed; add it as a dev dependency');
-  process.exit(2);
-}
-
 const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage', '.next', '.turbo']);
 function walkDir(dir, out = []) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -58,6 +46,19 @@ if (existsSync(lister)) {
   console.error('note: scripts/list-installed-skills.mjs is missing, so installed skills are scanned as project code');
 }
 const files = listFiles().filter((f) => !f.split('/').includes('node_modules') && !installed.has(f));
+
+// The root may have no node_modules (services/<name> with their own), so any package of the repository may supply the parser.
+let parse;
+for (const base of [path.join(root, 'package.json'), import.meta.url, ...files.filter((f) => path.basename(f) === 'package.json').map((f) => path.join(root, f))]) {
+  try {
+    ({ parse } = createRequire(base)('@babel/parser'));
+    break;
+  } catch { /* try the next location */ }
+}
+if (!parse) {
+  console.error('FAIL: @babel/parser is not installed; add it as a dev dependency of one package');
+  process.exit(2);
+}
 if (installed.size) console.log(`${installed.size} file(s) of unmodified installed skills not scanned`);
 const TEST_FILE = /(\.(test|spec|e2e)|\.setup)\.[cm]?[jt]sx?$/;
 const CONFIG_FILE = /(^|\/)(vitest|vite|jest|playwright)\.[\w.-]*?(config|workspace)?\.?[cm]?[jt]s$/;

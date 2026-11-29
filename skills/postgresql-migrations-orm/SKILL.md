@@ -44,7 +44,7 @@ Standalone (default): `src/db/` plus `drizzle/` or `prisma/`. Monorepo: `package
 ## Handoff Contract
 
 - **Consumes:** `DATABASE_URL` (pooled), `DATABASE_DIRECT_URL` (direct), the domain model.
-- **Produces:** schema, migrations, `src/db/client.ts`, the `db:migrate` script (entry point of the migration image), `db/seed.mjs`, `db/concurrent/`, `scripts/run-concurrent.mjs`, `scripts/migration-timeouts.mjs`.
+- **Produces:** schema, migrations, `src/db/client.ts` (not with NestJS), the `db:migrate` script (entry point of the migration image), `db/seed.mjs`, `db/concurrent/`, `scripts/run-concurrent.mjs`, `scripts/migration-timeouts.mjs`.
 - **Next Recommended Skills:** `database-migration-safety`, `nestjs-api-bootstrap`, `bun-elysia-api-bootstrap`, `async-queue-workflow-service`, `docker-compose-local-stack`.
 
 ## Prerequisites & Latest-Version Check
@@ -63,13 +63,13 @@ Run `npm view <package> dist-tags`, not just `version`: on 2026-11-29 the `lates
 
 ### Greenfield Path
 
-1. Install the pinned packages. Copy [client.ts](assets/client.ts) and [its test](assets/client.int.test.mjs) to `src/db/`, [migration-timeouts.mjs](scripts/migration-timeouts.mjs) and [its test](scripts/migration-timeouts.test.mjs) to `scripts/`, [seed.mjs](assets/seed.mjs) to `db/`, [run-concurrent.mjs](scripts/run-concurrent.mjs) and `destructive-guard.mjs` from [database-migration-safety](../database-migration-safety/SKILL.md) to `scripts/`. `createDatabase({ url, poolMax })` takes values from the application's config module and reads no environment itself.
+1. Install the pinned packages. Copy [client.ts](assets/client.ts) and [its test](assets/client.int.test.mjs) to `src/db/`, **except in NestJS**: there `DATABASE_POOL` of `nestjs-api-bootstrap` is the only pool, so skip both files and wrap it (`drizzle(pool)`). Copy [migration-timeouts.mjs](scripts/migration-timeouts.mjs) and [its test](scripts/migration-timeouts.test.mjs) to `scripts/`, [seed.mjs](assets/seed.mjs) to `db/`, [run-concurrent.mjs](scripts/run-concurrent.mjs) and `destructive-guard.mjs` from [database-migration-safety](../database-migration-safety/SKILL.md) to `scripts/`. `createDatabase({ url, poolMax })` takes values from the application's config module and reads no environment itself.
 2. **Drizzle:** copy [drizzle.config.ts](assets/drizzle.config.ts). `npx drizzle-kit generate --name <slug>`, then **`node scripts/migration-timeouts.mjs` before anything runs or is committed**: generated SQL has no lock or statement timeout, and Squawk refuses it. Read the SQL, lint it (`npx --no-install squawk 'drizzle/*.sql'`), then `npx drizzle-kit migrate`. The config uses `DATABASE_DIRECT_URL`; do not point it at the pooled URL.
    **Prisma 7:** copy [prisma.config.ts](assets/prisma.config.ts) (the CLI reads its URL there) and use a driver adapter at run time. `npx prisma migrate dev --name <slug>` locally, `npx prisma migrate deploy` elsewhere. `migrate dev` and `migrate reset` can drop data: run them behind the guard.
 3. Schema: `timestamptz`, explicit `NOT NULL`, an index on each foreign key used in joins or cascading deletes. Add other indexes for measured queries.
 4. Set the statement limit on the role: `ALTER ROLE app SET statement_timeout = '15s'`. Passing `statement_timeout` to `pg` fails behind PgBouncer ("unsupported startup parameter").
 5. Seeds: `db/seeds/<profile>.mjs` exports `seed(client)` and uses `ON CONFLICT`. Add to `package.json` if missing: `"db:seed": "node db/seed.mjs"`.
-6. Return 503 from `/health/ready` when `ping()` rejects; call `close()` on shutdown.
+6. Return 503 from `/health/ready` when `ping()` rejects; call `close()` on shutdown (NestJS: the database module already does both).
 7. **Migration image:** the service image has no migrations or migration tool, so the release job uses the `migrate` target of `node.Dockerfile` in `deployable-service-contract`, built from the same commit and deployed by digest. It runs `npm run db:migrate`, which this skill adds: `"db:migrate": "drizzle-kit migrate"` or `"db:migrate": "prisma migrate deploy"`. The image needs the dev dependencies, `drizzle.config.ts` (or `prisma.config.ts`, `prisma/`) and the migration folder. Run time: `DATABASE_DIRECT_URL` only, as the migration role, read-only root file system with `/tmp`, no port; a non-zero exit stops the release before the new service version starts. With `db/concurrent/`, run `node scripts/run-concurrent.mjs` as a second job from the same image. **Approval** outside local and test.
 
 ### Brownfield Path
@@ -110,19 +110,27 @@ Prisma 7.10.1 ran concurrent statements directly, but it does not wrap a migrati
 
 ## Verification & Smoke Tests
 
-Use a throwaway database; check the name before each run.
+Use a throwaway database; check the name before each run. The parentheses matter: `set -e` stops the block at the first line that fails, and `fails` succeeds only when its command exits non-zero.
 
 ```bash
+( set -euo pipefail
 export APP_ENV=test DATABASE_DIRECT_URL="$TEST_DATABASE_URL" DATABASE_URL="$TEST_DATABASE_URL"
 guard() { node scripts/destructive-guard.mjs --url-env DATABASE_DIRECT_URL -- "$@"; }
-node --test scripts/migration-timeouts.test.mjs && node --test src/db/client.int.test.mjs
+fails() { local code=0; "$@" || code=$?; test "$code" -ne 0; }
+node --test scripts/migration-timeouts.test.mjs
+if test -f src/db/client.ts; then node --test src/db/client.int.test.mjs; fi   # not with NestJS
 npx --no-install squawk 'drizzle/*.sql'
-guard npx drizzle-kit check && guard npx drizzle-kit migrate      # or: guard npx prisma migrate deploy
-docker build --target migrate -t migrate:check . && docker run --rm --network none migrate:check; test $? -ne 0   # must fail: no database
-guard node db/seed.mjs demo && guard node db/seed.mjs demo        # row count must not change on the second run
-node scripts/run-concurrent.mjs                             # exits 1 if db/concurrent is empty: skip it when unused
+guard npx drizzle-kit check; guard npx drizzle-kit migrate      # or: guard npx prisma migrate deploy
+# The migration image must reach the connection step and fail there (port 1 refuses), not at a missing file or variable.
+docker build --target migrate -t migrate:check .
+log="$(mktemp)"
+fails docker run --rm --network none -e DATABASE_DIRECT_URL=postgres://u:p@127.0.0.1:1/app_test migrate:check >"$log" 2>&1
+grep -E 'applying migrations|P1001' "$log"
+guard node db/seed.mjs demo; guard node db/seed.mjs demo        # row count must not change on the second run
+if test -d db/concurrent; then node scripts/run-concurrent.mjs; fi
 test "$(psql "$DATABASE_DIRECT_URL" -XAtc 'select count(*) from pg_index where not indisvalid')" = 0
-env -u APP_ENV node db/seed.mjs demo; test $? -ne 0         # must be refused
+fails env -u APP_ENV node db/seed.mjs demo         # must be refused
+); echo "exit $?"
 ```
 
 ## Common Failure Modes & Rollback

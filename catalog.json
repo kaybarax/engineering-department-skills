@@ -200,7 +200,7 @@
         "engineering-contract"
       ],
       "bundles": [],
-      "lastVerified": "2026-11-29"
+      "lastVerified": null
     },
     {
       "name": "toolchain-version-pinning",

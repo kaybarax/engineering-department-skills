@@ -55,8 +55,9 @@ function parseLock(text) {
 const genuine = (entries, dir, want) => Boolean(entries) && entries.some(([f, , b]) => f === 'SKILL.md' && new RegExp(`^name:\\s*["']?${path.posix.basename(dir)}["']?\\s*$`, 'm').test(b.toString('utf8'))) && hash(entries) === want;
 
 /**
- * @returns {{excluded: (path: string) => boolean, unproved: string[], copied: (bytes: Buffer) => 'proved' | 'unproved' | null}}
+ * @returns {{excluded: (path: string) => boolean, unproved: string[], copied: (bytes: Buffer) => 'proved' | 'unproved' | null, copiedBefore: (bytes: Buffer) => boolean}}
  * unproved: excluded on a lock entry that this change itself added or altered
+ * copiedBefore: whether the bytes were a file of a genuine installed skill at the base commit
  * copied: whether the bytes are a file of an installed skill (skills tell agents to copy their scripts into the project)
  */
 export function installedSkills(gitBytes, ref) {
@@ -67,6 +68,7 @@ export function installedSkills(gitBytes, ref) {
   const files = new Set();
   const unproved = [];
   const shipped = new Map();
+  const shippedBefore = new Set();
   const sha = (b) => createHash('sha256').update(b).digest('hex');
   for (const dir of new Set([...now.keys(), ...before.keys()])) {
     const st = fs.lstatSync(dir, { throwIfNoEntry: false });
@@ -75,11 +77,12 @@ export function installedSkills(gitBytes, ref) {
     const base = fromGit(gitBytes, ref, dir);
     const baseOk = genuine(base, dir, before.get(dir));
     const diskOk = genuine(disk, dir, now.get(dir));
+    if (baseOk) for (const [, , b] of base) if (b.length > 40) shippedBefore.add(sha(b));
     if (!(diskOk || (!st && baseOk))) continue;
     for (const [f] of [...(disk ?? []), ...(baseOk || diskOk ? base ?? [] : [])]) files.add(`${dir}/${f}`);
     const proved = baseOk && before.get(dir) === (diskOk ? now.get(dir) : before.get(dir));
     if (diskOk && !proved) unproved.push(dir);
     for (const [, , b] of disk ?? base) if (b.length > 40 && shipped.get(sha(b)) !== 'proved') shipped.set(sha(b), proved ? 'proved' : 'unproved');
   }
-  return { excluded: (p) => p === LOCK || files.has(p) || BACKUP.test(p), unproved, copied: (b) => shipped.get(sha(b)) ?? null };
+  return { excluded: (p) => p === LOCK || files.has(p) || BACKUP.test(p), unproved, copied: (b) => shipped.get(sha(b)) ?? null, copiedBefore: (b) => shippedBefore.has(sha(b)) };
 }

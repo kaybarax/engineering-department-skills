@@ -61,13 +61,13 @@ describe('rejects', () => {
         .setAudience(audience).setSubject('u1').setIssuedAt().sign(ed.privateKey),
     'unknown kid': () => token(undefined, ed.privateKey, 'EdDSA', 'nope'),
     'foreign signature': () => token(undefined, stranger),
-    'alg none': async () =>
-      new UnsecuredJWT(claims).setIssuer(issuer).setAudience(audience).setSubject('u1').setIssuedAt().setExpirationTime('5m').encode(),
+    'alg none': () =>
+      Promise.resolve(new UnsecuredJWT(claims).setIssuer(issuer).setAudience(audience).setSubject('u1').setIssuedAt().setExpirationTime('5m').encode()),
     'HS256 signed with the public key': async () =>
       new SignJWT(claims).setProtectedHeader({ alg: 'HS256', kid: 'rsa' }).setIssuer(issuer).setAudience(audience)
         .setSubject('u1').setIssuedAt().setExpirationTime('5m')
         .sign(new TextEncoder().encode(await exportSPKI(rsa.publicKey))),
-    garbage: async () => 'a.b.c',
+    garbage: () => Promise.resolve('a.b.c'),
   };
   for (const [name, make] of Object.entries(cases)) {
     test(name, async () => {

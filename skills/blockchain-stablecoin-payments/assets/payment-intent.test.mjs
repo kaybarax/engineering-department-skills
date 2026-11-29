@@ -119,3 +119,35 @@ test('missing times, truthy strings and extra fields are refused, not assumed', 
   for (const t of [undefined, NaN]) assert.throws(() => p.expire(mk(), t), code('INVALID_TIME'));
   assert.equal('status' in p.applyTransfer(mk(), tx({ status: 'x' })).transfers[0], false);
 });
+
+test('no refund while the payment is still open: the same money cannot be refunded and then settle the order', () => {
+  const half = p.applyTransfer(mk(), tx({ amountMinor: 5n })); assert.equal(half.status, 'CONFIRMING');
+  for (const i of [half, { ...half, status: 'AWAITING_FUNDS' }]) {
+    assert.throws(() => p.requestRefund(i, { key: 'k', to: '0xp', amountMinor: 5n, requestedBy: 'alice' }), code('PAYMENT_OPEN'));
+    const row = (status) => ({ ...i, refunds: [{ key: 'k', to: '0xp', amountMinor: 5n, requestedBy: 'alice', approvedBy: 'bob', status }] }); // written before this rule
+    assert.throws(() => p.advanceRefund(row('REQUESTED'), 'k', 'APPROVED', { by: 'bob' }), code('PAYMENT_OPEN'));
+    assert.throws(() => p.advanceRefund(row('APPROVED'), 'k', 'SUBMITTED', { txHash: '0x9' }), code('PAYMENT_OPEN'));
+    assert.equal(p.advanceRefund(row('APPROVED'), 'k', 'REJECTED', { by: 'bob' }).refunds[0].status, 'REJECTED');
+  }
+  const closed = p.expire(half, 1001); assert.equal(closed.status, 'UNDERPAID');
+  assert.equal(p.requestRefund(closed, { key: 'k', to: '0xp', amountMinor: 5n, requestedBy: 'alice' }).refunds.length, 1);
+});
+test('settlement is net of refunds that were or may still be paid out', () => {
+  const part = p.applyTransfer(mk(), tx({ amountMinor: 5n }));
+  const second = tx({ amountMinor: 5n, txHash: '0xC' });
+  const row = (status) => ({ ...part, refunds: [{ key: 'k', to: '0xp', amountMinor: 5n, requestedBy: 'alice', approvedBy: 'bob', txHash: '0x9', status }] });
+  for (const status of ['REQUESTED', 'APPROVED', 'SUBMITTED', 'CONFIRMED']) {
+    const i = p.applyTransfer(row(status), second);
+    assert.equal(i.status, 'CONFIRMING', status); assert.equal(i.events.length, 0);
+    assert.equal(p.expire(i, 1001).status, 'UNDERPAID', status);
+  }
+  for (const status of ['REJECTED', 'FAILED']) assert.equal(p.applyTransfer(row(status), second).status, 'SETTLED', status);
+  const late = p.advanceRefund(p.applyTransfer(row('SUBMITTED'), second), 'k', 'FAILED', { failureProof: 'reverted' });
+  assert.equal(late.status, 'SETTLED', 'money that was not refunded after all'); assert.equal(late.events.length, 1);
+});
+test('a refunded excess is not excess any more', () => {
+  let i = p.applyTransfer(mk(), tx({ amountMinor: 13n }));
+  i = p.requestRefund(i, { key: 'k', to: '0xp', amountMinor: 3n, requestedBy: 'alice' });
+  assert.equal(p.excessMinor(i), 0n);
+  assert.equal(p.excessMinor(p.advanceRefund(i, 'k', 'REJECTED', { by: 'bob' })), 3n);
+});

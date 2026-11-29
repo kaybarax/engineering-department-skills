@@ -66,7 +66,7 @@ Only what decides the path: goal, new or existing, where the code lives, who app
 
 **The gate, after every stage.** A stage is finished only when
 1. its exit condition holds and its evidence was captured: `manifest record stage <id> --run "<command>" --summary "<result>" --status passed` (or `--document <file>` for documents);
-2. required approval is recorded in the user's own words (`--approved-by`, `--approval`) and names the stage or document; ask "Do you approve <document> for <stage>?", and do not reuse an approval given for something else;
+2. required approval is recorded in the user's own words (`--approved-by`, `--approval`, plus `--decision approved` or `rejected` for what they decided) and names the stage or document; ask "Do you approve <document> for <stage>?", and do not reuse an approval given for something else;
 3. you reported: done, evidence, not verified, next stage, cost or risk ahead.
 
 `record` refuses otherwise. Do not edit the manifest by hand to get past it. Red stays red: fix the cause, or set `--status blocked --reason`, and ask. Skipping a stage needs the user's words and a reason.

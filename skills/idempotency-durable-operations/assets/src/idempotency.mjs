@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
+import { canonical, toJson } from './json.mjs';
 import { inTx, noProbe } from './tx.mjs';
 
 /** The effect certainly did not happen (connection refused, 429). Safe to try again. */
 export class RetryableError extends Error {}
-/** The effect certainly did not and will not happen (card declined). `response` is stored and replayed. */
+const REFUSED = { status: 422, body: { error: { code: 'OPERATION_REFUSED', message: 'The operation was refused' } } };
+/** The effect certainly did not and will not happen (card declined). `response` is stored and replayed; without a
+ *  usable one a generic 422 is, so that a certain refusal is never recorded as an unknown outcome. */
 export class PermanentError extends Error {
-  constructor(message, response) { super(message); this.response = response; }
+  constructor(message, response) { super(message); this.response = Number.isInteger(response?.status) ? response : REFUSED; }
 }
 export class LeaseLost extends Error {}
 class Attention extends Error {}
@@ -18,15 +21,16 @@ export function parseKey(header) {
   return /^[A-Za-z0-9_-]{16,255}$/.test(value) ? value : null;
 }
 
-const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  : JSON.stringify(v) ?? 'null';
-
-/** Everything that changes the meaning of the request: method, path and query, body. */
+/** Everything that changes the meaning of the request: method, path and query, body. JSON values only, else TypeError. */
 export const fingerprint = (parts) => createHash('sha256').update(canonical(parts)).digest('hex');
 
 const error = (kind, status, code, message, extra = {}) => ({ kind, status, body: { error: { code, message } }, ...extra });
-const replay = (row) => ({ kind: 'replayed', status: row.response_status, body: JSON.parse(row.response_body), headers: { 'idempotent-replayed': 'true' } });
+// Stored text is never empty for a body, so '' means "no body" (204) and replays as such.
+const stored = (r) => {
+  if (!Number.isInteger(r?.status)) throw new TypeError('the response needs an integer status');
+  return [r.status, r.body === undefined ? '' : toJson(r.body)];
+};
+const replay = (row) => ({ kind: 'replayed', status: row.response_status, body: row.response_body === '' ? undefined : JSON.parse(row.response_body), headers: { 'idempotent-replayed': 'true' } });
 const inFlight = () => error('in_progress', 409, 'IDEMPOTENCY_IN_PROGRESS', 'The first request with this key is still running', { headers: { 'retry-after': '2' } });
 const mismatch = () => error('mismatch', 422, 'IDEMPOTENCY_KEY_REUSED', 'This key was used with a different request');
 const attention = () => error('attention', 409, 'OUTCOME_UNKNOWN', 'The outcome is being checked by a person. Do not retry with a new key');
@@ -50,7 +54,7 @@ const pk = (req) => [req.caller, req.operation, req.key];
 /**
  * All effects are in this database: key, effects and response commit together.
  * A crash leaves nothing. Parallel duplicates wait on the unique index, then replay.
- * fn(tx) returns { status, body }. If it throws, nothing is stored and a retry runs again.
+ * fn(tx) returns { status, body }; leave body out for 204. If it throws, nothing is stored and a retry runs again.
  */
 export async function runAtomic(pool, req, fn, { retentionMs = 86_400_000, waitMs = 5_000, probe = noProbe } = {}) {
   checkRequest(req);
@@ -71,7 +75,7 @@ export async function runAtomic(pool, req, fn, { retentionMs = 86_400_000, waitM
       const response = await fn(tx);
       await probe('atomic:effects-done');
       await tx.query(`UPDATE durable.idempotency_keys SET status = 'completed', response_status = $4, response_body = $5 WHERE ${PK}`,
-        [...pk(req), response.status, JSON.stringify(response.body)]);
+        [...pk(req), ...stored(response)]);
       return { kind: 'completed', ...response };
     });
   } catch (e) {
@@ -87,7 +91,7 @@ async function claim(pool, req, o) {
       `INSERT INTO durable.idempotency_keys (caller, operation, key, fingerprint, state, locked_until, expires_at)
        VALUES ($1, $2, $3, $4, $5, clock_timestamp() + $6 * interval '1 millisecond', clock_timestamp() + $7 * interval '1 millisecond')
        ON CONFLICT (caller, operation, key) DO NOTHING RETURNING *`,
-      [...pk(req), req.fingerprint, JSON.stringify(req.input ?? {}), o.leaseMs, o.retentionMs]);
+      [...pk(req), req.fingerprint, toJson(req.input ?? {}), o.leaseMs, o.retentionMs]);
     if (fresh) return { row: fresh };
     const { rows: [row] } = await tx.query(
       `SELECT *, locked_until > clock_timestamp() AS leased FROM durable.idempotency_keys WHERE ${PK} FOR UPDATE`, pk(req));
@@ -145,7 +149,7 @@ export async function runDurable(pool, req, steps, options) {
   let state = row.state;
   const done = [...row.done];
   const finished = async (tx, name, patch) => {
-    state = { ...state, ...patch };
+    state = JSON.parse(JSON.stringify({ ...state, ...patch })); // later steps see what a restart would see
     await set(tx, 'state = $2, done = array_append(done, $3), calling = NULL, calling_since = NULL, last_call_at = NULL', [JSON.stringify(state), name]);
   };
 
@@ -167,7 +171,7 @@ export async function runDurable(pool, req, steps, options) {
       done.push(step.name);
     }
     const response = o.respond(state);
-    await guarded('finish', (tx) => set(tx, `status = 'completed', response_status = $2, response_body = $3`, [response.status, JSON.stringify(response.body)]));
+    await guarded('finish', (tx) => set(tx, `status = 'completed', response_status = $2, response_body = $3`, stored(response)));
     return { kind: 'completed', ...response };
   } catch (e) {
     try {
@@ -189,7 +193,7 @@ export async function runDurable(pool, req, steps, options) {
     if (e instanceof PermanentError) {
       await guarded('refused', async (tx) => {
         await o.onPermanent?.(tx, state, e);
-        await set(tx, `status = 'completed', calling = NULL, response_status = $2, response_body = $3`, [e.response.status, JSON.stringify(e.response.body)]);
+        await set(tx, `status = 'completed', calling = NULL, response_status = $2, response_body = $3`, stored(e.response));
       });
       return { kind: 'refused', ...e.response };
     }
