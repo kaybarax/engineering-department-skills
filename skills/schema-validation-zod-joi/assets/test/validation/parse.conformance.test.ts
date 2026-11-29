@@ -109,7 +109,9 @@ describe.each(libraries)('parse with $name', ({ schema }) => {
     const text = everythingPrintable(error).toLowerCase();
     const secrets = [password, 'Secret-Age', 'Secret-Country'].flatMap((s): unknown[] => (typeof s === 'object' && s ? Object.values(s) : [s])).map(String);
     expect(secrets.filter((s) => text.includes(s.trim().toLowerCase()))).toEqual([]);
-    expect(Reflect.ownKeys(error).sort()).toEqual(['fields', 'message', 'name', 'stack']);
+    // Bun adds the place where the error was made.
+    const place = ['column', 'line', 'originalColumn', 'originalLine', 'sourceURL'];
+    expect(Reflect.ownKeys(error).map(String).filter((key) => !place.includes(key)).sort()).toEqual(['fields', 'message', 'name', 'stack']);
     expect(error.fields.flatMap((f) => Object.keys(f)).filter((k) => k !== 'path' && k !== 'message')).toEqual([]);
   });
 
@@ -145,6 +147,27 @@ describe('parse with any library', () => {
     ]);
   });
 
+  it.each<[string, Record<string, unknown>, string]>([
+    ['the value of another field', { a: 'x', b: 'Tr0ub4dor' }, 'differs from Tr0ub4dor'],
+    ['the value of a nested field', { a: 'x', b: [{ c: ' TR0UB4DOR ' }] }, 'tr0ub4dor is too weak'],
+    ['a number of another field', { a: 'x', b: 4829 }, 'got 4829'],
+    ['a value inside a JSON string', { a: JSON.stringify({ c: ['Tr0ub4dor'] }) }, 'bad Tr0ub4dor'],
+    ['a number inside a JSON string', { a: '{"c":4829}' }, 'bad 4829'],
+    ['a value inside JSON inside JSON', { a: 'x', b: JSON.stringify(JSON.stringify({ c: 'Tr0ub4dor' })) }, 'bad Tr0ub4dor'],
+    ['an escaped value of another field', { a: 'x', b: 'Tr0ub"4dor' }, 'got "Tr0ub\\"4dor"'],
+    ['a long message', { a: 'x', b: 'y'.repeat(3000) }, 'y'.repeat(3000)],
+    ['a very long message', { a: 'x' }, ' must be '.repeat(120_000)],
+  ])('drops a message that repeats %s', (_name, input, message) => {
+    for (const vendor of ['zod', 'joi', 'valibot']) {
+      expect(failure(fake(vendor, [{ message, path: ['a'] }]), input).fields).toEqual([{ path: 'a', message: 'is not valid' }]);
+    }
+  });
+
+  it('keeps a message that only shares short values with other fields', () => {
+    const message = 'must have 1 to 99 characters';
+    expect(failure(fake('zod', [{ message, path: ['a'] }]), { a: 'x', b: 1, c: 'to' }).fields).toEqual([{ path: 'a', message }]);
+  });
+
   it.each([
     ['zod', "Invalid enum value. Expected 'a', received 'x-9'", 'Invalid enum value. Expected \'a\''],
     ['zod', 'Invalid input: expected number, received string', 'Invalid input: expected number, received string'],
@@ -162,8 +185,8 @@ describe('parse with any library', () => {
   });
 
   it('gives up on a value with too many parts to check', () => {
-    const input = { list: Array.from({ length: 2000 }, (_, i) => `item-${i}`) };
-    expect(failure(fake('zod', [{ message: 'must be short', path: ['list'] }]), input).fields).toEqual([{ path: 'list', message: 'is not valid' }]);
+    const list = JSON.stringify(Array.from({ length: 12_000 }, (_, i) => `item-${i}`));
+    expect(failure(fake('zod', [{ message: 'must be short', path: ['list'] }]), { list }).fields).toEqual([{ path: 'list', message: 'is not valid' }]);
   });
 
   it('limits the number of fields and the length of client text', () => {
@@ -172,8 +195,40 @@ describe('parse with any library', () => {
     expect(error.fields.filter((f) => f.path.length > 200 || f.message.length > 200)).toEqual([]);
   });
 
+  const open: StandardSchemaV1 = { '~standard': { version: 1, vendor: 'other', validate: (value) => ({ value }) } };
+  const root = (message: string) => [{ path: '', message }];
+
+  it.each<[string, unknown]>([
+    ['a wide list', Array(10_001).fill(1)],
+    ['a list with a huge length', Object.assign([], { length: 4_000_000_000 })],
+    ['a wide object', Object.fromEntries(Array.from({ length: 10_001 }, (_, i) => [`k${i}`, 1]))],
+    ['many small lists', Array.from({ length: 2000 }, () => Array(5).fill(1))],
+    ['nested wide lists', JSON.parse(`${'['.repeat(60)}${Array(10_000).fill('[]').join()}${']'.repeat(60)}`)],
+  ])('refuses too many values: %s', (_name, input) => {
+    expect(failure(open, input).fields).toEqual(root('has too many values'));
+  });
+
+  it('lets one call accept more values', async () => {
+    const input = Array(20_000).fill(1);
+    expect(parse(open, input, { maxValues: 20_000 })).toBe(input);
+    await expect(parseAsync(open, input, { maxValues: 20_000 })).resolves.toBe(input);
+    expect(() => parse(open, input, { maxValues: 19_999 })).toThrow(ValidationError);
+  });
+
+  it('counts a shared object once and accepts the limit itself', () => {
+    const shared = Array(5000).fill(1);
+    expect(parse(open, [shared, shared, shared])).toEqual([shared, shared, shared]);
+    expect(parse(open, Array(10_000).fill(0))).toHaveLength(10_000);
+  });
+
+  it('refuses names that are too long, alone or together', () => {
+    const message = 'has a name that is too long';
+    expect(failure(open, { ['k'.repeat(1001)]: 1 }).fields).toEqual(root(message));
+    expect(failure(open, { ['k'.repeat(400)]: { ['k'.repeat(400)]: [{ ['k'.repeat(400)]: 1 }] } }).fields).toEqual(root(message));
+    expect(parse(open, { ['k'.repeat(900)]: 1, ['m'.repeat(900)]: 1 })).toBeDefined();
+  });
+
   it('keeps constructor as data when it is not a pollution attempt', () => {
-    const open: StandardSchemaV1 = { '~standard': { version: 1, vendor: 'other', validate: (value) => ({ value }) } };
     expect(parse(open, JSON.parse('{"constructor":"Ferrari"}'))).toEqual({ constructor: 'Ferrari' });
     expect(() => parse(open, JSON.parse('{"a":{"constructor":{"prototype":{"polluted":1}}}}'))).toThrow(ValidationError);
   });
@@ -181,7 +236,6 @@ describe('parse with any library', () => {
   it('accepts a cyclic value without looping', () => {
     const cyclic: Record<string, unknown> = {};
     cyclic.self = cyclic;
-    const open: StandardSchemaV1 = { '~standard': { version: 1, vendor: 'other', validate: (value) => ({ value }) } };
     expect(parse(open, cyclic)).toBe(cyclic);
   });
 
@@ -191,5 +245,33 @@ describe('parse with any library', () => {
     };
     expect(() => parse(schema, {})).toThrow('use parseAsync');
     await expect(parseAsync(schema, {})).rejects.toEqual(new ValidationError([{ path: 'email', message: 'is taken' }]));
+  });
+
+  it.each<[string, unknown]>([
+    ['a thenable', { then: (resolve: (r: unknown) => void) => resolve({ issues: [{ message: 'no' }] }) }],
+    ['a function with then', Object.assign(() => undefined, { then: (resolve: (r: unknown) => void) => resolve({ issues: [] }) })],
+    ['a thenable that also has a value', { value: 1, then: () => undefined }],
+    ['a rejecting thenable', { then: (_: unknown, reject: (e: Error) => void) => reject(new Error('got hunter2')) }],
+  ])('refuses %s in parse', (_name, result) => {
+    const schema = { '~standard': { version: 1, vendor: 'zod', validate: () => result } } as unknown as StandardSchemaV1;
+    expect(() => parse(schema, {})).toThrow('use parseAsync');
+  });
+
+  it('awaits a thenable in parseAsync', async () => {
+    const thenable = { then: (resolve: (r: unknown) => void) => resolve({ issues: [{ message: 'is taken', path: ['email'] }] }) };
+    const schema = { '~standard': { version: 1, vendor: 'zod', validate: () => thenable } } as unknown as StandardSchemaV1;
+    await expect(parseAsync(schema, {})).rejects.toEqual(new ValidationError([{ path: 'email', message: 'is taken' }]));
+  });
+
+  it.each<[string, unknown]>([
+    ['undefined', undefined],
+    ['null', null],
+    ['true', true],
+    ['an object without value and issues', {}],
+    ['issues that are null and no value', { issues: null }],
+  ])('never takes %s for a success', async (_name, result) => {
+    const schema = { '~standard': { version: 1, vendor: 'zod', validate: () => result } } as unknown as StandardSchemaV1;
+    expect(() => parse(schema, {})).toThrow('not a Standard Schema result');
+    await expect(parseAsync(schema, {})).rejects.toThrow('not a Standard Schema result');
   });
 });

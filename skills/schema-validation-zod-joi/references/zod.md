@@ -54,7 +54,7 @@ export const listQuerySchema = z.strictObject({
 | Question | Answer |
 |---|---|
 | Do issues hold the input? | Not by default. With `reportInput: true` each issue gets `input`, and the error's `message` (the issues as JSON) prints it. Never set it at a boundary |
-| Do messages hold the input? | Built-in messages do not. Zod 3 prints it for enums; the port removes it. A message you write may interpolate it; the port drops such a message |
+| Do messages hold the input? | Built-in messages do not. Zod 3 prints it for enums; the port removes it. A message you write may interpolate it; the port drops a message that repeats a value as it is |
 | `__proto__` own key (from `JSON.parse`) | `z.strictObject` rejects it, top level and nested. The port rejects it before any schema runs, so loose objects and records are covered too |
 | Unknown keys | one issue on the parent with `keys`; the port turns it into one field per key |
 | JSON Schema | `z.toJSONSchema(schema)`. Publishing it belongs to `openapi-asyncapi-contracts` |

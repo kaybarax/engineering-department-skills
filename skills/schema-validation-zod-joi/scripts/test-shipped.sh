@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # For maintainers of this skill: type-checks and tests every file it ships, against all supported libraries.
-# Usage: test-shipped.sh <project>   node_modules with typescript, vitest, @types/node, @standard-schema/spec, zod, joi (18),
+# Usage: test-shipped.sh <project>   node_modules with typescript, vitest, @types/node, @types/express,
+#                                    @standard-schema/spec, zod, joi (18),
 #                                    joi17 (npm:joi@17), valibot, arktype, @nestjs/{common,core,platform-express,testing},
 #                                    class-validator, class-transformer, reflect-metadata, rxjs. Nothing is written to it.
 set -euo pipefail

@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Module, Param, Post, Query } from '@nestjs/common';
+import { spawnSync } from 'node:child_process';
+import { BadRequestException, Body, Controller, Get, Module, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { Type } from 'class-transformer';
@@ -26,12 +27,24 @@ class OrderDto {
   @ValidateNested() @Type(() => LineDto) main!: LineDto;
   @IsArray() @ValidateNested({ each: true }) @Type(() => LineDto) lines!: LineDto[];
 }
+class ChildDto {
+  @Matches(/^x$/, { message: () => `differs from ${ChildDto.seen}` }) c!: string;
+  static seen = '';
+}
+class PairDto {
+  @Matches(/^x$/, { message: ({ object }) => `differs from ${String((object as PairDto).b)}` }) a!: string;
+  @IsString() b!: string;
+  @ValidateNested() @Type(() => ChildDto) child!: ChildDto;
+}
 
 @Controller('t')
 class ProbeController {
   @Get('who') who(@CurrentPrincipal() principal: Principal) { return principal; }
   @Post('echo') echo(@Body() body: EchoDto) { return body; }
   @Post('order') order(@Body() body: OrderDto) { return body; }
+  @Post('pair') pair(@Body() body: PairDto) { return body; }
+  @Get('number/:n') number(@Param('n') n: number, @Query('q') q?: number) { return { n, q }; }
+  @Get('int/:n') int(@Param('n', ParseIntPipe) n: number) { return { n }; }
   @Get('lines') lines(@Query() query: LineDto) { return query; }
   @Get('rules') rules() { throw new BadRequestException(['first rule', { path: 'a', message: 'second rule', value: 'hunter2' }]); }
   @Post(':id') byId(@Param('id') id: string) { return id; }
@@ -56,6 +69,37 @@ interface Body {
 const bodyOf = (res: { body: unknown }) => res.body as Body;
 
 const base = { APP_ENV: 'test', AUTH_ISSUER: 'https://id.test', AUTH_AUDIENCE: 'api', AUTH_JWKS_URL: 'https://id.test/jwks' };
+/** The two global pipes in a process of their own; prints the milliseconds they took. */
+const HEAP = `
+  import 'reflect-metadata';
+  import { ArrayMaxSize, IsArray, IsString, ValidateNested } from 'class-validator';
+  import { Type } from 'class-transformer';
+  import { HostileKeysPipe, validationPipe } from ${JSON.stringify(new URL('../src/common/field-errors.ts', import.meta.url).href)};
+  class Row {}
+  for (const key of ['a', 'b']) IsString()(Row.prototype, key);
+  class Dto {}
+  for (const rule of [IsArray(), ArrayMaxSize(10), ValidateNested({ each: true }), Type(() => Row)]) rule(Dto.prototype, 'lines');
+  const list = (count, item) => '[' + Array(count).fill(item).join() + ']';
+  const nest = (text) => '['.repeat(60) + text + ']'.repeat(60);
+  const text = {
+    wide: () => nest(list(330_000, '[]')),
+    ones: () => nest(list(250_000, '[0]')),
+    rows: () => '{"lines":' + list(330_000, '{}') + '}',
+    allowed: () => '{"lines":' + list(9_990, '{}') + '}',
+    numbers: () => '{"lines":' + list(500_000, '1') + '}',
+    keys: () => '{' + Array.from({ length: 90_000 }, (_, i) => '"k' + i + '":1').join() + '}',
+    deep: () => '['.repeat(500_000) + ']'.repeat(500_000),
+    name: () => '{"' + 'k'.repeat(400_000) + '":' + list(300_000, '1') + '}',
+    names: () => '{"lines":[{"' + 'k'.repeat(900_000) + '":' + list(9_000, '1') + '}]}',
+  }[process.argv[1]]();
+  const value = JSON.parse(text);
+  const started = performance.now();
+  const meta = { type: 'body', metatype: Dto };
+  let error;
+  try { await validationPipe().transform(new HostileKeysPipe().transform(value, meta), meta); } catch (e) { error = e; }
+  if (error?.getStatus?.() !== 422) throw error ?? new Error('accepted');
+  console.log(Math.round(performance.now() - started));
+`;
 let app: NestExpressApplication;
 async function start(checks: Record<string, Check> = {}, env: Record<string, string> = {}) {
   const config = loadEnv({ ...base, ...env });
@@ -154,12 +198,42 @@ describe('error shape', () => {
     ['{"name":"a","count":1,"__proto__":{"x":"hunter2"}}', '__proto__', 'is not allowed'],
     ['{"name":"a","count":1,"meta":[{"__proto__":1}]}', 'meta.0.__proto__', 'is not allowed'],
     ['{"name":"a","count":1,"constructor":{"prototype":{}}}', 'constructor', 'is not allowed'],
+    [`{"name":"a","count":1,"meta":[${Array(10_000).fill('[]').join()}]}`, '', 'has too many values'],
+    [`{${Array.from({ length: 60_000 }, (_, i) => `"k${i}":1`).join()}}`, '', 'has too many values'],
+    [`{"name":"a","count":1,"${'k'.repeat(1001)}":1}`, '', 'has a name that is too long'],
     [`{"name":"a","count":1,"meta":${'['.repeat(100_000)}${']'.repeat(100_000)}}`, '', 'is nested too deeply'],
   ])('keys and depths that Nest would drop or fail on are refused: %.60s', async (body, path, message) => {
     const res = await post(body);
     expect(res.status).toBe(422);
     expect(bodyOf(res).error.details).toEqual({ fields: [{ path, message }] });
   });
+  test.each([
+    ['another field', { a: 'y', b: 'hunter2', child: { c: 'x' } }, '', ['a']],
+    ['a field inside JSON text', { a: 'y', b: '{"p":"hunter2"}', child: { c: 'x' } }, '', ['a']],
+    ['a field outside the nested object', { a: 'x', b: 'hunter2', child: { c: 'y' } }, 'HUNTER2', ['child.c']],
+    ['a number of another field', { a: 'y', b: 4829, child: { c: 'x' } }, '', ['a', 'b']],
+  ])('a message that repeats %s is dropped', async (_name, body, seen, paths) => {
+    ChildDto.seen = seen;
+    const res = await post(JSON.stringify(body), 'pair');
+    expect(bodyOf(res).error.details.fields.map((f) => f.path)).toEqual(paths);
+    expect(bodyOf(res).error.details.fields[0]?.message).toBe('is not valid');
+    expect(res.text.toLowerCase()).not.toMatch(/hunter2|4829/);
+  });
+  test.each([
+    ['number/abc', 'n'], ['number/%20', 'n'], ['number/NaN', 'n'], ['number/Infinity', 'n'], ['int/abc', 'n'], ['int/12abc', 'n'],
+    ['number/1?q=x', 'q'], ['number/1?q=', 'q'], ['number/1?q=1&q=2', 'q'],
+  ])('a number parameter that is not a number: %s', async (path, name) => {
+    const res = await (await start()).get(`/api/v1/t/${path}`).set('authorization', 'Bearer good').expect(422);
+    expect(bodyOf(res).error).toMatchObject({ code: 'VALIDATION_FAILED', details: { fields: [{ path: name, message: 'must be a number' }] } });
+  });
+  test.each([['number/12', { n: 12 }], ['number/-1.5?q=0', { n: -1.5, q: 0 }], ['int/7', { n: 7 }]])('a number parameter: %s', async (path, body) => {
+    await (await start()).get(`/api/v1/t/${path}`).set('authorization', 'Bearer good').expect(200, body);
+  });
+  test.each(['wide', 'ones', 'rows', 'allowed', 'numbers', 'keys', 'deep', 'name', 'names'])('a hostile body of 1 MB fits in a heap of 256 MB: %s', (kind) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, ['--max-old-space-size=256', '--input-type=module', '-e', HEAP, kind], { encoding: 'utf8', timeout: 60_000 });
+    expect({ status, stderr: stderr.slice(0, 2000) }).toEqual({ status: 0, stderr: '' });
+    expect(Number(stdout)).toBeLessThan(2000);
+  }, 60_000);
   test('422 for a query, too', async () => {
     const res = await (await start()).get('/api/v1/t/lines?amount=hunter2&admin=1').set('authorization', 'Bearer good').expect(422);
     expect(bodyOf(res).error.details.fields.map((f) => f.path)).toEqual(['admin', 'amount', 'amount']);
