@@ -21,7 +21,7 @@ export const userSchema = v.strictObject({
 export type User = v.InferOutput<typeof userSchema>;
 ```
 
-([file](../assets/examples/valibot/user.schema.ts)) `v.object` drops unknown keys; use `v.strictObject`. Built-in messages print the received value and each issue holds the whole input: never log or return Valibot issues. The port keeps only the part before "received".
+([file](../assets/examples/valibot/user.schema.ts), [query string](../assets/examples/valibot/list-query.schema.ts)) `v.object` drops unknown keys; use `v.strictObject`. Built-in messages print the received value and each issue holds the whole input: never log or return Valibot issues. The port keeps only the part before "received".
 
 ## ArkType (Standard Schema)
 
@@ -45,7 +45,7 @@ export const userSchema = type({
 export type User = typeof userSchema.infer;
 ```
 
-([file](../assets/examples/arktype/user.schema.ts)) The default keeps unknown keys; set `'+': 'reject'` on each object. Messages end with "(was ...)" and errors hold `data`: never log or return them. Combining a length range and a regular expression in one string inferred `never` for the property (2.2.10); use `.and()` as above, and check inferred types.
+([file](../assets/examples/arktype/user.schema.ts), [query string](../assets/examples/arktype/list-query.schema.ts)) The default keeps unknown keys; set `'+': 'reject'` on each object. Messages end with "(was ...)" and errors hold `data`: never log or return them. Combining a length range and a regular expression in one string inferred `never` for the property (2.2.10); use `.and()` as above, and check inferred types.
 
 ## TypeBox (no Standard Schema)
 

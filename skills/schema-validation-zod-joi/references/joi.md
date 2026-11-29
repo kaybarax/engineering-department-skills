@@ -36,6 +36,8 @@ Defaults that are wrong for a boundary:
 
 `allowUnknown: false` is already the default: unknown keys are rejected.
 
+Query strings: [list-query.schema.js](../assets/examples/joi/list-query.schema.js) spells out the accepted text instead of using `convert`.
+
 ## Plugging in
 
 - **Joi 18** implements Standard Schema: pass the schema to `parse`. It runs with the schema's own preferences, so `.prefs({ abortEarly: false, convert: false })` must be on it.
