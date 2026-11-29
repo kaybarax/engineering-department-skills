@@ -1,0 +1,48 @@
+# Sign-in through the identity provider in the system browser. Replace the appId and the testIDs. If the provider is not
+# Keycloak, replace the field ids (Android) and the field labels (iOS, where web pages expose labels but no ids).
+# Uses a dedicated test user: 78-mobile-e2e.sh passes E2E_TEST_USER_EMAIL and E2E_TEST_USER_PASSWORD as MAESTRO_* variables,
+# which Maestro reads from the environment.
+appId: com.example.app
+name: Sign in
+tags:
+  - sign-in
+---
+- launchApp:
+    clearState: true
+- assertNotVisible:
+    id: home-screen
+- tapOn:
+    id: sign-in-button
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: username
+          timeout: 20000
+      - tapOn:
+          id: username
+      - inputText: ${MAESTRO_E2E_TEST_USER_EMAIL}
+      - tapOn:
+          id: password
+      - inputText: ${MAESTRO_E2E_TEST_USER_PASSWORD}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: Continue # the system's question before a sign-in page opens; English simulator
+      - extendedWaitUntil:
+          visible: Email
+          timeout: 20000
+      - tapOn: Email
+      - inputText: ${MAESTRO_E2E_TEST_USER_EMAIL}
+      - tapOn: Password
+      - inputText: ${MAESTRO_E2E_TEST_USER_PASSWORD}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 20000
+- assertVisible:
+    id: home-screen
