@@ -1,0 +1,37 @@
+rule_files:
+  - ../rules/backup-restore-disaster-recovery.yml
+evaluation_interval: 10m
+tests:
+  - interval: 10m
+    input_series:
+      - series: 'backup_last_success_timestamp_seconds{service="app"}'
+        values: '0x400'
+    alert_rule_test:
+      - { eval_time: 25h, alertname: BackupStale, exp_alerts: [] }
+      - eval_time: 27h
+        alertname: BackupStale
+        exp_alerts:
+          - exp_labels: { severity: page, service: app }
+            exp_annotations:
+              summary: "No successful backup of app for over 26 hours"
+              runbook_url: https://example.com/docs/runbooks/disaster-recovery.md#backupstale
+      - { eval_time: 27h, alertname: BackupMetricMissing, exp_alerts: [] }
+  - interval: 10m
+    input_series:
+      - series: 'restore_drill_last_success_timestamp_seconds{service="app"}'
+        values: '0x1400'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: BackupMetricMissing
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "No backup metric is being collected"
+              runbook_url: https://example.com/docs/runbooks/disaster-recovery.md#backupstale
+      - eval_time: 9d
+        alertname: RestoreDrillStale
+        exp_alerts:
+          - exp_labels: { severity: ticket, service: app }
+            exp_annotations:
+              summary: "No successful restore drill of app for over 8 days"
+              runbook_url: https://example.com/docs/runbooks/disaster-recovery.md#restoredrillstale

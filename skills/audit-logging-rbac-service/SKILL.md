@@ -1,108 +1,125 @@
 ---
 name: audit-logging-rbac-service
-description: >-
-  Build an immutable append-only audit logging subsystem with optional hash
-  chaining, RBAC/ABAC policy enforcement engine, and strict multi-tenant
-  organization isolation across APIs and databases.
+description: "Use when adding roles and permissions, tenant isolation, PostgreSQL row-level security, IDOR/BOLA fixes, or an append-only tamper-evident audit log with retention."
+license: Apache-2.0
+metadata:
+  department: observability-security
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
-# Audit Logging, RBAC/ABAC & Multi-Tenant Boundary
+# Audit Logging, RBAC/ABAC & Tenant Isolation
 
 ## Purpose & When to Use
 
-Use this skill when an application requires **fine-grained authorization (RBAC + ABAC)**, **strict multi-tenant organization isolation**, and **tamper-evident, append-only audit logs** for security investigations, enterprise customers, or compliance readiness (SOC 2, ISO 27001, HIPAA/GDPR).
+Who may do what, in which tenant, and a record of it that the application cannot change. Token verification is `security-hardening-jwt-auth`; operational logs are `log-aggregation`.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before creating or modifying authorization or audit components, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory Companion:** Read [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before changing authorization or audit code, state to the user which patterns you apply and why, with trade-offs.
 
-- **Default Architecture:** **Policy Enforcement Point (PEP) + Policy Decision Point (PDP) + Append-Only Event Ledger** — every route/use-case invokes a central authorization guard (PEP) that queries a pure, unit-testable policy engine (PDP) using `(actor, action, resource, tenant_context)`, and emits structured immutable audit records on sensitive state mutations and access denials.
-- **Primary Design Patterns:**
-  - **Strategy / Policy Pattern (RBAC + ABAC)** — coarse role-to-permission mappings (`owner`, `admin`, `member`, `viewer`) combined with attribute predicates (e.g., `resource.tenantId === actor.tenantId && (actor.role === 'admin' || resource.ownerId === actor.id)`).
-  - **Decorator / Guard Interceptor** — declarative `@RequirePermission('billing:write')` or middleware enforces fail-closed (`default deny`) authorization before controller/handler execution.
-  - **Append-Only Ledger with Optional Hash Chain** — audit rows are `INSERT`-only (DB role lacks `UPDATE`/`DELETE` on `audit_logs`); optional `prev_hash` / `entry_hash` (`SHA-256`) provides tamper evidence per tenant stream.
+- **PEP + pure PDP:** guards at every route call one side-effect-free policy; default deny.
+- **Defence in depth:** policy in code, row security in the database, role without ownership.
+- **Append-only ledger with a per-tenant hash chain:** inserts for one tenant are serialised by a row lock. Trade-off: one tenant's audited writes cannot run in parallel, so do not audit high-volume reads.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** `src/authz/` (roles, permissions, policy engine, tenant context guard) + `src/audit/` (append-only repository, sanitizer, query API) within the service.
-  - **Monorepo (optional):** Shared `@<org>/authz` policy definitions & permission constants consumed by web/mobile UIs (feature gating) and backend APIs (enforcement), plus a dedicated or embedded audit-log writer.
-- **Execution Mode:**
-  - **Greenfield:** Designs `tenants`/`organizations`, `memberships`, `roles`, `audit_logs` schema (with PostgreSQL Row-Level Security optional), PDP engine, PEP middleware, and PII-redacted audit writer.
-  - **Brownfield:** Audits existing endpoints for IDOR/BOLA (Broken Object Level Authorization), missing tenant scoping in DB queries, and ad-hoc role checks (`if (user.isAdmin)`), then introduces tenant context + policy guards route-by-route.
+- **Standalone (default):** `src/authz/`, `src/audit/` and the `audit` schema in the service's database.
+- **Central audit service (port 3017):** producers send through an outbox; the same schema applies.
+- **Monorepo:** share the permission list with UIs for display only; the API enforces.
 
 ## Handoff Contract
 
-- **Consumes:** Verified JWT actor identity (`sub`, `tenant_id`, `roles`) from `security-hardening-jwt-auth`, request correlation ID (`trace_id` / `request_id`), and primary database (PostgreSQL or MongoDB).
-- **Produces:**
-  - Permission catalog & RBAC/ABAC policy engine (`src/authz/policy.*`)
-  - Fail-closed route guard + tenant-scoping middleware (`src/authz/guard.*`)
-  - Immutable `audit_logs` schema/migration + append-only writer (`src/audit/audit.service.*`)
-  - Paginated, tenant-scoped audit query & CSV/JSON export endpoint (restricted to `audit:read`)
-- **Next Recommended Skills:** `security-hardening-jwt-auth`, `postgresql-migrations-orm`, `jest-unit-integration-testing`.
+- **Consumes:** verified `sub`, `tenant_id`, `roles`; `x-request-id`; PostgreSQL.
+- **Produces:** `src/authz/*`, `src/audit/*`, the audit migration, RLS policies, `docs/security/rbac-matrix.md`, `scripts/verify.d/70-db-boundary.sh`.
+- **Next Recommended Skills:** `threat-modeling`, `postgresql-migrations-orm`, `database-migration-safety`.
 
 ## Prerequisites & Latest-Version Check
 
-- Authenticated request context (JWT/session) and persistent database (PostgreSQL preferred for `INSERT`-only privileges and RLS; MongoDB supported with collection-level roles).
-- Before scaffolding, **verify latest stable versions** of optional policy engines if complex ABAC/ReBAC is needed (`@casl/ability`, `casbin`, or Open Policy Agent / `opa`). Default to a zero-dependency pure TypeScript/Python/Go PDP for straightforward RBAC+ABAC.
+PostgreSQL 15+ (tested on 18) and permission to create roles; three roles: migration owner, application, reader. Use a policy engine (look up Casbin, OpenFGA, OPA) only when tenants define their own rules. MongoDB: a collection-level role without update/remove gives append-only, but there is no row security and no shipped asset; say so.
 
 ## Inputs to Confirm
 
-1. **Multi-tenancy model:** Shared DB with `tenant_id` column + mandatory scoping (default; optional PostgreSQL RLS), or schema/DB-per-tenant?
-2. **Authorization complexity:** Static RBAC + resource-ownership ABAC (default) or dynamic custom roles per tenant?
-3. **Tamper-evidence & retention:** Standard append-only DB table or SHA-256 hash-chained ledger + archival retention period (e.g., 365 days)?
+1. Tenancy model, and who may act across tenants (support staff).
+2. Role matrix, approved by the user. Do not invent business permissions.
+3. Retention per legal need, and where exports and chain heads are stored outside the database owner's reach.
+4. Whether a failed audit write must fail the request (default: yes for mutations).
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Define Canonical Permission & Role Matrix (`src/authz/permissions.*`):**
-   - Use `<resource>:<action>` naming (e.g., `members:invite`, `members:remove`, `billing:write`, `audit:read`, `items:write`).
-   - Enforce **default deny**: any route without an explicit `@Public()` or `@RequirePermission(...)` annotation fails closed in tests/linting.
-2. **Enforce Multi-Tenant Boundary:**
-   - Extract `tenantId` from verified token/membership (never trust an unvalidated `tenantId` in request body/query without verifying active membership).
-   - Propagate `TenantContext` via `AsyncLocalStorage` (Node) / `contextvars` (Python) / `context.Context` (Go) and require `tenant_id` on every tenant-scoped repository query (and optionally `SET LOCAL app.current_tenant_id` for PostgreSQL RLS).
-3. **Implement Pure Policy Engine (PDP) & Route Guard (PEP):**
-   - `can(actor, action, resource?) -> { allowed: boolean, reason: string }`.
-   - Keep PDP 100% pure (no DB calls inside rule evaluation) so every role × action × tenant combination is exhaustively unit-tested.
-4. **Build Immutable Append-Only Audit Log (`src/audit/`):**
-   - Schema fields: `id (UUIDv7)`, `occurred_at`, `tenant_id`, `actor_id`, `actor_type (user|service|system)`, `action`, `resource_type`, `resource_id`, `outcome (success|denied|error)`, `ip_address`, `user_agent`, `trace_id`, `metadata_json`, optional `prev_hash` & `entry_hash`.
-   - **Never log secrets or raw credentials** (strip `password`, `token`, `authorization`, `cookie`, credit card fields via an allowlist sanitizer).
-   - Restrict DB app user to `SELECT, INSERT` on `audit_logs` (revoke `UPDATE, DELETE, TRUNCATE`).
-   - Emit audit records transactionally with critical mutations (auth login/logout, role changes, API key creation, data exports, permission denials).
+1. **Policy.** Copy [policy.ts](assets/policy.ts) and [policy.test.ts](assets/policy.test.ts); a role limited to its own resources is denied when `ownerId` is missing, so load the resource first, and give creation its own permission; replace catalogue **and** the hand-written expected matrix (and the `.ts` import suffix if your build needs it). Every call passes a resource with its tenant.
+2. **Guard.** Every route declares a permission or is explicitly public. Add a test that lists the framework's registered routes and fails on one with neither.
+3. **Tenant context** comes from the verified token or a checked membership, never from body, query or header. Return 404, not 403, for another tenant's object.
+4. **Row security.** Apply [tenant_rls.sql](assets/tenant_rls.sql) to every tenant table. `FORCE` is required: without it the table owner bypasses the policy. The application role must not own tables, be superuser, or have `BYPASSRLS`. Per request, in the transaction: `SELECT set_config('app.tenant_id', $1, true)`; a session-level `SET` leaks across pooled connections. Foreign keys and unique checks bypass row security, so include `tenant_id` in them.
+5. **Audit log.** Apply [001_audit_log.sql](assets/001_audit_log.sql) as the migration role (`CREATEROLE` is enough; tested as a non-superuser on PostgreSQL 15, 16 and 18), then `GRANT app_rw TO <login role>`. The application has `SELECT` and `EXECUTE audit.append(...)` only; it cannot insert, so it cannot forge a chain. `audit_owner` cannot log in. Revoking `UPDATE`/`DELETE` from a role that owns the table would do nothing.
+6. **Write rules.** Success: call `audit.append` in the same transaction as the mutation. Denied or failed: a separate transaction, because the request's rolls back. Metadata goes through `sanitizeMetadata` (allowlist). Store identifiers, not personal data: an immutable row cannot be erased.
+7. **Partitions:** a monthly job as the migration role runs `SET ROLE audit_owner; SELECT audit.ensure_partition((now() + interval '2 months')::date)`. Missing partitions make inserts fail.
+8. **Retention without `DELETE`:** export the month and its chain heads to locked storage, verify, then as `audit_owner` `SELECT audit.drop_partition('YYYY-MM-01', '<reason>')`. It drops a whole ended month, oldest first, and records an anchor so the rest still verifies.
+9. **Outside evidence:** copy `audit.chain_heads` daily to storage the database administrators cannot alter; a superuser can rewrite the whole chain, and only this exposes it.
+10. **Gate:** copy [check-db-boundary.sh](scripts/check-db-boundary.sh) to `scripts/`; run it in `scripts/verify.d/70-db-boundary.sh` against the migrated test database.
 
-### Path B: Brownfield
+> **STOP - ask first:** running the migration or enabling RLS on a shared database, changing role ownership or grants, `drop_partition`, cross-tenant roles, or widening any role.
 
-1. **Read-Only Audit:** Map all API routes and DB queries; flag endpoints missing authorization guards, queries lacking `tenant_id` predicates (cross-tenant IDOR risk), and mutable or missing audit trails.
-2. **Incremental Hardening:** Add `audit_logs` table and middleware first (additive), introduce the PDP + PEP guard on highest-risk routes (auth, billing, user management), add cross-tenant negative integration tests, then roll out across remaining routes.
+### Brownfield Path
+
+1. Discover:
+   ```bash
+   git grep -nEi 'isAdmin|is_admin|role ?===?|hasRole|params\.(tenant|org)' -- 'src/**'
+   psql -XAtc "select schemaname||'.'||tablename, tableowner, rowsecurity from pg_tables where schemaname not in ('pg_catalog','information_schema')"
+   bash scripts/check-db-boundary.sh <app role>
+   ```
+   List routes without a guard and queries on tenant tables without a tenant predicate.
+2. Write the cross-tenant test for the riskiest route first and see it fail.
+3. Order for RLS: separate the application role from the owner; set `app.tenant_id` on every path, **including jobs and scripts**; enable and force on one table in staging; watch for empty results; repeat. Add `audit.*` beside an existing audit table, do not rewrite old rows.
+
+### Day-to-day
+
+New endpoint: permission, matrix row, cross-tenant test. New tenant table: RLS in the same migration; the boundary check fails otherwise.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `src/authz/*`, `src/audit/*`, DB migration for `audit_logs` & `memberships`, `docs/security/rbac-matrix.md`.
-- **Environment contract (`.env.example`):**
-  ```env
-  AUDIT_LOG_ENABLED=true
-  AUDIT_LOG_HASH_CHAIN=true
-  AUDIT_LOG_RETENTION_DAYS=365
-  ```
+- **Owns:** `src/authz/*`, `src/audit/*`, audit and RLS migrations, `docs/security/rbac-matrix.md`, `scripts/check-db-boundary.sh`, `scripts/verify.d/70-db-boundary.sh`.
+- **Environment:** `DATABASE_URL` (application role), `DATABASE_DIRECT_URL` (migration role), `AUDIT_RETENTION_MONTHS`. There is no switch to turn the chain or isolation off.
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Run exhaustive RBAC/ABAC policy matrix unit tests
-pnpm test -- authz.policy
-
-# 2. Verify cross-tenant isolation (Tenant A cannot read/modify Tenant B resource -> 403/404)
-pnpm test -- authz.tenant-isolation
-
-# 3. Verify append-only constraint (UPDATE/DELETE on audit_logs must fail for app DB role)
-pnpm test -- audit.immutability
+# 1. Policy matrix (must report the tests; shipped file has 29)
+pnpm exec vitest run src/authz/policy.test.ts
+# 2. Roles, ownership, forced RLS, audit privileges, next partition. Must print "OK: ... contained"
+bash scripts/check-db-boundary.sh <app role>
+# 3. As the application login: each statement must be refused
+for s in "update audit.logs set action='x'" 'delete from audit.logs' 'truncate audit.logs' 'set role audit_owner'; do
+  if psql "$APP_TEST_URL" -XAtq -v ON_ERROR_STOP=1 -c "$s"; then echo "FAIL: allowed: $s"; exit 1; fi
+done
+# 4. No tenant set means no rows, on a test database that has rows
+test "$(psql "$APP_TEST_URL" -XAtqc 'select count(*) from audit.logs')" = 0
+# 5. Chain: no output means intact (run as a member of audit_reader)
+test -z "$(psql "$READER_TEST_URL" -XAtqc "select * from audit.verify_chain('<tenant>')")"
 ```
+
+Also write an integration test per resource: tenant A with a valid token reads, updates and deletes B's object, expects 404 and an unchanged row. Show check 2 failing once (`GRANT UPDATE ON audit.logs`), then revoke.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** Cross-tenant data leak (IDOR/BOLA) when a developer forgets `WHERE tenant_id = $1` in a new query.
-  - **Mitigation:** Enforce tenant scoping in the base repository layer and/or enable PostgreSQL Row-Level Security (RLS) as defense-in-depth.
-- **Failure Mode:** Audit logging blocks or breaks non-critical read paths or leaks PII.
-  - **Mitigation:** Audit mutations and security events (not high-volume public reads), use transactional outbox/async batching for high-throughput events, and pass metadata through a strict redaction sanitizer.
-- **Rollback:** Feature-flag `AUDIT_LOG_HASH_CHAIN=false` if write contention occurs on single-tenant bursts; never disable tenant-isolation guards in production.
+- **All rows vanish after enabling RLS:** `app.tenant_id` is not set on that path. Fix the path; do not grant `BYPASSRLS`.
+- **Audit insert contention:** audit fewer actions or move to an outbox with one writer per tenant.
+- **`verify_chain` reports a problem:** an incident. Preserve the database, compare with exported heads, tell the user. Never repair rows.
+- **Rollback:** stop calling `audit.append` in the affected code path with the user's approval and record the gap; leave the schema. RLS per table: `NO FORCE` / `DISABLE ROW LEVEL SECURITY` weakens isolation and needs a yes. Dropped partitions return only from the export.

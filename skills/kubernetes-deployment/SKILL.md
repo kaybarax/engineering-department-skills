@@ -1,130 +1,120 @@
 ---
 name: kubernetes-deployment
-description: >-
-  Author cloud-agnostic Kubernetes manifests, Kustomize overlays, or Helm
-  charts with non-root security contexts, liveness/readiness probes, HPA,
-  PodDisruptionBudgets, Ingress/TLS, RBAC, and deploy/verify/rollback scripts.
+description: "Use when deploying a container to Kubernetes, k3s, EKS, GKE, AKS or DOKS, writing manifests or Kustomize overlays, fixing probes, rollouts, HPA or 502s during deploys, or rolling back."
+license: Apache-2.0
+metadata:
+  department: infrastructure-deployment
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns deployable-service-contract
+  last-verified: "2026-11-29"
 ---
 
 # Kubernetes Deployment
 
 ## Purpose & When to Use
 
-Use this skill when deploying containerized services to any CNCF-conformant Kubernetes cluster (EKS, GKE, AKS, DigitalOcean DOKS, Hetzner/k3s, or local kind/k3d). Provides production-grade manifests, Kustomize environment overlays (or Helm charts), health probes, autoscaling, ingress/TLS, RBAC, and automated rollout verification scripts without cloud-provider lock-in.
+Deploys one service, by digest, to any conformant cluster with Kustomize. Not worth a cluster for one or two services on one machine: use `self-managed-vps-cloud`.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before writing manifests, and explicitly report to the user **which architecture and design patterns you are applying and why**.
+MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and report which patterns you apply and why.
 
-- **Recommended Default Architecture**: **Declarative Container Orchestration (Base + Overlays)** — keep cloud-agnostic workload specs in `base/` and isolate environment-specific replicas, domains, resource limits, and storage classes in `overlays/{dev,staging,prod}/`.
-- **Recommended Design Patterns**:
-  - **Immutable Artifact Promotion**: Pin container images by immutable tag/digest (`<registry>/<service>:<git-sha>`) rather than `:latest` across environments.
-  - **Self-Healing Probes & Graceful Drain**: Pair `startupProbe`, `readinessProbe` (`/health/ready`), `livenessProbe` (`/health`), and `preStop` sleep hooks with `RollingUpdate` (`maxUnavailable: 0` or `1`) and `PodDisruptionBudget`.
-  - **Least-Privilege Pod Security**: Enforce `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, dropped Linux capabilities (`drop: ["ALL"]`), and dedicated `ServiceAccount` RBAC.
-  - **Externalized Config & Secrets**: Separate non-sensitive `ConfigMap` values from `Secret` references (compatible with External Secrets Operator / Sealed Secrets / CSI drivers).
+- **Base plus overlays**, with the edge as a swappable **component** (Gateway API or Ingress).
+- **Immutable artifact**: the digest is injected at deploy time; manifests never name a tag.
+- **Graceful drain**: startup, liveness and readiness are different questions; traffic stops before the process does.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology**:
-  - **`standalone` (Default)**: `k8s/` (or `deploy/k8s/`) inside a single service repository deploying one workload, its `Service`, `HPA`, `PDB`, `ConfigMap`, and `Ingress`.
-  - **`monorepo` (Optional)**: Root `infra/kubernetes/` containing shared namespace/RBAC/ingress plus per-service deployments (`api`, `web`, `worker`, `observability`).
-- **Execution Mode**:
-  - **`greenfield`**: Create `base/` manifests + `overlays/{dev,staging,prod}/` Kustomize structure (or Helm chart), `deploy.sh` / `verify.sh` scripts, and optional NetworkPolicies.
-  - **`brownfield`**: Run a read-only audit of existing manifests (`kubectl diff`, `kubeconform`, or `helm lint`). Report missing resource requests/limits, missing readiness probes, root containers, `:latest` tags, or plaintext secrets; harden incrementally without downtime.
+- **standalone** (default): `k8s/` in the service repository. **monorepo**: `infra/kubernetes/<service>/`. Cluster-wide things (gateway, issuer, operators) belong to a platform repository.
+- **greenfield**: copy the assets. **brownfield**: harden in small steps with `diff` first. Helm project? Keep Helm and apply the same rules to its templates.
 
 ## Handoff Contract
 
-- **Consumes**: Service container image URI, port, `/health` & `/health/ready` paths, required env vars & secrets, domain names, and target Kubernetes distribution.
-- **Produces**: `k8s/base/*`, `k8s/overlays/{dev,staging,prod}/*` (or Helm chart), `k8s/deploy.sh`, and rollout verification/rollback commands.
-- **Next Recommended Skills**: `terraform-terragrunt-iac`, `ci-cd-github-actions`, `opentelemetry-jaeger-setup`, `nginx-reverse-proxy`.
+- **Consumes**: `IMAGE_REGISTRY`, `IMAGE_DIGEST`, port, health paths, secret name, domain, context name.
+- **Produces**: manifests, `k8s/deploy.sh`, rollout evidence, previous digest in the manifest.
+- **Next Recommended Skills**: `prometheus-metrics-alerting`, `log-aggregation`, `dns-domain-cutover`, `cost-budget-alerts`.
 
 ## Prerequisites & Latest-Version Check
 
-Before generating manifests, **verify the latest stable versions and Kubernetes API versions on the web** (kubernetes.io / CNCF):
-- Target Kubernetes minor version & API stability (`apps/v1`, `networking.k8s.io/v1`, `autoscaling/v2`, `policy/v1`, `gateway.networking.k8s.io/v1` if using Gateway API)
-- `kubectl`, `kustomize` (or `helm`), `kubeconform` (schema validator), and `cert-manager` / `ingress-nginx` (or Traefik/Gateway API) versions
+`kubectl` within one minor version of the server (`kubectl --context <ctx> version`). `kubeconform` or Docker for schema checks. Cluster needs: metrics-server for the HPA, a CNI that enforces NetworkPolicy, a Gateway or Ingress controller.
+
+**ingress-nginx is retired upstream (March 2026): no releases and no security fixes.** Do not install it. New clusters: Gateway API with an implementation chosen from the Gateway API documentation. Clusters that already run Traefik, HAProxy or a cloud Ingress: the Ingress component. Clusters still on ingress-nginx: report it and plan a migration.
 
 ## Inputs to Confirm
 
-1. Topology: `standalone` (`k8s/` for one service) or `monorepo` (`infra/kubernetes/` for multiple services)?
-2. Packaging format: Kustomize (`base/` + `overlays/`, default) or Helm chart?
-3. Ingress & TLS controller: `ingress-nginx` + `cert-manager` (Let's Encrypt), Traefik, or Gateway API?
-4. Stateful backing services: Managed external DB/Redis (recommended for production) or in-cluster StatefulSets (for dev/ephemeral)?
+1. Context and namespace. 2. Edge: `gateway` or `ingress` component, with Gateway name and namespace or ingress class.
+3. How secrets reach the cluster (External Secrets, Sealed Secrets, SOPS). 4. Measured CPU and memory. 5. Stateful services: managed, unless the team operates them already.
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
 
-1. **Create Kustomize layout**:
-   ```text
-   k8s/
-     base/
-       kustomization.yaml
-       namespace.yaml
-       rbac.yaml
-       configmap.yaml
-       deployment.yaml
-       service.yaml
-       hpa.yaml
-       pdb.yaml
-       ingress.yaml
-       networkpolicy.yaml
-     overlays/
-       dev/kustomization.yaml
-       staging/kustomization.yaml
-       prod/kustomization.yaml
-     deploy.sh
-   ```
-2. **Author hardened `deployment.yaml`**:
-   - Set standard `app.kubernetes.io/{name,component,part-of,version}` labels and Prometheus scrape annotations (`prometheus.io/scrape`, `port`, `path`).
-   - Configure pod `securityContext` (`runAsNonRoot: true`, `runAsUser: 1001`, `fsGroup: 1001`) and container `securityContext` (`allowPrivilegeEscalation: false`, `capabilities: { drop: ["ALL"] }`).
-   - Define explicit CPU/memory `requests` and `limits`.
-   - Add `startupProbe`, `readinessProbe` (`/health/ready`), and `livenessProbe` (`/health`), plus `lifecycle.preStop` (`sleep 5`) for zero-downtime draining.
-   - Inject non-sensitive config via `configMapKeyRef` and secrets via `secretKeyRef` (never commit real secrets to `secrets.yaml`; commit `secrets.example.yaml` or `ExternalSecret`).
-3. **Add resilience & routing**:
-   - `hpa.yaml` (`autoscaling/v2`): Scale on CPU (e.g., 70%) and memory (80%) between `minReplicas` and `maxReplicas`.
-   - `pdb.yaml` (`policy/v1`): `minAvailable: 1` (or `maxUnavailable: 1`) for multi-replica workloads.
-   - `ingress.yaml` (`networking.k8s.io/v1`): TLS block with `cert-manager.io/cluster-issuer: letsencrypt-prod`, SSL redirect, body size limit, and WebSocket timeouts.
-   - `networkpolicy.yaml`: Restrict ingress to Ingress Controller / authorized peer pods only.
-4. **Create `k8s/deploy.sh` (with `set -euo pipefail`)**:
-   - Support subcommands: `validate` (`kubectl kustomize` + `kubeconform`), `diff` (`kubectl diff -k`), `apply` (`kubectl apply -k`), `verify` (`kubectl rollout status` + probe check), `rollback` (`kubectl rollout undo`), and `cleanup`.
+1. Copy [assets/k8s](assets/k8s/base/kustomization.yaml) to `k8s/` and [deploy.sh](scripts/deploy.sh) to `k8s/deploy.sh`. Replace the service name `app` everywhere, including the overlays, and set the port, hostnames, namespaces and resources.
+2. Pick one edge component per overlay. Label the edge's namespace `edge=true` and the namespace of Prometheus and the prober `monitoring=true`, or change the NetworkPolicy selectors.
+3. The secret (`app-secrets`) must exist before the first rollout. Commit no secret values.
+4. `bash k8s/deploy.sh validate staging`.
+5. `bash k8s/deploy.sh diff staging`. **Approval stop**: context, namespace, digest, and what the diff deletes or restarts. Then `apply`, `verify`.
+6. Production: same digest, `DEPLOY_APPROVED=<digest>` set by a person or a protected CI environment.
+
+```bash
+export KUBE_CONTEXT=<context> IMAGE_REGISTRY=ghcr.io/org IMAGE_DIGEST=sha256:... SERVICE=app
+bash k8s/deploy.sh validate staging && bash k8s/deploy.sh diff staging   # diff exits 1 when there are differences
+bash k8s/deploy.sh apply staging && bash k8s/deploy.sh verify staging
+```
+
+CI on GitHub: [deploy-kubernetes.yml](assets/deploy-kubernetes.yml) goes through the shared gate (`release-gate.yml`, `scripts/release-gate.sh`, `.github/release-gate.json` from `deployable-service-contract`) and calls only this script. [kube-login.sh](scripts/kube-login.sh), copied to `scripts/`, logs in with GitHub's OIDC token where the API server trusts that issuer (variables `KUBE_SERVER`, `KUBE_CA_DATA`, `KUBE_AUDIENCE`, optional `KUBE_CONTEXT`); managed clusters replace that one step with their cloud's OIDC login. Give the mapped user a Role in that namespace only: apply these kinds, read pods and events, and `pods/portforward` for `verify`. GitHub environments are named like the overlays. Not verified on GitHub or against a real cluster login.
 
 ### Brownfield Path
 
-1. **Read-only audit**: Inspect existing YAML/Helm templates and run `kubectl kustomize` / `kubeconform -strict`.
-2. **Conflict report**: Flag deprecated APIs (e.g., `autoscaling/v2beta2`, `extensions/v1beta1`), missing `requests`/`limits`, root containers, or missing `readinessProbe`.
-3. **Non-destructive hardening**:
-   - Preview all changes with `kubectl diff -k overlays/<env>` before applying.
-   - Apply `PDB`, `HPA`, and probe improvements first; verify rollout health before enforcing strict `NetworkPolicy` or `readOnlyRootFilesystem`.
+```bash
+export CTX=<context> NS=<namespace>
+kubectl --context $CTX version
+kubectl --context $CTX -n $NS get deploy,sts,svc,ingress,hpa,pdb,networkpolicy
+kubectl --context $CTX -n $NS get deploy -o json | jq -r '.items[] | .metadata.name as $n | .spec.template.spec.containers[] | "\($n) \(.image) probes=\([has("startupProbe"),has("readinessProbe"),has("livenessProbe")]) limits=\(.resources.limits)"'
+kubectl --context $CTX get ingressclass,gatewayclass
+kubectl kustomize k8s/overlays/staging | kubeconform -strict -summary      # or: helm template . | kubeconform ...
+```
+
+Order of change, one per release: digests, probes, requests, PDB and HPA, security context, read-only filesystem, NetworkPolicy last. Remove `replicas` from the manifest when adding an HPA, or each apply resets the count. `spec.selector` is immutable: do not add labels to it on an existing Deployment.
+
+### Day to day
+
+Deploy: new digest, `diff`, approval, `apply`, `verify`. Config change: edit the overlay's `configMapGenerator`; the name hash triggers a rollout. Failing rollout: old pods keep serving (`maxUnavailable: 0`); read `describe` and `logs --previous` before changing anything.
 
 ## Owned Files & Environment Contract
 
-- **Owned Files**: `k8s/base/*.yaml`, `k8s/overlays/{dev,staging,prod}/kustomization.yaml`, `k8s/deploy.sh`, `k8s/secrets.example.yaml`.
-- **Environment Contract**:
-  ```dotenv
-  KUBE_CONTEXT=my-cluster
-  KUBE_NAMESPACE=app-prod
-  APP_IMAGE=ghcr.io/org/service:sha-abc1234
-  ```
+`k8s/**`, `scripts/kube-login.sh`, `.github/workflows/deploy-kubernetes.yml`. Variables: `KUBE_CONTEXT` (required; the current context is never used), `IMAGE_REGISTRY`, `IMAGE_DIGEST`, `SERVICE`, `KUBE_VERSION` (schema check), `DEPLOY_APPROVED`.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Render & schema-validate manifests offline
-kubectl kustomize k8s/overlays/staging | kubeconform -strict -summary
-
-# Preview live cluster diff (no mutations)
-kubectl diff -k k8s/overlays/staging
-
-# Apply and wait for zero-downtime rollout
-kubectl apply -k k8s/overlays/staging
-kubectl -n app-staging rollout status deployment/api-deployment --timeout=180s
-kubectl -n app-staging get pods,hpa,ingress
+bash k8s/deploy.sh validate production      # offline schema check
+bash k8s/deploy.sh verify staging           # rollout, running digest, both health paths
+kubectl --context $KUBE_CONTEXT -n app-staging get hpa app   # TARGETS must show a number, not <unknown>
+kubectl --context $KUBE_CONTEXT -n default run np --rm -i --restart=Never --image=busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec -- wget -T 5 -qO- http://app.app-staging/health/live
 ```
+
+The last command must **fail**; success means NetworkPolicy is not enforced.
 
 ## Common Failure Modes & Rollback
 
-- **`CrashLoopBackOff` / `ImagePullBackOff`**: Inspect with `kubectl describe pod <pod>` and `kubectl logs <pod> --previous`; verify `imagePullSecrets` and required secret keys.
-- **Readiness probe fails during slow boot**: Add a `startupProbe` with higher `failureThreshold` so `livenessProbe` does not kill the container mid-boot.
-- **502 errors during rolling updates**: Ensure `preStop` sleep (5–10s) and graceful SIGTERM handling in the app match ingress endpoint deregistration.
-- **Rollback**: Run `kubectl -n <ns> rollout undo deployment/<name>` and verify with `kubectl -n <ns> rollout status deployment/<name>`.
+- **502 during a rollout**: pre-stop sleep shorter than endpoint removal, or the app ignores SIGTERM. The built-in `sleep` action works without a shell; on clusters older than 1.30 use an image with a shell and `exec`.
+- **CreateContainerConfigError**: the secret or config map is missing.
+- **`verify` fails at port-forward**: the caller lacks `pods/portforward`. It does not use the API server's proxy, which the NetworkPolicy blocks.
+- **Targets down in Prometheus**: its namespace has no `monitoring=true` label.
+- **`runAsNonRoot` refuses the image**: the image user is a name; make it numeric (`deployable-service-contract`).
+- **Rollback**: preferred, `apply` the previous digest. Fast path, `deploy.sh rollback <env>` (approval), then redeploy that digest so the live object matches the manifests. Neither undoes migrations. Removing the namespace or a PersistentVolumeClaim deletes data and needs its own approval.

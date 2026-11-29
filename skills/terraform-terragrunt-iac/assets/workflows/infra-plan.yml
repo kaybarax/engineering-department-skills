@@ -1,0 +1,62 @@
+# Copy to .github/workflows/infra-plan.yml. Plans pull requests from branches of this repository only.
+# A plan runs the pull request's code (providers, external data sources), so fork code never gets credentials,
+# and the role used here can read but not change infrastructure. Formatting and validation live in scripts/verify.d.
+# The daily run uses -detailed-exitcode, so drift fails the job and is visible.
+name: infra-plan
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  pull_request:
+    paths: ["infra/**"]
+permissions: {}
+concurrency:
+  group: infra-plan-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  plan:
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: infra-plan
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TG_NON_INTERACTIVE: "true"
+      TG_TF_PATH: tofu
+      TF_VAR_project: ${{ vars.TF_PROJECT }}
+      TG_STATE_BUCKET: ${{ vars.TG_STATE_BUCKET }}
+      TG_STATE_REGION: ${{ vars.TG_STATE_REGION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.10
+          tofu_wrapper: false
+      - name: Install Terragrunt (checksum verified)
+        run: bash infra/ci/install-terragrunt.sh
+      # Credential step: swap for the target cloud's OIDC login. Nothing else in this file names a cloud.
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ vars.INFRA_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.TG_STATE_REGION }}
+      - name: Plan
+        working-directory: infra/terragrunt
+        env:
+          DRIFT_FLAG: ${{ github.event_name == 'schedule' && '-detailed-exitcode' || '' }}
+          # The logs of a public repository are public, and a plan shows values: there only the result is reported.
+          # Scheduled runs carry no repository details, so a private repository sets INFRA_LOGS_PRIVATE=true to see the plan.
+          SHOW_PLAN: ${{ github.event.repository.private || github.event_name == 'schedule' && vars.INFRA_LOGS_PRIVATE == 'true' }}
+        run: |
+          code=0
+          terragrunt run --all --out-dir "$RUNNER_TEMP/bin" --json-out-dir "$RUNNER_TEMP/json" -- plan -no-color -input=false \
+            ${DRIFT_FLAG:+"$DRIFT_FLAG"} >"$RUNNER_TEMP/plan.txt" 2>&1 || code=$?
+          if [ "$SHOW_PLAN" = true ]; then cat "$RUNNER_TEMP/plan.txt"; fi
+          exit "$code"
+      - if: github.event_name == 'pull_request'
+        name: Report deletions (a person reviews them; apply enforces the guard)
+        run: bash infra/ci/plan-guard.sh "$RUNNER_TEMP/json" >>"$GITHUB_STEP_SUMMARY" 2>&1 || echo "::warning::plan deletes or replaces resources"

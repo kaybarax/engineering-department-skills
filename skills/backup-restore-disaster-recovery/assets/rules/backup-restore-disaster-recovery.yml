@@ -1,0 +1,31 @@
+groups:
+  - name: backup-restore-disaster-recovery
+    rules:
+      - alert: BackupStale
+        expr: time() - backup_last_success_timestamp_seconds > 93600
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: "No successful backup of {{ $labels.service }} for over 26 hours"
+          runbook_url: https://example.com/docs/runbooks/disaster-recovery.md#backupstale
+      - alert: BackupMetricMissing
+        expr: absent(backup_last_success_timestamp_seconds)
+        for: 30m
+        labels: { severity: page }
+        annotations:
+          summary: "No backup metric is being collected"
+          runbook_url: https://example.com/docs/runbooks/disaster-recovery.md#backupstale
+      - alert: RestoreDrillStale
+        expr: time() - restore_drill_last_success_timestamp_seconds > 8 * 86400
+        for: 1h
+        labels: { severity: ticket }
+        annotations:
+          summary: "No successful restore drill of {{ $labels.service }} for over 8 days"
+          runbook_url: https://example.com/docs/runbooks/disaster-recovery.md#restoredrillstale
+      - alert: RestoreDrillMetricMissing
+        expr: absent(restore_drill_last_success_timestamp_seconds)
+        for: 8d
+        labels: { severity: ticket }
+        annotations:
+          summary: "No restore drill has ever reported"
+          runbook_url: https://example.com/docs/runbooks/disaster-recovery.md#restoredrillstale

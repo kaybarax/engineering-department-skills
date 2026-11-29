@@ -1,0 +1,73 @@
+# Copy to .github/workflows/build-image.yml. Builds and attests images for a commit that CI already verified.
+# No lint or test steps: the CI workflow owns those. What to build comes from "services" in .github/release-gate.json.
+# It starts on the push itself and waits for CI in the gate, so renaming the CI workflow does not break it.
+name: build-image
+on:
+  push:
+    branches: [main] # the default branch
+  workflow_dispatch:
+    inputs:
+      service:
+        description: One service from release-gate.json; empty builds all
+        default: ""
+        type: string
+permissions: {}
+concurrency:
+  group: build-image-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      mode: build
+      service: ${{ inputs.service }}
+  build:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.gate.outputs.services) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: build
+        env:
+          IMAGE: ${{ matrix.image }}
+          SERVICE: ${{ matrix.service }}
+          CONTEXT: ${{ matrix.context }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          PLATFORMS: ${{ matrix.platforms }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          IMAGE_REGISTRY="${IMAGE%/*}"
+          export IMAGE_REGISTRY
+          ref="$(bash scripts/build-image.sh "$SERVICE" --context "$CONTEXT" --file "$DOCKERFILE" --platforms "$PLATFORMS" --target "$TARGET")"
+          echo "Built \`${ref}\` from ${GITHUB_SHA}" >>"$GITHUB_STEP_SUMMARY"
+      # Signed statement that this workflow, on this branch, built these bytes from this commit. The gate verifies it.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.build.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false

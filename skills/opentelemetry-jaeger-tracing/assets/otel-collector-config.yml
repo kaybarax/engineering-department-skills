@@ -1,0 +1,58 @@
+# Tested with otel/opentelemetry-collector-contrib 0.166.0. The gRPC exporter is `otlp_grpc`
+# there; releases before the rename call it `otlp`. memory_limiter stays first, batch last.
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+  # Keeps errors and slow traces plus a share of the rest. Works only if services send
+  # everything (OTEL_TRACES_SAMPLER=parentbased_always_on) and all spans of a trace reach one collector.
+  tail_sampling:
+    decision_wait: 10s
+    num_traces: 50000
+    policies:
+      - name: errors
+        type: status_code
+        status_code: { status_codes: [ERROR] }
+      - name: slow
+        type: latency
+        latency: { threshold_ms: 1000 }
+      - name: share
+        type: probabilistic
+        probabilistic: { sampling_percentage: 100 } # lower in production
+  attributes/scrub:
+    actions:
+      - { key: http.request.header.authorization, action: delete }
+      - { key: http.request.header.cookie, action: delete }
+      - { key: url.query, action: delete }
+      - { key: db.query.text, action: hash }
+  batch:
+    timeout: 1s
+exporters:
+  otlp_grpc/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true # private local network only
+  prometheus:
+    endpoint: 0.0.0.0:8889
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, tail_sampling, attributes/scrub, batch]
+      exporters: [otlp_grpc/jaeger]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]

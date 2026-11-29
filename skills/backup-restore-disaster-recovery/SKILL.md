@@ -1,117 +1,128 @@
 ---
 name: backup-restore-disaster-recovery
-description: >-
-  Automate encrypted, deduplicated off-host database and volume backups using
-  restic with S3/R2/B2/MinIO storage, GFS retention policies, scheduled restore
-  drills, backup freshness monitoring, and RPO/RTO disaster recovery runbooks.
+description: "Use when setting up or checking database or volume backups, testing a restore, pruning old backups, defining RPO/RTO, writing a disaster-recovery runbook, or recovering lost data."
+license: Apache-2.0
+metadata:
+  department: observability-security
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
 # Backup, Restore & Disaster Recovery
 
 ## Purpose & When to Use
 
-Use this skill to protect stateful databases (PostgreSQL, MongoDB, Redis snapshots) and persistent volumes against data loss, ransomware, or host failure using **automated, client-side encrypted off-host backups (`restic`)** to any S3-compatible object store (Cloudflare R2, AWS S3, Backblaze B2, MinIO, Hetzner Object Storage), paired with **automated restore drills** and **RPO/RTO incident runbooks**.
+Encrypted off-host backups with restic, proven by scheduled restores. Covers PostgreSQL with shipped scripts; MongoDB and volumes by the same method. Run the restore steps too when data is already lost.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before creating or modifying backup pipelines or DR runbooks, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory Companion:** Read [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before changing backups, state to the user which patterns you apply and why, with trade-offs.
 
-- **Default Architecture:** **3-2-1 Encrypted Off-Host Backup with Immutable Storage & Continuous Verification** — logical consistent dumps (`pg_dump --format=custom` / `mongodump --archive --gzip`) stream directly into `restic` (AES-256-CTR + Poly1305 client-side encryption + content-defined chunk deduplication) targeting an off-host S3-compatible bucket with Object Lock / immutability where supported.
-- **Primary Design Patterns:**
-  - **Template Method (Backup Pipeline)** — standardized lifecycle: `pre-flight check → consistent snapshot/dump → encrypted upload → prune (GFS retention) → integrity check → emit Prometheus metric / webhook alert`.
-  - **Command / Idempotent Runbook Script** — backup (`backup.sh`) and restore (`restore.sh`) scripts are self-contained, parameterized, and testable against ephemeral scratch containers without touching production.
-  - **Chaos / Scheduled Restore Drill** — an untested backup is not a backup; an automated weekly/monthly restore drill boots a temporary DB container, restores the latest snapshot, runs row-count/checksum queries, and reports RPO/RTO.
+- **Template Method:** preflight, dump, encrypt and upload, sanity check, metric.
+- **Separation of duties:** the backed-up host can add snapshots but cannot delete them; retention runs elsewhere with other credentials. Trade-off: one more credential and machine.
+- **Verification by restore:** a backup counts only after a drill with data checks passes.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** `ops/backup/` containing `backup.sh`, `restore.sh`, `restore-drill.sh`, systemd timer or Compose backup sidecar, and `docs/runbooks/disaster-recovery.md`.
-  - **Monorepo (optional):** Shared `ops/backup/` orchestrating per-database/per-service backup profiles via `restic` tags (`--tag postgres --tag prod`).
-- **Execution Mode:**
-  - **Greenfield:** Scaffolds `restic` init, DB dump + volume backup scripts, GFS retention (`--keep-daily 7 --keep-weekly 4 --keep-monthly 12`), automated restore drill, Prometheus push/textfile metric (`backup_last_success_timestamp_seconds`), and DR runbook.
-  - **Brownfield:** Audits existing cron jobs, managed DB snapshots, and volume mounts; flags unencrypted dumps, same-host-only backups, or missing restore verification; adds off-host `restic` backups without disrupting existing snapshots.
+- **Standalone (default):** `ops/backup/` in the service repository.
+- **Monorepo:** one `ops/backup/`, one `BACKUP_SERVICE` per database.
+- **Managed database:** keep the provider's point-in-time recovery for low RPO and add these dumps as the copy outside that account.
 
 ## Handoff Contract
 
-- **Consumes:** Database connection details (PostgreSQL/MongoDB/Redis), persistent volume paths, S3/R2/B2 bucket credentials, and target RPO/RTO.
-- **Produces:**
-  - `ops/backup/backup.sh` (consistent DB dump + volume backup + `restic forget --prune`)
-  - `ops/backup/restore.sh` (explicit target confirmation + point-in-time/snapshot restore)
-  - `ops/backup/restore-drill.sh` (automated ephemeral restore verification)
-  - `ops/backup/systemd/` (or Cron/K8s CronJob) schedule definitions
-  - `docs/runbooks/disaster-recovery.md` (RPO/RTO targets, step-by-step recovery & escalation)
-- **Next Recommended Skills:** `prometheus-metrics-alerting`, `env-secrets-management`, `vps-production-deploy`.
+- **Consumes:** database host, dump role, volume paths, off-host repository, RPO and RTO.
+- **Produces:** `ops/backup/**`, `infra/prometheus/rules/backup-restore-disaster-recovery.yml`, `docs/runbooks/disaster-recovery.md`.
+- **Next Recommended Skills:** `prometheus-metrics-alerting`, `env-secrets-management`, `incident-response-postmortem`.
 
 ## Prerequisites & Latest-Version Check
 
-- `restic`, DB client tools (`pg_dump`/`pg_restore` or `mongodump`/`mongorestore`), and an off-host S3-compatible bucket (R2, S3, B2, MinIO, SFTP).
-- Before scaffolding, **verify latest stable version** of `restic` on GitHub releases and confirm DB dump tool major version matches the target database server.
+restic 0.17 or newer (`--stdin-from-command`; scripts tested with 0.20.0), `jq`, `flock`, and database client tools of the **server's major version**. Look up current versions and image digests.
 
 ## Inputs to Confirm
 
-1. **Databases & volumes:** PostgreSQL, MongoDB, Redis RDB/AOF, and/or local media/config volumes.
-2. **Off-host storage backend:** Cloudflare R2, AWS S3, Backblaze B2, Hetzner Object Storage, MinIO, or SFTP.
-3. **RPO / RTO & retention:** Default RPO `24h` (daily; or `1h` with WAL archiving), RTO `< 30m`, GFS retention (`7d / 4w / 12m`).
+1. What must be restorable, and what can be rebuilt (caches normally can).
+2. RPO, RTO and retention. Daily dumps give an RPO of 24 hours. Anything under about an hour needs WAL archiving or managed PITR (pgBackRest, WAL-G, provider): logical dumps are not point-in-time recovery.
+3. Repository provider and its immutability feature. Providers differ: AWS S3 and some others have Object Lock with versioning; Cloudflare R2 has bucket locks and no S3 Object Lock or versioning API. Check the provider's page.
+4. Who holds the repository password offline, and who may prune.
+5. Personal data: how long may a deleted person stay in backups?
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Initialize Encrypted Off-Host Repository:**
-   - Store `RESTIC_PASSWORD` and bucket credentials in your secret store (`env-secrets-management`) AND keep an offline break-glass copy (e.g., team password manager) — losing `RESTIC_PASSWORD` makes backups unrecoverable.
-   - Run `restic init` once against `s3:<endpoint>/<bucket>/<env>`.
-   - Prefer bucket credentials with append/read/prune scoped to the backup prefix, and enable Object Lock / versioning where supported for ransomware protection.
-2. **Author `ops/backup/backup.sh` (Consistent Streaming Dumps):**
-   - Use `set -euo pipefail` and a lockfile (`flock`) to prevent overlapping runs.
-   - Stream consistent logical dumps directly to `restic backup --stdin --stdin-filename <db>.dump --tag <service>`:
-     - PostgreSQL: `pg_dump --format=custom --no-owner "$DATABASE_URL" | restic backup --stdin --stdin-filename postgres.dump --tag postgres`
-     - MongoDB: `mongodump --uri="$MONGODB_URI" --archive --gzip | restic backup --stdin --stdin-filename mongo.archive.gz --tag mongodb`
-   - Back up any stateful local directories/volumes (`restic backup /data/uploads --tag uploads`).
-   - Apply GFS retention & prune: `restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune`.
-   - Emit `backup_last_success_timestamp_seconds` and `backup_duration_seconds` to Prometheus node-exporter textfile collector (or Dead Man's Snitch / Healthchecks.io ping).
-3. **Author `ops/backup/restore.sh` & `ops/backup/restore-drill.sh`:**
-   - `restore.sh` MUST require an explicit `--snapshot <id|latest>` and interactive/flag confirmation before writing to a non-ephemeral target (never silently overwrite production).
-   - `restore-drill.sh` spins up an isolated ephemeral DB container, streams `restic dump latest <filename>` into `pg_restore`/`mongorestore`, runs sanity SQL/collection count checks, logs elapsed RTO, and tears down the container.
-4. **Schedule & Document DR Runbook (`docs/runbooks/disaster-recovery.md`):**
-   - Schedule `backup.sh` via systemd timer / K8s CronJob (e.g., `02:00 UTC` daily + optional hourly WAL/incremental) and `restore-drill.sh` weekly.
-   - Add a Prometheus alert `BackupStale` firing if `time() - backup_last_success_timestamp_seconds > 93600` (26h).
+1. **Credentials.** The user creates two: *backup* (read, add, delete only under `locks/`) and *admin* (delete, kept off the host). If storage enforces a lock, exempt the `locks/` prefix (restic deletes its own lock files) and prune only data older than the lock period; a lock of 30 days with `prune` after 14 will fail. `rest-server --append-only` is a simple alternative.
+2. **Repository password:** create it as a file secret **and** an offline copy. Without it the backups are unreadable. The agent must not see it.
+3. **Copy** [backup.sh](scripts/backup.sh), [restore.sh](scripts/restore.sh), [restore-drill.sh](scripts/restore-drill.sh), [prune.sh](scripts/prune.sh), [Dockerfile](assets/Dockerfile) into `ops/backup/`. Database access uses libpq variables plus `PGPASSFILE`, so no password appears in `ps`. Use a read-only dump role.
+4. **How a dump is taken:** `restic backup --stdin-from-command -- pg_dump ...`. Never `pg_dump | restic backup --stdin`: if the dump dies midway restic saves a truncated snapshot. MongoDB: same form with `mongodump --config=<file with uri> --archive --gzip` and its own filename; its drill needs a throwaway `mongod`.
+5. **Set `BACKUP_HOST` to a fixed logical name.** Container hostnames change every run; `forget` then puts each snapshot in its own group and never removes anything.
+6. **Drill checks:** write `ops/backup/drill-checks.sql` from [the sample](assets/drill-checks.sql): row-count floors, freshness, one integrity query. The drill fails on an old snapshot, a failed restore, a false check, zero checks, or a missed RTO.
+7. **Schedule:** [systemd units](assets/systemd/backup.timer) or a CronJob (`concurrencyPolicy: Forbid`): backup daily, drill weekly, prune weekly from the admin machine.
+8. **Alerts:** copy [rules](assets/rules/backup-restore-disaster-recovery.yml) to `infra/prometheus/rules/` and [tests](assets/tests/backup_test.yml) to `infra/prometheus/tests/`.
+9. **Runbook:** RPO/RTO, where credentials are, the exact restore commands, who decides, and headings `BackupStale` and `RestoreDrillStale`. Include rebuilding from nothing: DNS, host, secrets, image digest, data.
 
-### Path B: Brownfield
+> **STOP - ask first:** before `restic init` on a billable bucket; before `prune.sh --apply` (show the dry run and the list to be removed); before `restic unlock`; before any restore whose target is not local or test. Object-lock compliance mode cannot be undone: state the period and cost.
 
-1. **Read-Only Audit:** Inspect existing cron jobs, managed DB snapshot policies, and disk space. Flag unencrypted dumps, missing off-host replication, or untested restore procedures.
-2. **Additive Rollout:** Deploy `restic` backup scripts alongside existing snapshots, run a full `restore-drill.sh` against a scratch container to validate data integrity, then switch primary alerting to the verified pipeline.
+### Brownfield Path
+
+1. Discover:
+   ```bash
+   crontab -l; systemctl list-timers --all | grep -Ei 'backup|dump'
+   git grep -nEi 'pg_dump|mongodump|restic|borg|wal-g|pgbackrest'
+   restic snapshots --group-by host,paths      # many hosts with one snapshot each = grouping bug
+   restic stats latest; df -h
+   ```
+2. Report: same-host or same-account copies only, unencrypted dumps, piped dumps, deletable by the host, never restored, credentials in crontab.
+3. Run the new pipeline beside the old one until a drill passes. Removing the old backups is a separate approved step. Earlier piped snapshots are suspect until drilled.
+
+### Restoring for real
+
+1. Stop writers if corruption is spreading; keep the damaged database, do not overwrite it.
+2. Choose the snapshot by time with the user: `restic snapshots --host "$BACKUP_HOST"`.
+3. Restore to a **new empty** database: `restore.sh --snapshot <id> --confirm <PGHOST>/<PGDATABASE>`. It refuses `latest`, a wrong confirmation, or a non-empty target, and runs in one transaction.
+4. Run the drill checks against it, report what is lost between snapshot and incident, and switch only after a yes.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `ops/backup/backup.sh`, `ops/backup/restore.sh`, `ops/backup/restore-drill.sh`, `ops/backup/systemd/*`, `docs/runbooks/disaster-recovery.md`.
-- **Environment contract (`.env.example`):**
-  ```env
-  RESTIC_REPOSITORY=s3:https://<account>.r2.cloudflarestorage.com/<bucket>/prod
-  RESTIC_PASSWORD=
-  AWS_ACCESS_KEY_ID=
-  AWS_SECRET_ACCESS_KEY=
-  BACKUP_HEARTBEAT_URL=
-  BACKUP_METRICS_FILE=/var/lib/node_exporter/textfile_collector/backup.prom
-  ```
+- **Owns:** `ops/backup/**`, the rules and tests files above, `docs/runbooks/disaster-recovery.md`.
+- **Environment:** `RESTIC_REPOSITORY`, `RESTIC_PASSWORD_FILE`, `BACKUP_HOST`, `BACKUP_SERVICE`, `PGHOST`, `PGUSER`, `PGDATABASE`, `PGPASSFILE`, `DRILL_CHECKS`; optional `BACKUP_PATHS`, `BACKUP_MIN_BYTES`, `BACKUP_METRICS_FILE`, `BACKUP_HEARTBEAT_URL`. For S3 repositories map `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` to `AWS_*` inside the job.
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Verify repository integrity and list snapshots
-restic snapshots
+shellcheck ops/backup/*.sh
 restic check --read-data-subset=5%
+ops/backup/restore-drill.sh                 # must print "OK: ... check(s)"
+promtool test rules infra/prometheus/tests/backup_test.yml
+systemd-analyze verify /etc/systemd/system/backup.service
 
-# 2. Run automated ephemeral restore drill and verify exit code 0
-./ops/backup/restore-drill.sh
-
-# 3. Validate shell scripts with ShellCheck
-shellcheck -x ops/backup/*.sh
+# Failure proof against a scratch repository: a dying dump must leave no snapshot
+before=$(restic snapshots --json | jq length)
+if restic backup --stdin-filename /x.dump --stdin-from-command -- sh -c 'head -c 1000000 /dev/zero; exit 1'; then
+  echo 'FAIL: failed dump accepted'; exit 1; fi
+test "$(restic snapshots --json | jq length)" = "$before"
 ```
+
+Once per setup, prove the permission split on a scratch snapshot: `restic forget <id>` with the backup credential must fail.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** `restic` repo stays locked after an interrupted backup (`unable to create lock in backend`).
-  - **Mitigation:** Verify no backup process is active, then run `restic unlock` and ensure `backup.sh` uses `flock` + `trap` cleanup.
-- **Failure Mode:** `pg_dump` version mismatch with PostgreSQL server causes silent or failed dumps.
-  - **Mitigation:** Pin the backup runner image to the same major PostgreSQL/MongoDB client version as the database server.
-- **Rollback:** Disable the systemd timer / CronJob without deleting the off-host `restic` repository so historical snapshots remain intact.
+- **Stale lock:** confirm no process is running, then `restic unlock` after a yes.
+- **`server version mismatch`:** use the server's major version of `pg_dump`.
+- **`--keep-daily` on an append-only repository:** an attacker can add fake recent snapshots so real ones expire. `prune.sh` uses `--keep-within-*`.
+- **Missing roles after restore:** dumps exclude global objects; store `pg_dumpall --globals-only --no-role-passwords` too.
+- **Rollback:** disable the timer or CronJob; keep the repository. Pruned snapshots cannot be recovered.

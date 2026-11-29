@@ -1,137 +1,130 @@
 ---
 name: prometheus-metrics-alerting
-description: >-
-  Configure Prometheus scrape targets, standardized /health/live, /health/ready,
-  and /metrics endpoints, RED/USE metric instrumentation, SLO burn-rate alerts,
-  Grafana dashboards, and actionable alert runbooks.
+description: "Use when adding metrics, health probes, Prometheus scraping, Grafana dashboards, SLO or burn-rate alerts, Alertmanager routing or alert runbooks, or when alerts are noisy or missing."
+license: Apache-2.0
+metadata:
+  department: observability-security
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
 # Prometheus Metrics, Health Probes & Alerting
 
 ## Purpose & When to Use
 
-Use this skill to add production-grade metrics, Kubernetes/Docker health probes, SLO dashboards, and alerting to any service or multi-service deployment using **Prometheus**, **Alertmanager**, and **Grafana**—covering application RED metrics (Rate, Errors, Duration), infrastructure USE metrics (Utilization, Saturation, Errors), and datastore exporters.
+Metrics, probes, SLO alerts and runbooks with Prometheus and Alertmanager. For request traces use `opentelemetry-jaeger-tracing`, for logs `log-aggregation`, for exceptions `error-monitoring`.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before creating or modifying metrics, probes, or alert rules, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory Companion:** Read [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before changing metrics, probes or rules, state to the user which patterns you apply and why, with trade-offs.
 
-- **Default Architecture:** **Pull-Based Time-Series Monitoring + Multi-Window SLO Alerting** — services expose `/metrics` in Prometheus text/OpenMetrics format on an internal port or authenticated route; Prometheus scrapes targets on a fixed interval, evaluates recording/alerting rules, and dispatches alerts through Alertmanager.
-- **Primary Design Patterns:**
-  - **Health Check API Pattern (Liveness vs. Readiness Separation)** — `/health/live` checks process responsiveness only (no external I/O, prevents cascading restarts); `/health/ready` checks critical dependencies (DB, Redis, queue) with bounded timeouts.
-  - **Decorator / Middleware Instrumentation** — HTTP/gRPC middleware records `http_requests_total` and `http_request_duration_seconds` with bounded, low-cardinality route templates (`/users/:id`, never raw UUIDs).
-  - **Multi-Window Multi-Burn-Rate SLO Alerting** — page on fast error-budget burn (e.g., 14.4x over 5m/1h) and ticket on slow burn (e.g., 3x over 6h/3d) to eliminate alert fatigue.
+- **Pull-based monitoring:** services expose `/metrics`; Prometheus scrapes. Trade-off: short jobs need the textfile collector or Pushgateway.
+- **Health Check API:** liveness checks the process only; readiness checks dependencies with bounded timeouts.
+- **Middleware instrumentation** with bounded labels (route templates, never raw URLs).
+- **Multi-window multi-burn-rate alerts** (Google SRE Workbook, chapter 5): threshold = burn rate x (1 - SLO). At 99.9 %: 14.4 x 0.001 = **1.44 %** over 1h and 5m (page), 0.6 % over 6h and 30m (page), 0.1 % over 3d and 6h (ticket).
+- **Plug-in rules:** Prometheus loads `rules/*.yml`; each skill adds its own file.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** Service exposes `/health/live`, `/health/ready`, and `/metrics` (via `prom-client`, `prometheus-fastapi-instrumentator`, or `prometheus/client_golang`), paired with `infra/prometheus/prometheus.yml` and `infra/prometheus/alerts.yml`.
-  - **Monorepo (optional):** Shared `@<org>/metrics` helper + central `infra/prometheus/` scraping all services, `otel-collector:8889`, `node-exporter:9100`, `redis-exporter:9121`, and DB exporters.
-- **Execution Mode:**
-  - **Greenfield:** Implements health probes, RED/default runtime metrics, Prometheus scrape config, SLO alert rules, Alertmanager routing, and starter Grafana dashboard JSON.
-  - **Brownfield:** Audits existing `/health` or `/metrics` routes, inspects Docker/K8s probe configs, avoids breaking existing probe paths (adds `/health/live` and `/health/ready` alongside legacy `/health` if present), and flags high-cardinality labels.
+- **Standalone (default):** `infra/prometheus/` and `infra/alertmanager/` beside the service.
+- **Monorepo:** one central `infra/prometheus/` scraping every service.
+- **Kubernetes:** same rules as a `PrometheusRule` and targets as `ServiceMonitor`.
 
 ## Handoff Contract
 
-- **Consumes:** Service ports, dependency list (PostgreSQL/MongoDB, Redis, queues), OTEL Collector metrics port (`8889`), and SLO targets (availability %, p95/p99 latency).
-- **Produces:**
-  - Standardized `/health/live`, `/health/ready`, and `/metrics` endpoints
-  - `infra/prometheus/prometheus.yml` and `infra/prometheus/rules/slo-alerts.yml`
-  - `infra/alertmanager/alertmanager.yml` (Slack/PagerDuty/Email/Webhook routing)
-  - `docs/runbooks/alerts.md` linking every alert `runbook_url` to triage & mitigation steps
-- **Next Recommended Skills:** `opentelemetry-jaeger-tracing`, `load-performance-testing`, `docker-compose-local-infra`, `vps-production-deploy`.
+- **Consumes:** service names and ports from the manifest, SLO targets, notification channel.
+- **Produces:** metrics and health routes, `infra/prometheus/**`, `infra/alertmanager/alertmanager.yml`, `docs/runbooks/alerts.md`, `scripts/verify.d/60-alert-rules.sh`.
+- **Next Recommended Skills:** `opentelemetry-jaeger-tracing`, `log-aggregation`, `incident-response-postmortem`, `load-performance-testing`.
 
 ## Prerequisites & Latest-Version Check
 
-- Docker / Compose (or Prometheus Operator / kube-prometheus-stack on Kubernetes).
-- Before scaffolding, **verify latest stable versions** of `prom/prometheus`, `prom/alertmanager`, `grafana/grafana`, `prom/node-exporter`, and language client libraries (`prom-client`, `prometheus_client`, `github.com/prometheus/client_golang`).
+Docker or Kubernetes, `jq`, `yq` v4. Look up current versions and digests of `prom/prometheus`, `prom/alertmanager`, `prom/node-exporter`, `grafana/grafana` and the client library. Assets were tested with Prometheus 3.16.0 and Alertmanager 0.35.1.
 
 ## Inputs to Confirm
 
-1. **Targets to scrape:** App services, OTEL Collector (`:8889`), host (`node-exporter:9100`), databases (`postgres_exporter`/`mongodb_exporter`), Redis (`redis_exporter:9121`).
-2. **SLO targets:** Default `99.9%` availability (`5xx` rate) and `p95 < 300ms` latency, or custom per service.
-3. **Alert notification channel:** Slack webhook, PagerDuty, Opsgenie, email, or generic webhook.
+1. SLO and window per service (default 99.9 % over 30 days, p95 300 ms). The user owns these numbers.
+2. Targets and exporters.
+3. Receivers for page, ticket and heartbeat, and who is on call.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Implement Health Probes in Each Service:**
-   - `GET /health/live` → `200 OK` `{ "status": "ok", "uptime_s": ... }` with zero external calls.
-   - `GET /health/ready` → checks DB/Redis/broker ping with a `<= 2s` timeout; returns `200 OK` when healthy or `503 Service Unavailable` with per-dependency status.
-2. **Expose `/metrics` with RED + Runtime Metrics:**
-   - Enable default process/runtime metrics (`collectDefaultMetrics()` in `prom-client`).
-   - Register `http_requests_total{method,route,status_class}` (Counter) and `http_request_duration_seconds{method,route}` (Histogram with buckets `[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5]`).
-   - Normalize `route` to matched route patterns (never raw URLs/IDs) to prevent cardinality explosion.
-   - Restrict `/metrics` to internal network / metrics port or bearer token in production.
-3. **Configure Prometheus (`infra/prometheus/prometheus.yml`):**
-   ```yaml
-   global:
-     scrape_interval: 15s
-     evaluation_interval: 15s
-   alerting:
-     alertmanagers:
-       - static_configs:
-           - targets: ["alertmanager:9093"]
-   rule_files:
-     - "/etc/prometheus/rules/*.yml"
-   scrape_configs:
-     - job_name: "prometheus"
-       static_configs: [{ targets: ["localhost:9090"] }]
-     - job_name: "api"
-       metrics_path: /metrics
-       static_configs: [{ targets: ["api:3000"] }]
-     - job_name: "otel-collector"
-       static_configs: [{ targets: ["otel-collector:8889"] }]
-     - job_name: "node"
-       static_configs: [{ targets: ["node-exporter:9100"] }]
+1. **Probes** as in `engineering-contract`: `/health/live` with no I/O; `/health/ready` with every dependency check bounded at 2 s, 503 when a required one fails. Return dependency names and up/down only, no connection errors.
+2. **Metrics:** default runtime metrics, `http_requests_total{method,route,status_class}` and `http_request_duration_seconds{method,route}` with a bucket at the latency SLO (0.3 for the default). Unmatched routes get the label `unmatched`. Count once per response, including errors thrown by handlers. The shipped rules depend on these names.
+3. **Keep `/metrics` private:** do not route it at the edge; add a bearer token if the network is shared.
+4. **Copy** [prometheus.yml](assets/prometheus.yml), [rules/slo.yml](assets/rules/slo.yml), [tests/slo_test.yml](assets/tests/slo_test.yml) to `infra/prometheus/` and [alertmanager.yml](assets/alertmanager.yml) to `infra/alertmanager/`. Set targets from the manifest. Replace `https://example.com/docs/runbooks/` in rules **and** tests with your URL.
+5. **Change the SLO** by changing the `0.001` factor in every alert, then adjust the tests and see them fail before they pass.
+6. **Runbooks:** one heading per alert name in `docs/runbooks/alerts.md`: meaning, first query, mitigation, escalation.
+7. **Heartbeat:** send `Watchdog` to an outside service that alarms when it stops; otherwise a dead Prometheus looks healthy.
+8. **Gate:** copy [check-alert-runbooks.sh](scripts/check-alert-runbooks.sh) and [check-targets.sh](scripts/check-targets.sh) to `scripts/`; `scripts/verify.d/60-alert-rules.sh` runs the first three checks under Verification.
+
+> **STOP - ask first:** before routing real pages to people, sending a test alert to a live channel, reloading or restarting a shared Prometheus, raising retention (cost), or silencing an alert. Never loosen a threshold to stop an alert without the user's decision.
+
+### Brownfield Path
+
+1. Discover:
+   ```bash
+   git grep -nE '/(health|healthz|live|ready|metrics)\b' -- ':!*.lock'
+   git grep -nE 'prom-client|prometheus_client|client_golang|micrometer' -- ':!*.lock'
+   git ls-files | grep -Ei 'prometheus|alertmanager|grafana|servicemonitor'
+   curl -fsS "$PROM_URL/api/v1/status/tsdb" | jq '.data.seriesCountByMetricName[:10]'
    ```
-4. **Author Alerting Rules (`infra/prometheus/rules/slo-alerts.yml`) & Runbooks:**
-   - Define `TargetDown` (`up == 0` for `2m`), `HighErrorRateBurn` (5xx ratio > 2% over `5m` & `1h`), `HighLatencyP95` (histogram_quantile > SLO for `10m`), and `HostDiskAlmostFull` (< 15% free).
-   - Every alert MUST include `severity`, `summary`, and `runbook_url` pointing to `docs/runbooks/alerts.md#<alert-name>`.
+2. Report raw-path labels, unbounded readiness checks, public `/metrics`, alerts without runbooks, alerts that never or always fire.
+3. Keep existing probe paths and metric names; add contract paths beside them, and adapt the recording rules to existing names instead of renaming metrics that dashboards use.
+4. Run new alerts with severity `ticket` for a week before any of them pages.
 
-### Path B: Brownfield
+### Day-to-day
 
-1. **Read-Only Audit:** Inspect existing health endpoints, metric middleware, `prometheus.yml`, and Docker/K8s healthchecks. Report any raw-path labels, missing timeouts in readiness checks, or exposed unauthenticated `/metrics` on public ingresses.
-2. **Incremental Adoption:** Add `/health/live`, `/health/ready`, and `/metrics` without removing legacy `/health`; validate rules with `promtool` before reloading Prometheus (`POST /-/reload`).
+New endpoint: check its `route` label is a template. New service: add a target, then run `check-targets.sh`. After an incident: add or fix one alert and its unit test.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `infra/prometheus/prometheus.yml`, `infra/prometheus/rules/slo-alerts.yml`, `infra/alertmanager/alertmanager.yml`, `docs/runbooks/alerts.md`, service health/metrics routes.
-- **Environment contract (`.env.example`):**
-  ```env
-  METRICS_ENABLED=true
-  METRICS_PATH=/metrics
-  METRICS_AUTH_TOKEN=
-  HEALTH_CHECK_TIMEOUT_MS=2000
-  ALERTMANAGER_WEBHOOK_URL=
-  ```
+- **Owns:** `infra/prometheus/**` (other skills add `rules/<skill>.yml`), `infra/alertmanager/**`, `docs/runbooks/alerts.md`, `scripts/check-targets.sh`, `scripts/check-alert-runbooks.sh`, `scripts/verify.d/60-alert-rules.sh`.
+- **Environment:** `METRICS_AUTH_TOKEN` (blank in `.env.example`), `HEALTH_CHECK_TIMEOUT_MS=2000`. Webhook URLs are secret files under `/run/secrets/`.
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Validate Prometheus config and alert rules with promtool
-docker run --rm --entrypoint promtool \
-  -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
-  prom/prometheus:latest check config /etc/prometheus/prometheus.yml
-
-docker run --rm --entrypoint promtool \
-  -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
-  prom/prometheus:latest check rules /etc/prometheus/rules/slo-alerts.yml
-
-# 2. Verify service probes and metrics format
-curl -fsS http://localhost:3000/health/live
-curl -fsS http://localhost:3000/health/ready
-curl -fsS http://localhost:3000/metrics | grep -E "^(http_requests_total|process_cpu)" | head -n 10
-
-# 3. Verify Prometheus target health
-curl -fsS http://localhost:9090/api/v1/targets | grep -q '"health":"up"' && echo "Scrape targets UP"
+PROM_IMAGE='<verify: prom/prometheus digest>'
+AM_IMAGE='<verify: prom/alertmanager digest>'
+# 1. Config, rules and rule unit tests
+docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/w:ro" "$PROM_IMAGE" check config /w/prometheus.yml
+docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/w:ro" "$PROM_IMAGE" test rules /w/tests/slo_test.yml
+# 2. Alertmanager config
+docker run --rm --entrypoint amtool -v "$PWD/infra/alertmanager:/w:ro" "$AM_IMAGE" check-config /w/alertmanager.yml
+# 3. Every alert has a runbook
+bash scripts/check-alert-runbooks.sh infra/prometheus/rules .
+# 4. Running stack: EVERY expected job is up, not just one
+bash scripts/check-targets.sh http://127.0.0.1:9090 prometheus api node
+# 5. Service (PORT from the manifest). Readiness must turn 503 when a dependency stops
+curl -fsS "http://127.0.0.1:$PORT/health/live"
+curl -fsS "http://127.0.0.1:$PORT/metrics" | grep -E '^http_requests_total\{'
+docker compose stop "$DB_SERVICE"   # local stack only
+test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health/ready")" = 503
+docker compose start "$DB_SERVICE"
 ```
+
+Show the rule tests failing once (change `14.4` to `30`), then restore.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** Prometheus memory spikes due to high-cardinality labels (e.g., `user_id` or unnormalized URLs in `route`).
-  - **Mitigation:** Always use parameterized route templates, cap histogram buckets, and inspect `/tsdb-status` for top cardinality series.
-- **Failure Mode:** Cascading container restarts when DB blips because `/health/live` queries the database.
-  - **Mitigation:** Strictly separate `/health/live` (process-only) from `/health/ready` (dependency-aware).
-- **Rollback:** Disable scrape job in `prometheus.yml`, reload Prometheus, and toggle `METRICS_ENABLED=false` if instrumentation impacts latency.
+- **Cardinality growth:** raw URLs or user IDs in labels. Check `/api/v1/status/tsdb`; fix the label at the source.
+- **Restart loops when the database blips:** liveness does I/O. Move it to readiness.
+- **Alert never fires:** label names differ from the rules, or the ratio has no denominator. Query the recording rule directly.
+- **Rollback:** restore the previous `infra/prometheus` files you changed, run `promtool check config`, then reload. Deleted time series cannot be restored.

@@ -1,0 +1,14 @@
+{
+  "dirs": [".git", ".github", ".gitlab", ".gitea", ".forgejo", ".circleci", ".buildkite", ".woodpecker", ".tekton", ".azuredevops", ".claude", ".claude-plugin", ".codex", ".cursor", ".gemini", ".agents", ".windsurf", ".clinerules", ".roo", ".kiro", ".junie", ".amazonq", ".continue", ".opencode", ".aider", ".husky", ".githooks", ".devcontainer", ".vscode", ".idea", "infra", "terraform", "deploy"],
+  "names": [
+    "CODEOWNERS", "AGENTS.md", "AGENTS.*.md", "CLAUDE.md", "CLAUDE.*.md", "GEMINI.md", "GEMINI.*.md", "copilot-instructions*.md", "*.mdc", ".cursorrules", ".cursorignore", ".cursorindexingignore", ".windsurfrules", ".clinerules*", ".roorules*", ".aider*", ".goosehints", ".mcp.json", "mcp.json", "opencode.json*",
+    "engineering-manifest.json", ".engineering-skills.lock.json", "quarantine.json", "quality-baseline.json", "release-gate*", "*allowlist*.json", "*thresholds*.json",
+    ".gitleaks*", "gitleaks.toml", ".secrets.baseline", ".trivyignore*", "trivy.y*ml", ".oasdiff*", ".semgrep*", ".snyk", ".grype*", ".checkov*", ".tfsec*", ".tflint*", ".hadolint*", ".zizmor*", "zizmor.y*ml", ".bandit", "osv-scanner.toml", ".nsprc", "audit-ci*", "sonar-project.properties", "codecov.y*ml", ".codecov.y*ml", ".eslintignore", ".prettierignore",
+    ".gitlab-ci*", "azure-pipelines*", "bitbucket-pipelines.y*ml", ".travis.y*ml", ".drone.y*ml", ".woodpecker.y*ml", "cloudbuild.y*ml", "buildspec.y*ml", "appveyor.y*ml", "Jenkinsfile*",
+    ".gitattributes", ".gitmodules", ".npmrc", ".yarnrc*", ".pnpmfile.*", "pnpm-workspace.yaml", "bunfig.toml", "lefthook.y*ml", ".lefthook*", ".pre-commit-config.y*ml", ".lintstagedrc*", ".env*", ".envrc", ".netrc", "pip.conf",
+    "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock*", "uv.lock", "poetry.lock", "go.sum", "Cargo.lock"
+  ],
+  "prefixes": ["scripts/verify", "scripts/check-", "scripts/release-gate"],
+  "max_files": 50,
+  "max_changed_lines": 2000
+}

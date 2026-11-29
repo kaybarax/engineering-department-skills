@@ -1,0 +1,137 @@
+# Copy to .github/workflows/deploy-infra.yml. Started by a person; applies exactly the plan that was reviewed.
+# release-gate.yml (deployable-service-contract) first checks that CI is green and that infra-<env> has required reviewers
+# and is limited to the default branch. Required reviewers need a public repository (any plan) or GitHub Enterprise; on
+# other plans the gate refuses and a person applies from their own machine.
+# Plans hold secret values, so they are stored encrypted in every repository. In a public repository the logs are public
+# too: there the plan text exists only inside the encrypted artifact, which the reviewer downloads and decrypts.
+name: deploy-infra
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Terragrunt environment folder
+        required: true
+        type: choice
+        options: [dev, staging, prod]
+      allow_destroy:
+        description: Approved deletions or replacements as unit:address, comma separated (copy from the guard output)
+        default: ""
+        type: string
+permissions: {}
+concurrency:
+  group: deploy-infra-${{ inputs.environment }}
+  cancel-in-progress: false
+env:
+  TG_NON_INTERACTIVE: "true"
+  TG_TF_PATH: tofu
+  TF_VAR_project: ${{ vars.TF_PROJECT }}
+  TG_STATE_BUCKET: ${{ vars.TG_STATE_BUCKET }}
+  TG_STATE_REGION: ${{ vars.TG_STATE_REGION }}
+jobs:
+  gate:
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      environment: infra-${{ inputs.environment }}
+  plan:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: infra-plan
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.10
+          tofu_wrapper: false
+      - run: bash infra/ci/install-terragrunt.sh
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ vars.INFRA_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.TG_STATE_REGION }}
+      - name: Plan
+        env:
+          TARGET: ${{ inputs.environment }}
+          SHOW_PLAN: ${{ github.event.repository.private }}
+        working-directory: infra/terragrunt
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/.plan"
+          if ! terragrunt run --all --working-dir "$TARGET" --out-dir "$GITHUB_WORKSPACE/.plan/bin" \
+            --json-out-dir "$GITHUB_WORKSPACE/.plan/json" -- plan -no-color -input=false >"$GITHUB_WORKSPACE/.plan/plan.txt" 2>&1; then
+            if [ "$SHOW_PLAN" = true ]; then tail -n 100 "$GITHUB_WORKSPACE/.plan/plan.txt"; fi
+            echo "::error::plan failed (in a public repository the output is not printed; run it locally)"
+            exit 1
+          fi
+          if [ "$SHOW_PLAN" = true ]; then cat "$GITHUB_WORKSPACE/.plan/plan.txt"; fi
+      - name: Block unapproved deletions
+        env:
+          ALLOW_DESTROY: ${{ inputs.allow_destroy }}
+        run: bash infra/ci/plan-guard.sh .plan/json
+      - name: Encrypt the plan
+        env:
+          PLAN_PASSPHRASE: ${{ secrets.PLAN_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          : "${PLAN_PASSPHRASE:?set PLAN_PASSPHRASE on the infra-plan environment}"
+          tar -czf plan.tgz -C .plan bin plan.txt
+          gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 \
+            --output plan.tgz.gpg plan.tgz 3<<<"$PLAN_PASSPHRASE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan-${{ inputs.environment }}
+          path: plan.tgz.gpg
+          if-no-files-found: error
+          retention-days: 1
+  apply:
+    needs: [gate, plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # Waits for a reviewer. The gate refused the run if this environment has none.
+    environment: ${{ needs.gate.outputs.environment }}
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.10
+          tofu_wrapper: false
+      - run: bash infra/ci/install-terragrunt.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan-${{ inputs.environment }}
+      - name: Decrypt the plan
+        env:
+          PLAN_PASSPHRASE: ${{ secrets.PLAN_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          : "${PLAN_PASSPHRASE:?set PLAN_PASSPHRASE on this environment}"
+          gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 --output plan.tgz --decrypt plan.tgz.gpg 3<<<"$PLAN_PASSPHRASE"
+          mkdir -p .plan
+          tar -xzf plan.tgz -C .plan bin
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ vars.INFRA_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.TG_STATE_REGION }}
+      # Applies the saved plan. A plan made stale by another change is rejected instead of re-planned.
+      - name: Apply the reviewed plan
+        env:
+          TARGET: ${{ inputs.environment }}
+          SHOW_PLAN: ${{ github.event.repository.private }}
+        working-directory: infra/terragrunt
+        run: |
+          set -euo pipefail
+          log="${RUNNER_TEMP}/apply.txt"
+          code=0
+          terragrunt run --all --working-dir "$TARGET" --out-dir "$GITHUB_WORKSPACE/.plan/bin" -- apply -no-color -input=false >"$log" 2>&1 || code=$?
+          if [ "$SHOW_PLAN" = true ]; then cat "$log"; else grep -E '^(Apply complete|.*Error:)' "$log" || true; fi
+          exit "$code"

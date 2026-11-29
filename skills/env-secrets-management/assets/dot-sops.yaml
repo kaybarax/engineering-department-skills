@@ -1,0 +1,10 @@
+# Copy to .sops.yaml at the repository root. Replace the recipients with your own
+# PUBLIC age keys (age-keygen -y <key-file>). First matching rule wins.
+# path_regex is matched against the INPUT path, so `sops encrypt secrets/prod.env`
+# does not match: use `sops edit <file>.enc.env` or `--filename-override`.
+creation_rules:
+  - path_regex: (^|/)secrets/prod[^/]*\.enc\.(yaml|json|env)$
+    # production: deploy host + offline break-glass key (comma-separated)
+    age: AGE_PUBLIC_KEY_PROD_HOST,AGE_PUBLIC_KEY_BREAK_GLASS
+  - path_regex: (^|/)secrets/[^/]+\.enc\.(yaml|json|env)$
+    age: AGE_PUBLIC_KEY_TEAM

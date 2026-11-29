@@ -1,115 +1,126 @@
 ---
 name: railway-deployment
-description: >-
-  Deploy services, databases, workers, and full-stack apps to Railway using
-  railway.toml config-as-code, Railpack or Dockerfile builds, zero-VPC private
-  networking (*.railway.internal), PR preview environments, Railway CLI, and
-  GitHub Actions.
+description: "Use when deploying services or databases to Railway, writing .railway/railway.ts, migrating off railway.toml or railway.json, private networking between Railway services, or rolling back a Railway deployment."
+license: Apache-2.0
+metadata:
+  department: infrastructure-deployment
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns deployable-service-contract
+  last-verified: "2026-11-29"
 ---
 
 # Railway Deployment
 
 ## Purpose & When to Use
 
-Use this skill when deploying containerized or source-built APIs, gateways, workers, frontends, and managed databases (PostgreSQL, MongoDB, Redis) to **Railway** with reproducible config-as-code (`railway.toml`), private internal networking, automated health checks, and CI-gated GitHub Actions deploys.
+Containers and managed databases on Railway. **`railway.toml` and `railway.json` (config as code) are deprecated**: new services cannot use them, and existing ones stop working on 2027-01-01. The replacement is infrastructure as code in `.railway/railway.ts`.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before authoring configs or workflows, and explicitly report to the user **which architecture and design patterns you are applying and why**.
+MANDATORY: consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
 
-- **Recommended Default Architecture**: **Private-First PaaS Mesh with Public Edge Gateway** — keep databases, caches, and internal microservices strictly on Railway's automatic private network (`*.railway.internal`) and expose only the web app or API gateway on public domains.
-- **Recommended Design Patterns**:
-  - **Configuration as Code (`railway.toml`)**: Version build engine (`RAILPACK` or `DOCKERFILE`), `healthcheckPath`, restart policy, and start commands in Git instead of manual UI clicks.
-  - **Zero-Trust Internal Service Discovery**: Wire inter-service URLs with Railway reference variables (`${{api.RAILWAY_PRIVATE_DOMAIN}}`) rather than public internet URLs.
-  - **Ephemeral PR Environments**: Spin up isolated preview environments on PR open (`railway environment new --copy`) and tear them down on PR close.
+- **Declarative infrastructure with plan and apply**: [railway.ts](assets/railway.ts) describes the project; the plan is approved before it is applied, and the applied plan is the approved one.
+- **Promote by digest**: the workflow takes a commit and an image digest, checks that CI passed and that `<repository>:sha-<commit>` has that digest, and deploys that image. Railway builds nothing.
+- **Private by default**: only the gateway or web service gets a domain.
+- Trade-off: an image source gives up Railway's own builds and GitHub auto-deploy, in exchange for the same bytes in every environment.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology**:
-  - **`standalone` (Default)**: Single service repo (`railway.toml` at root, `Dockerfile` or `railpack.json`, `.github/workflows/deploy-railway.yml`).
-  - **`monorepo` (Optional)**: Per-service `railway.toml` (`apps/<service>/railway.toml`) with Railway Root Directory / Watch Paths configured per service.
-- **Execution Mode**:
-  - **`greenfield`**: Create `railway.toml`, optional `Dockerfile` (with Railway cache mounts) or `railpack.json`, `.github/workflows/deploy-railway.yml`, and PR preview workflow.
-  - **`brownfield`**: Audit existing Railway services for missing `healthcheckPath`, publicly exposed databases, legacy Nixpacks configs, or unversioned dashboard settings; codify into `railway.toml` incrementally.
+- **`standalone` (default)**: `.railway/railway.ts` at the root.
+- **`monorepo`**: one authoring file lists every service. For several repositories in one project use partial ownership (Railway docs, "Multi-repo projects").
+- **`greenfield`**: follow the Greenfield Path. **`brownfield`**: audit first, keep what works, change one thing at a time.
 
 ## Handoff Contract
 
-- **Consumes**: Service `Dockerfile` or build/start commands, `/health/ready` endpoint, `RAILWAY_TOKEN` (scoped Project Token for deploy, or Workspace Token for PR environments), and internal service references.
-- **Produces**: `railway.toml`, `.github/workflows/deploy-railway.yml`, optional `.github/workflows/preview-railway.yml`, and private networking/variable contract.
-- **Next Recommended Skills**: `elysia-api-gateway-bootstrap`, `postgresql-migrations-orm`, `redis-caching-layer`, `env-secrets-management`.
+- **Consumes**: image digest from `deployable-service-contract` (Railway must be able to pull it), `GET /health/ready`.
+- **Produces**: `.railway/railway.ts`, `.github/workflows/deploy-railway.yml`.
+- **Next Recommended Skills**: `postgresql-migrations-orm`, `backup-restore-disaster-recovery`, `cost-budget-alerts`, `dns-domain-cutover`.
 
 ## Prerequisites & Latest-Version Check
 
-Before scaffolding, **verify the latest stable versions on the web** (Railway Docs / npm):
-- `@railway/cli` latest stable version and CLI commands (`railway up --ci`, `railway environment`)
-- **Railpack** (`builder = "RAILPACK"`) current schema (`railpack.json`) vs. `DOCKERFILE` options
+Action SHAs and CLI versions in the asset were looked up on 2026-11-29. Re-check before use: `git ls-remote --tags https://github.com/<owner>/<action>` (use the `^{}` commit of an annotated tag) and `npm view <package> version`. Checked: Railway docs (infrastructure as code, deployment actions, PostgreSQL), `@railway/cli` 5.77.0 `--help`, and the types in the `railway` package 3.19.1.
 
 ## Inputs to Confirm
 
-1. Build engine: **Railpack** (zero-config OCI builder, modern successor to Nixpacks) or custom **Dockerfile** (recommended for strict determinism/monorepos)?
-2. Topology: `standalone` (root) or `monorepo` (per-service `apps/<service>/railway.toml`)?
-3. Public vs. Private services: which services get public domains vs. `*.railway.internal` private-only DNS?
-4. Trigger strategy: Railway native GitHub deploy vs. CI-gated GitHub Actions (`railway up --ci`) + ephemeral PR environments?
+1. Project, environment and service names.
+2. Which services are public.
+3. Image registry visibility. A private registry needs credentials set on the service by a person, and may need a paid plan.
+4. Plan and expected usage cost.
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
 
-1. **Create `railway.toml`** (Config as Code):
-   ```toml
-   [build]
-   builder = "DOCKERFILE" # or "RAILPACK"
-   dockerfilePath = "Dockerfile"
-
-   [deploy]
-   startCommand = "pnpm start"
-   healthcheckPath = "/health/ready"
-   healthcheckTimeout = 30
-   restartPolicyType = "ON_FAILURE"
-   restartPolicyMaxRetries = 3
-   ```
-   - Always configure `healthcheckPath` so Railway verifies readiness before cutting traffic over.
-2. **Optimize Dockerfile (if using `DOCKERFILE`)**:
-   - Declare any needed build-time Railway variables explicitly with `ARG`.
-   - Use Railway-supported BuildKit cache mounts (`RUN --mount=type=cache,id=s/<service-id>-pnpm,target=/root/.local/share/pnpm/store ...`).
-   - Listen on `::` / `0.0.0.0` and `${PORT}` (Railway private networking uses IPv6 + IPv4).
-3. **Wire Private Networking & Reference Variables**:
-   - Keep Postgres, MongoDB, Redis, and internal APIs off public domains.
-   - Reference internal services via `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:${{api.PORT}}` or `${{Postgres.DATABASE_PRIVATE_URL}}`.
-4. **Author `.github/workflows/deploy-railway.yml`**:
-   - Run `lint`, `typecheck`, and `test` gates first.
-   - Use a **scoped Project Token** (`RAILWAY_PRODUCTION_TOKEN`) with `railway up --service <name> --ci` so CI streams logs and fails cleanly on build error.
-   - *(Optional)* Add a `pull_request` workflow using `ghcr.io/railwayapp/cli:latest` and a Workspace Token to create/destroy ephemeral PR environments (`railway environment new pr-${{ github.event.pull_request.number }} --copy <staging-env>`).
+1. **Author.** Install an exact version of the `railway` package as a dev dependency and adapt [railway.ts](assets/railway.ts). It refuses to run without a digest in `IMAGE_REF`. `preserve()` keeps values set in Railway out of Git.
+2. **Databases.** Use `db.env.DATABASE_URL`, which is the private connection. `DATABASE_PUBLIC_URL` exists only while public access is on; keep it off. `DATABASE_PRIVATE_URL` is not a variable of the current template.
+3. **Networking.** Call other services at `<service>.env.RAILWAY_PRIVATE_DOMAIN`. Listen on `::` so private IPv6 works.
+4. **Workflow.** Copy [deploy-railway.yml](assets/deploy-railway.yml). It maps the secret to `RAILWAY_TOKEN`, the name the CLI reads.
+5. **GitHub settings (stop for a yes; a person with admin rights makes them).** Create environments `preview` and `production`. Both: deployment branches set to "selected branches" with only the default branch. `production` also: required reviewers and "prevent self-review". Store the values below per environment. GitHub creates a missing environment silently and without protection, so the shared gate refuses to run without these rules. Required reviewers need a public repository or GitHub Enterprise; on another plan stop and tell the user. Do not remove the check. `release-gate.yml` is shared: copy it from `deployable-service-contract` once, with `scripts/release-gate.sh` and `.github/release-gate.json`. Not verified on GitHub: the workflows were linted and the gate was tested against a stubbed API only; prove it on the first run (Verification).
+   Variables: `SERVICE_NAME`, `RAILWAY_ENVIRONMENT`, `APP_URL` (leave empty for a private service). Secret: `RAILWAY_TOKEN`, a project token, which is limited to one Railway environment; create one per environment.
+6. **Stop for a yes** before the first apply: it creates billed resources. Each production run asks twice, once to show the plan and once to apply it. A plan that deletes something fails on purpose; a person runs it after a backup.
+7. Record target, environments and evidence in `engineering-manifest.json` with the `engineering-contract` script.
 
 ### Brownfield Path
 
-1. **Read-only audit**: Inspect existing Railway settings, `Dockerfile`/`nixpacks.toml`, and public/private domain exposure.
-2. **Conflict report**: Flag publicly exposed DBs, missing `healthcheckPath`, IPv4-only listeners breaking `*.railway.internal` IPv6 DNS, or broad account tokens used for simple deploys.
-3. **Incremental adoption**: Add `railway.toml` with `healthcheckPath`, move internal DB/service calls to `*.railway.internal`, and verify on a staging environment before production.
+```bash
+ls railway.toml railway.json nixpacks.toml .railway 2>/dev/null; grep -rnE 'railway (up|redeploy)|railwayapp/cli|RAILWAY_' .github/workflows
+grep -rnE 'DATABASE_PRIVATE_URL|DATABASE_PUBLIC_URL' --include='*.ts' --include='*.js' --include='.env*' --include='*.toml' . --exclude-dir=node_modules
+```
+With `railway.toml` or `railway.json`, migrate before 2027-01-01, one environment at a time:
+1. `railway config migrate` (preview only), then `railway config migrate --apply` (writes the file, changes nothing in Railway).
+2. `railway config plan` and read it for deletions of volumes or services. **Stop for a yes.**
+3. `railway config migrate cutover` (undo: `railway config migrate undo`), then `railway config apply`.
+4. Delete the old file in a later commit; deleting it first breaks the build.
+
+Keep GitHub auto-deploy until a preview deployment by digest works.
+
+### Day-to-day
+
+Infrastructure change: edit `railway.ts` in a pull request, then dispatch with the running digest. New release: dispatch with the new digest. Migrations: a `preDeploy` command, only if it is safe to run twice; see `database-migration-safety`.
 
 ## Owned Files & Environment Contract
 
-- **Owned Files**: `railway.toml`, optional `railpack.json`, `.github/workflows/deploy-railway.yml`, optional `.github/workflows/preview-railway.yml`.
-- **Environment Contract**:
-  ```dotenv
-  RAILWAY_PRODUCTION_TOKEN=rw_proj_secret  # Scoped Project Token (GitHub Secret)
-  PORT=3000                                # Injected by Railway
-  DATABASE_URL=${{Postgres.DATABASE_PRIVATE_URL}}
-  ```
+`.railway/railway.ts`, `.github/workflows/deploy-railway.yml`.
+
+Names in step 5. `PORT` and `APP_ENV` come from `railway.ts`.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Validate local build/link against Railway project
-railway status
-railway up --service "${SERVICE}" --ci --detach
-
-# Smoke-test public health endpoint
-curl -fsS "https://${RAILWAY_PUBLIC_DOMAIN}/health/ready"
+npx --no-install tsx --version   # must be installed, or the next line proves nothing
+if out=$(IMAGE_REF=bad npx --no-install tsx .railway/railway.ts 2>&1); then echo "FAIL: accepted"; exit 1; fi; grep -q IMAGE_REF <<<"$out"   # refused for the right reason
+npx tsc --noEmit --skipLibCheck --module esnext --moduleResolution bundler --types node .railway/railway.ts
+railway config plan --environment <env> --detailed-exit-code   # read-only: 0 none, 2 pending. Needs a token; ask first
 ```
+```bash
+actionlint .github/workflows/deploy-railway.yml                # exit 0
+gh workflow run deploy-railway.yml --ref <default-branch> -f environment=preview -f commit=$(git rev-parse HEAD) \
+  -f image_digest=sha256:<digest>   # stop for a yes first
+gh run watch --exit-status "$(gh run list --workflow deploy-railway.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+```
+
+Prove the gate can fail before trusting it: dispatch with a commit that has no green CI run, and with `environment=production` while `production` has no reviewers. Both runs must stop in the `gate` job (locally: `node --test <deployable-service-contract>/assets/release-gate.test.mjs`). `railway up` is a deployment, not a check; do not use it here. Afterwards `curl -fsS https://<domain>/health/ready`.
 
 ## Common Failure Modes & Rollback
 
-- **Private networking `ECONNREFUSED` on `*.railway.internal`**: Service bound to `127.0.0.1` or IPv4-only (`0.0.0.0`) when the client resolved IPv6 (`::`)—bind server to `::` (dual-stack) or explicitly set `HOST=::`.
-- **Traffic routed before DB pool is ready**: Missing `healthcheckPath` in `railway.toml`.
-- **Rollback**: Redeploy the previous known-good deployment immediately from the Railway Dashboard (Deployments → Rollback) or via `railway redeploy` / reverting the commit on `main`.
+- **`ECONNREFUSED` on `*.railway.internal`**: the service listens on IPv4 only.
+- **Plan refuses a service**: its Config File path is still set; run the cutover.
+- **Apply rejected as stale**: someone changed the environment; dispatch again for a new plan.
+- **Image pull fails**: registry credentials missing on the service.
+- **Unauthorized**: `RAILWAY_TOKEN` holds an account token or the wrong environment's token.
+
+**Rollback** (stop for a yes): dispatch the workflow with the previous commit and digest. Faster: dashboard, Deployments, the earlier one, Rollback, which restores its image and variables while it is inside the plan's retention. `railway redeploy` repeats the *latest* deployment and is not a rollback. After a dashboard rollback, dispatch the same digest so `railway.ts` and reality agree. Database contents are not undone. Files: `.railway/railway.ts`, `.github/workflows/deploy-railway.yml`.

@@ -1,126 +1,121 @@
 ---
 name: notifications-email-service
-description: >-
-  Build an asynchronous, event-driven email, push, and in-app notification service with provider-agnostic
-  adapters (Resend/Postmark/SES/SMTP, FCM/APNs/Expo), versioned templates, user preferences, idempotency,
-  and webhook bounce/delivery tracking.
+description: "Use when the app must send email, push or in-app notifications, handle bounces, complaints, unsubscribe and preferences, or stop double sends."
+license: Apache-2.0
+metadata:
+  department: ai-agent-platform-services
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns idempotency-durable-operations
+  last-verified: "2026-11-29"
 ---
 
 # Notifications & Email Service
 
 ## Purpose & When to Use
 
-Use this skill to design and implement a dedicated, reliable notification delivery service covering transactional emails (welcome, password reset, receipts, alerts), mobile/web push notifications, and persistent in-app notifications. Decouples slow, rate-limited third-party delivery providers from core API request paths while enforcing idempotency, user opt-out preferences, and bounce/complaint suppression.
+Transactional email, push and in-app messages sent from a queue, with a delivery ledger, suppression, preferences, one-click unsubscribe and verified provider webhooks. Not for campaign tools or the live socket itself (`realtime-websockets-sse`).
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing or modifying files, **explicitly state to the user which architecture and design patterns you are applying and why**, including key trade-offs.
+> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State which patterns you apply and why before writing files.
 
-- **Default Architecture:** **Event-Driven + Hexagonal (Ports & Adapters)** — Domain producers emit typed notification events to a durable queue; the notification service evaluates user preferences and suppression lists, renders versioned templates, and dispatches through provider-agnostic channel ports (`EmailProviderPort`, `PushProviderPort`, `InAppStorePort`).
-- **Recommended Design Patterns:**
-  - **Adapter / Strategy Pattern:** Swap email (Resend, Postmark, AWS SES, Nodemailer/SMTP) and push (FCM, APNs, Expo Push, Web Push) providers via environment config without touching business logic.
-  - **Idempotent Delivery Ledger:** Persist a unique `idempotencyKey` (e.g., `order-receipt:{orderId}:v1`) in a `notification_deliveries` table before invoking external APIs so queue retries never double-email users.
-  - **Circuit Breaker + Exponential Backoff with Jitter:** Fail over or back off cleanly on provider `429`/`5xx` while immediately dead-lettering permanent `4xx` / suppressed recipients.
-  - **Template Method / Registry:** Versioned, typed templates (`react-email` / MJML / Handlebars) validated against a strict `zod` schema per template ID so missing variables fail before enqueue/send.
+- **Event-driven, ports and adapters:** producers emit events; `EmailProviderPort`, `PushProviderPort` and `InAppStorePort` hide vendors. Cost: delivery is asynchronous.
+- **Claim-first delivery ledger:** insert, claim, commit, call, record. This is the only send order ([send-protocol.sql](assets/sql/send-protocol.sql)). It is the set-based form of `runDurable` in `idempotency-durable-operations` for many sends; do not add a second key store around it. Webhook events use `provider_events` as the inbox because their ids are text.
+- **Honest delivery semantics:** exactly-once does not exist across a provider call. With provider idempotency keys (Resend: `Idempotency-Key`, kept 24 hours) retry is safe inside the window, which starts at the first call and is checked **at the claim**; after it, or without keys, a crash leaves `unknown`, which is never resent automatically.
+- **Template registry:** each template has a payload schema, subject, HTML and plain text.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Standalone (Default):** Independent `notifications-service` repo with its own HTTP/webhook server (for in-app inbox API, preference endpoints, and provider delivery/bounce webhooks), queue worker, `Dockerfile`, `.env.example`, and `/health/ready`.
-- **Monorepo (Optional):** `apps/notifications/` (worker + webhook/inbox API) consuming shared event schemas from `packages/contracts/` or `packages/queues/`.
-- **Greenfield Mode:** Scaffolds channel ports, provider adapters + MailHog/Mailpit local dev adapter, typed template registry, delivery/suppression ledger schema, queue consumer, and bounce/complaint webhook handler.
-- **Brownfield Mode:** Run a **read-only discovery audit** first (locate inline `nodemailer`/`resend`/`ses` calls inside HTTP controllers, hardcoded HTML strings, missing unsubscribe links, and lack of bounce handling). Report findings and migrate high-volume/critical emails behind `NotificationDispatcherPort` one template at a time.
+- **Standalone (default):** HTTP (inbox, preferences, webhooks, unsubscribe) plus worker, port 3013. **Monorepo:** `apps/notifications`.
+- **Greenfield:** Mailpit and one template first. **Brownfield:** move one template at a time behind the port.
 
 ## Handoff Contract
 
-- **Consumes:**
-  - Durable job queue (`async-queue-workflow-service`: BullMQ/Redis or pg-boss/PostgreSQL).
-  - Persistent database (`postgresql-migrations-orm` or `mongodb-migrations-seeding`) for delivery logs, in-app inbox, user preferences, and suppression list.
-  - Typed domain events from APIs (`auth.password_reset`, `billing.invoice_paid`, `todo.reminder_due`).
-- **Produces:**
-  - `src/channels/email/*`, `src/channels/push/*`, `src/channels/in-app/*`
-  - `src/templates/*`, `src/ledger/*`, `src/webhooks/provider-events.ts`
-  - `src/worker/notification-consumer.ts`, `Dockerfile`, `.env.example`
-- **Next Recommended Skills:** `async-queue-workflow-service`, `realtime-websockets-sse`, `opentelemetry-observability`, `docker-production-hardening`.
+- **Consumes:** queue (`async-queue-workflow-service`), PostgreSQL 15+, event schemas (`openapi-asyncapi-contracts`).
+- **Produces:** `notifications` schema, adapters, templates, worker, webhook and unsubscribe routes, `rules/notifications-email-service.yml` for `prometheus-metrics-alerting`.
+- **Next Recommended Skills:** `realtime-websockets-sse`, `internationalization`, `dns-domain-cutover`, `deployable-service-contract`.
 
 ## Prerequisites & Latest-Version Check
 
-Before installing packages, **verify the latest stable versions on the web** (npm / PyPI / provider docs):
-- Email adapters: `resend`, `postmark`, `@aws-sdk/client-sesv2`, `nodemailer` (for SMTP / local MailHog or Mailpit)
-- Email templating: `@react-email/components` + `@react-email/render` (or `mjml` / `handlebars`)
-- Push adapters: `firebase-admin` (FCM), `expo-server-sdk`, `web-push`
-- Validation & webhook verification: `zod`, `svix` (if using Resend webhooks) or provider HMAC SDK
+`npm view <package> version` for the chosen ones: `resend`, `postmark`, `@aws-sdk/client-sesv2`, `nodemailer`; `firebase-admin`, `expo-server-sdk`, `web-push`; `sns-validator` (AWS). React Email: use `react-email` and `@react-email/render`; `@react-email/components` is marked deprecated on npm. Local mail: Mailpit; MailHog has had no release since 2020.
 
 ## Inputs to Confirm
 
-1. **Channels required:** Email only, or Email + Push (FCM/Expo/Web Push) + In-App inbox?
-2. **Primary & fallback providers:** Resend, Postmark, AWS SES, or SMTP (plus local MailHog/Mailpit for dev)?
-3. **Template engine:** React Email (TypeScript/JSX), MJML, or Handlebars?
-4. **Compliance & preferences:** Transactional-only, or marketing/digest notifications requiring per-category opt-out and RFC 8058 `List-Unsubscribe-Post` headers?
+1. Channels, provider, sending domain, and who controls its DNS.
+2. Categories, and which are mandatory (security, legal). Marketing needs recorded consent: ask who owns that decision.
+3. Retention for recipient addresses and message content.
+4. Expected volume and provider cost.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Define notification contracts (`src/contracts/notification.ts`):**
-   - Schema-validate `NotificationRequest`: `idempotencyKey`, `tenantId?`, `recipientId`, `channel` (`email | push | in_app`), `category` (`transactional | digest | marketing`), `templateId`, `locale`, `payload`, and `correlationId`.
-2. **Create delivery ledger, preferences & suppression schema (`src/ledger/`):**
-   - `notification_deliveries`: `id`, `idempotency_key` (UNIQUE), `channel`, `template_id`, `recipient`, `provider`, `provider_message_id`, `status` (`queued | sent | delivered | bounced | complained | failed | suppressed`), `attempts`, `last_error`, `created_at`, `updated_at`.
-   - `notification_suppressions`: `address` (UNIQUE), `reason` (`hard_bounce | spam_complaint | manual`), `created_at`.
-   - `in_app_notifications` (if enabled): `id`, `user_id`, `title`, `body`, `action_url`, `read_at`, `created_at`.
-3. **Implement provider-agnostic channel adapters (`src/channels/`):**
-   - Define `EmailProviderPort.send(msg)` with concrete adapters (e.g., `ResendAdapter`, `SesAdapter`, `SmtpAdapter` for local MailHog/Mailpit).
-   - Define `PushProviderPort.send(msg)` handling invalid/expired device tokens by marking them inactive in the device registry.
-4. **Build versioned template registry (`src/templates/`):**
-   - Pair each `templateId` with a `zod` payload schema, subject builder, HTML renderer, and plain-text fallback.
-   - Include `List-Unsubscribe` and `List-Unsubscribe-Post` headers for non-transactional categories.
-5. **Implement idempotent queue consumer (`src/worker/notification-consumer.ts`):**
-   - Check `notification_deliveries` by `idempotencyKey`: if already `sent`/`delivered`/`suppressed`, ack and exit.
-   - Check `notification_suppressions` and user category preferences (always allow mandatory security/transactional emails unless hard-bounced).
-   - Render template, dispatch via adapter, persist `provider_message_id` and `status = 'sent'`.
-   - Classify provider `429`/`5xx`/network timeouts as retryable; `400`/invalid-address as non-retryable (DLQ).
-6. **Add provider webhook receiver (`src/webhooks/provider-events.ts`):**
-   - Verify webhook cryptographic signature (HMAC / Svix) on raw request body before parsing.
-   - Update `notification_deliveries.status` on `delivered`, `bounced`, `complained`; auto-insert hard bounces and spam complaints into `notification_suppressions`.
-7. **Expose health & local dev tooling:**
-   - `/health/live` and `/health/ready` (DB + queue broker reachable).
-   - Wire local dev to MailHog (`SMTP_HOST=localhost`, `SMTP_PORT=1025`, UI `:8025`) or Mailpit so developers never send real emails in dev.
+1. Start Mailpit: [compose.mailpit.yml](assets/compose.mailpit.yml). `APP_ENV` other than `production` uses SMTP to Mailpit; a real provider there also needs every recipient on `EMAIL_ALLOWLIST`. Unset `APP_ENV` sends nothing.
+2. Copy [assets/sql/](assets/sql/) into migrations and run `scripts/test-send-protocol.sh` on the copy.
+3. Request schema: `idempotencyKey`, `tenantId`, `recipientId`, `channel`, `category`, `templateId`, `locale`, `payload`. The address is looked up at send time. Never put tokens or passwords in the queue payload or logs; a reset link is created by the worker.
+4. Adapters return `accepted(id)`, `refused` (429, connection refused: certainly not sent), `permanent` or `ambiguous` (timeout, reset, 5xx). `ambiguous` stays `sending` for the sweeper. SDK retries are off. Run the sweeper (4), suppression (7) and the due list (8) on a timer. `window`: the provider's documented key retention minus one hour, `0 seconds` if it has no keys.
+5. Push: tokens are stored per device; a provider "unregistered" answer deactivates the token.
+6. Webhooks: copy [verify-webhook.mjs](assets/src/verify-webhook.mjs). Verify on raw bytes, store in `provider_events`, answer 2xx, process later. Status only moves forward: a late `delivered` never replaces `bounced` or `complained`. Hard bounce suppresses for all tenants; complaint and unsubscribe per tenant.
 
-### Path B: Brownfield
+| Provider | Authenticity |
+|---|---|
+| Resend | Svix signature, 5-minute tolerance |
+| Postmark | **not signed** ([docs](https://postmarkapp.com/developer/webhooks/webhooks-overview)): HTTP Basic over HTTPS, plus published IP ranges |
+| SES | through SNS: signature version 2, certificate host, exact topic ARN ([docs](https://docs.aws.amazon.com/sns/latest/dg/sns-verify-signature-of-message.html)). **Topics sign with version 1 (SHA-1) by default, which `verifySns` refuses**, so set version 2 first |
 
-1. **Read-only audit:** Grep for direct mail/push SDK calls in API handlers, check for missing `idempotencyKey`, unverified webhooks, and absent bounce suppression.
-2. **Conflict & risk report:** Flag synchronous email calls blocking HTTP responses, missing plain-text fallbacks, and deliverability risks (missing SPF/DKIM/DMARC or bounce suppression).
-3. **Strangler migration:** Introduce `NotificationDispatcherPort` and queue consumer, route new notification types through it first, then migrate legacy inline sends template by template.
+   SES, with approval (it changes the topic), before subscribing the endpoint ([docs](https://docs.aws.amazon.com/sns/latest/dg/sns-verify-signature-of-message-configure-message-signature.html)):
+   ```bash
+   aws sns set-topic-attributes --topic-arn "$SNS_TOPIC_ARN" --attribute-name SignatureVersion --attribute-value 2
+   aws sns get-topic-attributes --topic-arn "$SNS_TOPIC_ARN" --query 'Attributes.SignatureVersion' --output text   # must print 2
+   ```
+   Pending subscription confirmations signed before the change are refused: request the confirmation again.
+7. Unsubscribe: copy [unsubscribe.mjs](assets/src/unsubscribe.mjs). Required for every category that is not mandatory. Route `/api/v1/unsubscribe` is public (and allowed without a token at the gateway), has no cookies, CSRF check, login or redirect; GET never unsubscribes. Both headers must be in the DKIM `h=` list (check a received message).
+8. **Approval stop: DNS.** SPF, DKIM, DMARC records are shown, then applied by the domain owner.
+9. **Approval stop: first real send,** to the user's own address, then to a small share, watching bounce and complaint rates.
+
+### Brownfield Path
+
+```bash
+grep -rnE "nodemailer|resend|postmark|client-ses|sendgrid|firebase-admin|expo-server-sdk" --include='*.ts' --include='*.js' --include='*.py' --include='*.go' . | grep -v node_modules
+grep -rniE "List-Unsubscribe|bounce|complaint" --include='*.ts' --include='*.js' --include='*.py' . | grep -v node_modules
+```
+
+Report: sends inside HTTP handlers, no key, unverified webhooks, no suppression. **Import the provider's existing suppression list before the first send through the new path.** Then one template at a time; never run old and new senders for the same template.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `src/contracts/*`, `src/channels/*`, `src/templates/*`, `src/ledger/*`, `src/worker/notification-consumer.ts`, `src/webhooks/provider-events.ts`, `Dockerfile`, `.env.example`.
-- **Environment variables:**
-  - `NOTIFICATION_EMAIL_PROVIDER` (`smtp | resend | postmark | ses`), `EMAIL_FROM_ADDRESS`, `EMAIL_REPLY_TO`
-  - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` (or `RESEND_API_KEY` / `POSTMARK_SERVER_TOKEN` / AWS SES creds)
-  - `EMAIL_WEBHOOK_SECRET`, `PUSH_PROVIDER` (`fcm | expo | webpush | noop`)
-  - `DATABASE_URL`, `QUEUE_REDIS_URL`, `PORT` (default `3004`)
+`src/notifications/**` (or `apps/notifications/**`), its migrations, its `.env.example` block.
+`NOTIFICATION_EMAIL_PROVIDER` (`smtp` default, `resend`, `postmark`, `ses`), `EMAIL_FROM_ADDRESS`, `EMAIL_REPLY_TO`, `EMAIL_ALLOWLIST`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, provider key, `EMAIL_WEBHOOK_SECRET`, `UNSUBSCRIBE_SECRET` (32+ bytes), `UNSUBSCRIBE_BASE_URL`, `SNS_TOPIC_ARN` (SES), `PUSH_PROVIDER`; contract names `APP_ENV`, `DATABASE_URL`, `QUEUE_REDIS_URL`, `PORT` (3013).
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Run unit & template snapshot tests + idempotency tests
-pnpm typecheck && pnpm test
-
-# 2. Local dev end-to-end test against MailHog/Mailpit
-# Enqueue a test email and verify delivery via MailHog API
-curl -sf http://localhost:8025/api/v2/messages | jq '.total'
-
-# 3. Verify webhook signature rejection on tampered payload (expect 401/400)
-curl -i -X POST http://localhost:3004/webhooks/email \
-  -H "Content-Type: application/json" -d '{"type":"email.bounced"}'
-
-# 4. Health check
-curl -sf http://localhost:3004/health/ready
+bash <skill-dir>/scripts/test-send-protocol.sh <migrations-dir>     # duplicates, parallel claims, crash, key window, refusals, suppression
+node --test src/notifications/notifications.test.mjs                # tampered, replayed, wrong key, forged unsubscribe
+curl -sf 'http://127.0.0.1:8025/api/v1/search?query=subject:smoke-1' | jq -e '.messages_count == 1'   # after enqueuing smoke-1 twice
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:3013/api/v1/webhooks/email -d '{}'        # must print 401
+curl -sf http://127.0.0.1:3013/health/ready
 ```
+
+`notifications.test.mjs` is [shipped](assets/src/notifications.test.mjs). Its tampered case signs a body correctly and then changes one field; an unsigned request alone does not test a signature.
 
 ## Common Failure Modes & Rollback
 
-- **Duplicate emails on worker restart:** Caused by sending before recording `idempotencyKey` or lacking a `UNIQUE` DB constraint. Always insert a `pending` ledger row with `ON CONFLICT DO NOTHING` before calling the provider.
-- **Domain reputation damage:** Never retry hard bounces or continue emailing users who filed spam complaints; enforce `notification_suppressions` check before every send.
-- **Leaking real emails in staging/dev:** Default `NOTIFICATION_EMAIL_PROVIDER=smtp` pointing to MailHog/Mailpit, or enforce an `EMAIL_ALLOWLIST_DOMAINS` guard in non-production environments.
-- **Rollback:** Pause the notification queue worker, revert the service/template deployment, inspect failed deliveries in `notification_deliveries` / DLQ, and replay safely using preserved `idempotencyKey`s.
+- **Rows stuck in `unknown`:** look the message up at the provider by delivery id, then set the status by hand with approval.
+- **Unsubscribe clicked by scanners:** something unsubscribes on GET. Use the shipped handler.
+- **One-click button missing in clients:** DKIM does not cover the headers, or the URL is not HTTPS.
+- **Rollback:** stop the worker, redeploy the previous image, keep all tables, restart. Sent mail cannot be recalled. Keep old `UNSUBSCRIBE_SECRET` values accepted, and keep serving unsubscribe paths that sent mail already contains.

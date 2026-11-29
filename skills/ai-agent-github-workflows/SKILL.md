@@ -1,127 +1,131 @@
 ---
 name: ai-agent-github-workflows
-description: >-
-  Configure autonomous Spec-to-PR, PR-review-fix loop, PR-Agent review, and guarded auto-merge GitHub Actions
-  workflows with label triggers, concurrency guards, kill switches, and required-check verification.
+description: "Use when an AI agent should turn GitHub issues into pull requests, fix review comments, review diffs or merge with guards in Actions, or when existing agent workflows need a security check."
+license: Apache-2.0
+metadata:
+  department: ai-agent-platform-services
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns github-app-agent-sandboxing
+  last-verified: "2026-11-29"
 ---
 
 # AI Agent GitHub Workflows
 
 ## Purpose & When to Use
 
-Use this skill to add safe, auditable AI-agent automation to a GitHub repository: converting structured issue specs into pull requests (**Spec-to-PR**), running automated code review (**PR-Agent** via hosted API or local Ollama self-hosted runner), executing a **Review-and-Fix loop** on review comments or CI failures, and enabling an opt-in **Guarded Auto-Merge** workflow backed by a global kill switch and commit-SHA check verification.
+Add an agent to a GitHub repository without giving text from issues, comments or pull requests a path to secrets or the default branch. Covers issue to draft pull request, bounded fix rounds, read-only review, and a human-approved merge. Off by default. Copy the shipped files; do not write your own versions. Threats and the control for each: [threat model](references/threat-model.md).
+
+Not for: ordinary CI (`github-actions-ci-cd`), repository settings as code (`github-iac-governance`).
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing or modifying files, **explicitly state to the user which architecture and design patterns you are applying and why**, including key trade-offs.
+> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State which patterns you apply and why before writing files.
 
-- **Default Architecture:** **Event-Driven State Machine (GitHub Events + Label Gates)** — Each workflow stage (`spec` → `PR` → `review` → `fix` → `merge`) is decoupled and driven by explicit GitHub events, labels, and repository variables rather than monolithic unbounded scripts.
-- **Recommended Design Patterns:**
-  - **Guard / Policy Gate Pattern:** Every autonomous action is gated by explicit opt-in labels (`agent:spec`, `agent:ready`, `agent:fix`, `agent:auto-merge`), bot-loop exclusion (`sender.type != 'Bot'`), and repository-level kill switches (`AGENT_AUTOMERGE_ENABLED`, `PR_AGENT_LOCAL_OLLAMA_ENABLED`).
-  - **Idempotent Concurrency Group Pattern:** Scope `concurrency.group` per issue or PR number (`cancel-in-progress: false` for coder/fix runs so in-flight commits are not corrupted; `cancel-in-progress: true` for read-only review runs on new pushes).
-  - **Least-Privilege Permission Scoping:** Declare minimal `permissions:` per workflow; isolate `pull_request_target` strictly to metadata/check inspection without checking out untrusted fork code.
-  - **Template Method (Prompt Assembly):** Assemble agent prompts deterministically from repo instructions (`AGENTS.md`, `CLAUDE.md`) + live issue/PR JSON so behavior stays consistent across coder backends (OpenHands, Claude Code Action, Codex Action, etc.).
+- **Privilege separation pipeline:** `gate` reads and decides; `agent` has the model key in a proxy and no write token; `publish` has a write token and runs nothing the agent wrote. No job holds both untrusted execution and write access. Cost: more jobs, slower than one step.
+- **Policy gate, default deny:** any unknown event, failed lookup or odd value denies.
+- **Adapter:** the agent is one script (`agent-entrypoint`) behind a fixed file contract: `/input/task.md` in, `/work` edited, `/out/summary.md` out. Changing agent or model changes that script and variables, not the workflows. CI stays separate: CI rule changes do not touch these files.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Standalone (Default):** Configured at the repository root (`.github/workflows/`, `.github/ISSUE_TEMPLATE/`, `docs/agent-workflow.md`) for an independent service repository.
-- **Monorepo (Optional):** Same root `.github/` workflows, with prompt constraints and `REQUIRED_CHECKS` aligned to workspace-aware CI (e.g., affected lint/typecheck/test jobs and package-manager rules).
-- **Greenfield Mode:** Scaffolds the issue template, all four workflows (`agent-spec-to-pr.yml`, `agent-fix-pr.yml`, `pr-agent.yml`, `agent-automerge.yml`), repository label manifest, and `docs/agent-workflow.md` with auto-merge disabled by default.
-- **Brownfield Mode:** Run a **read-only audit** first (inspect existing `.github/workflows/`, branch protection rules, required status check names, existing labels, and `AGENTS.md`). Report naming collisions or unsafe `pull_request_target` patterns before adding workflows incrementally (start with Spec-to-PR + Fix loop; leave Auto-Merge off until proven reliable).
+- **Standalone (default):** files at the repository root.
+- **Monorepo:** same files; extend `protected-paths.json` and the image's toolchain.
+- **Greenfield:** install with both switches off, then enable one mode at a time.
+- **Brownfield:** audit first. Existing agent workflows are replaced only after the user has seen the findings.
 
 ## Handoff Contract
 
-- **Consumes:**
-  - Existing CI workflow check names (from `ci-cd-github-actions` or existing `.github/workflows/ci*.yml`), security checks (e.g., CodeQL), and repo instructions (`AGENTS.md`).
-- **Produces:**
-  - `.github/ISSUE_TEMPLATE/agent-spec.yml`
-  - `.github/workflows/agent-spec-to-pr.yml`
-  - `.github/workflows/agent-fix-pr.yml`
-  - `.github/workflows/pr-agent.yml`
-  - `.github/workflows/agent-automerge.yml`
-  - `docs/agent-workflow.md`
-- **Next Recommended Skills:** `ci-cd-github-actions`, `husky-security-hooks`, `engineering-docs-adr-runbooks`.
+- **Consumes:** the App, environments and sandbox from `github-app-agent-sandboxing`; check names from `github-actions-ci-cd`.
+- **Produces:** the files under Owned Files.
+- **Next Recommended Skills:** `github-iac-governance`, `code-review-workflow`, `supply-chain-security`.
 
 ## Prerequisites & Latest-Version Check
 
-Before writing workflow files, **verify the latest stable versions and pinned commit SHAs on the web** (GitHub Marketplace / releases):
-- `actions/checkout`, `actions/setup-python` (or runtime setup actions)
-- Coder agent action (e.g., `All-Hands-AI/openhands-github-action`, `anthropics/claude-code-action`, or chosen runner)
-- Review agent package/action (e.g., `pr-agent` / Qodo Merge CLI or GitHub Action)
-- Confirm `gh` CLI and `jq` availability on target runners (`ubuntu-latest` or self-hosted runner).
+- `github-app-agent-sandboxing` finished: App installed, sandbox test passing.
+- Action SHAs in the assets were looked up on 2026-11-29. Re-check with `git ls-remote --tags https://github.com/<owner>/<action>` and review the diff before moving a pin.
+- **CI must be safe for agent code.** An agent branch is a same-repository branch, so `pull_request` workflows run agent-written code before a human reads it. Those workflows need `permissions: contents: read`, no secrets and no self-hosted runner. Deploy jobs need environments limited to the default branch.
+- Push and pull request creation use the App token. With the built-in `GITHUB_TOKEN`, `pull_request` runs now start in an approval-required state and other activity starts nothing ([GitHub docs](https://docs.github.com/en/actions/concepts/security/github_token)), and a merge made with it starts no workflows on the default branch.
 
 ## Inputs to Confirm
 
-1. **Coder agent backend:** OpenHands (`OPENHANDS_API_KEY`), Claude Code Action, Codex, or custom CLI?
-2. **PR review mode:** Hosted LLM API, local Ollama on a self-hosted runner (specify runner labels and model), or skip PR-Agent?
-3. **Required checks for auto-merge:** Exact GitHub check-run names that must succeed on the current `headRefOid` before squash-merging.
-4. **Trust boundary:** Is the repository private or public? (Public repos MUST restrict triggers to maintainers/collaborators and never execute untrusted fork code on self-hosted runners.)
+1. Which modes: spec, fix, review, merge? Start with review or spec on one low-risk issue.
+2. Model, request limit, runs per day. **State the worst-case cost** (requests per run x runs per day x price of the byte and token limits) and get a yes.
+3. Exact required check names.
+4. Public or private repository, and who has write access: every writer can start the agent.
+5. One approver or two (`required_approving_review_count`).
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Create standard repository labels** (document or provision via `gh label create`):
-   - `agent:spec` (identifies an implementation spec issue)
-   - `agent:ready` (authorizes the coder agent to start)
-   - `agent:fix` (triggers the fix-loop agent on a PR)
-   - `agent:auto-merge` (opts a PR into guarded auto-merge)
-   - `review-this` (manual review trigger)
-2. **Add the structured issue template (`.github/ISSUE_TEMPLATE/agent-spec.yml`):**
-   - Auto-apply `agent:spec` (optionally `agent:ready` only when team wants immediate execution).
-   - Require concrete fields: **Goal**, **Acceptance Criteria**, **Scope (In/Out)**, **Required Tests**, and optional **Notes**.
-3. **Create Spec-to-PR workflow (`.github/workflows/agent-spec-to-pr.yml`):**
-   - Trigger on `issues: [opened, labeled]` and `workflow_dispatch` (`issue_number`, `max_iterations`).
-   - Gate job with `contains(labels, 'agent:spec') && contains(labels, 'agent:ready') && issue.pull_request == null` (plus `author_association` check on public repos).
-   - Use `concurrency: { group: agent-spec-${{ issue_number }}, cancel-in-progress: false }`.
-   - Fetch issue JSON via `gh issue view`, assemble `/tmp/agent-prompt.md` referencing `AGENTS.md`, enforce scope/test constraints (never modify secrets or prod infra unless explicitly requested), invoke the coder agent action, and post a completion comment (`if: always()`).
-4. **Create PR Review-and-Fix loop workflow (`.github/workflows/agent-fix-pr.yml`):**
-   - Trigger on `pull_request: [labeled]` (`agent:fix`), `issue_comment: [created]` (body contains `@agent-fix` on a PR), and `workflow_dispatch` (`pr_number`).
-   - Fetch PR metadata, comments, reviews, and `statusCheckRollup` via `gh pr view`.
-   - Instruct the agent to apply minimal fixes, add missing test coverage, push to `headRefName`, and reply with changes/checks run — **never merge the PR** and push back in a comment if feedback is unsafe.
-5. **Create PR-Agent review workflow (`.github/workflows/pr-agent.yml`):**
-   - Trigger on `pull_request: [opened, reopened, ready_for_review, synchronize, review_requested]` and `issue_comment: [created]` (slash commands `/describe`, `/review`, `/improve`, `/ask`, `/update_changelog`, `/add_docs`).
-   - Gate behind a repository variable (e.g., `vars.PR_AGENT_LOCAL_OLLAMA_ENABLED == 'true'`) and `github.event.sender.type != 'Bot'`.
-   - For self-hosted local Ollama: verify `http://localhost:11434/api/tags` and model presence before creating an isolated `$RUNNER_TEMP/pr-agent-venv` and running `pr-agent`.
-6. **Create Guarded Auto-Merge workflow (`.github/workflows/agent-automerge.yml`):**
-   - Trigger on `pull_request_target: [labeled, ready_for_review, synchronize, reopened]` (NEVER checkout PR code in this job) and `workflow_dispatch` (`pr_number`).
-   - Require global kill switch `vars.AGENT_AUTOMERGE_ENABLED == 'true'` AND `agent:auto-merge` label (or manual dispatch).
-   - Verify via `gh pr view` and `gh api repos/$REPO/commits/$HEAD_SHA/check-runs`: PR is `OPEN`, `isDraft == false`, and every check in `REQUIRED_CHECKS` has `status == "completed"` and `conclusion == "success"` on the exact current `headRefOid`.
-   - Only then run `gh pr merge "$PR_NUMBER" --squash --delete-branch`.
-7. **Document operations (`docs/agent-workflow.md`):** Document required secrets, optional variables, label lifecycle, self-hosted runner security warnings, and rollback/kill-switch instructions.
+1. Audit the current workflows: `bash <skill-dir>/scripts/audit-workflows.sh .github/workflows`. Fix or get a written decision on each hit.
+2. Copy [assets/agent/](assets/agent/) to `.github/agent/`, the sandbox folder of `github-app-agent-sandboxing` to `.github/agent/sandbox/`, [agent.yml](assets/workflows/agent.yml) and [agent-merge.yml](assets/workflows/agent-merge.yml) to `.github/workflows/`, and [agent-spec.yml](assets/ISSUE_TEMPLATE/agent-spec.yml) to `.github/ISSUE_TEMPLATE/`.
+3. Add project paths to `protected-paths.json` (migrations, auth, billing, build scripts, lint and test configuration). Names and directories match at any depth and in any case. Never shorten the shipped lists to make a patch pass.
+4. Protect the control files: add `/.github/` and the approval files named in `engineering-contract` to `CODEOWNERS`.
+5. **Approval stop: repository settings.** Show and then apply: [ruleset.json](assets/ruleset.json) with the check name filled in (`gh api --method POST repos/OWNER/REPO/rulesets --input ruleset.json`); the App must not be a bypass actor. The ruleset is the enforcement; `merge-guard.mjs` is a second check.
+6. **Approval stop: environments and secrets.** `agent-run` holds `AGENT_MODEL_API_KEY`; `agent-publish` and `agent-merge` hold `AGENT_APP_PRIVATE_KEY`. Limit all three to the default branch. A person enters the values. Delete any repository-level copy.
+7. Create labels `agent:spec`, `agent:ready`, `agent:merge`, and variables below with `AGENT_ENABLED=false`, `AGENT_MERGE_ENABLED=false`.
+8. Open a pull request with the files. After merge, **approval stop:** set `AGENT_ENABLED=true`, run one test issue, read the log, set it back to `false` until the user accepts the result.
 
-### Path B: Brownfield
+### Brownfield Path
 
-1. **Read-only audit:** Inspect existing `.github/workflows/*.yml`, branch protection rules, and CI check names (`gh api repos/:owner/:repo/branches/main/protection` if accessible).
-2. **Conflict & security report:** Flag mismatched check names, conflicting label names, public-repo fork exposure, or missing `AGENTS.md` guardrails.
-3. **Incremental rollout:** Add `agent-spec.yml` + `agent-spec-to-pr.yml` + `agent-fix-pr.yml` first, test on a low-risk docs/test spec, then enable `pr-agent.yml`, and only enable `AGENT_AUTOMERGE_ENABLED=true` after multiple clean agent PRs.
+1. Run the audit script, then `gh api repos/OWNER/REPO/rulesets`, `gh api repos/OWNER/REPO/environments`, `gh secret list`, `gh variable list`, `gh label list`. Read only.
+2. Report, highest first: comment triggers without an author check; agent steps holding a write token or secrets; `pull_request_target` that checks out pull request code; merge without `--match-head-commit`; approvals that survive a push; unpinned actions.
+3. **Dangerous workflow found:** propose `gh workflow disable <file>` at once and wait for a yes.
+4. Install beside the old files with switches off, move one mode at a time, then remove the old file in its own change.
+
+### Daily use
+
+- Start: a maintainer opens or restates the issue with the template and adds `agent:ready`. The issue author and the labeller both need write access.
+- Fix: a writer comments `@agent-fix` as the first line on an agent pull request. Review: `@agent-review` on any same-repository pull request.
+- Merge: mark ready, review, approve, add `agent:merge`, then run `agent-merge` with the number and the full SHA you reviewed.
+- Rejected patch: read the reason. A person makes protected-path changes.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `.github/ISSUE_TEMPLATE/agent-spec.yml`, `.github/workflows/agent-spec-to-pr.yml`, `.github/workflows/agent-fix-pr.yml`, `.github/workflows/pr-agent.yml`, `.github/workflows/agent-automerge.yml`, `docs/agent-workflow.md`.
-- **GitHub Secrets & Variables:**
-  - Secrets: `OPENHANDS_API_KEY` (or chosen coder provider key); built-in `GITHUB_TOKEN`
-  - Variables: `AGENT_AUTOMERGE_ENABLED` (default unset/`false`), `PR_AGENT_LOCAL_OLLAMA_ENABLED` (default `false`)
+`.github/agent/**`, `.github/workflows/agent.yml`, `.github/workflows/agent-merge.yml`, `.github/ISSUE_TEMPLATE/agent-spec.yml`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AGENT_ENABLED`, `AGENT_MERGE_ENABLED` | off | kill switches; only the exact text `true` is on |
+| `AGENT_APP_CLIENT_ID`, `AGENT_APP_LOGIN` | required | App client ID; `<slug>[bot]` |
+| `AGENT_MODEL_ALLOWLIST` | required | comma list; the first is used |
+| `AGENT_MAX_RUNS_PER_DAY`, `AGENT_MAX_FIX_ROUNDS` | 10, 3 | counted from `agent-run` deployments and commit trailers |
+| `AGENT_MAX_REQUESTS`, `AGENT_MAX_OUTPUT_TOKENS`, `AGENT_MAX_TOTAL_BYTES` | 100, 16000, 20000000 | enforced by the proxy, per run |
+| `AGENT_MAX_TURNS`, `AGENT_MAX_BUDGET_USD` | 40, 5 | agent CLI limits (a client-side estimate, not the hard limit) |
+| `AGENT_REQUIRED_CHECKS` | required for merge | check run names; commit statuses do not count |
+| `AGENT_REQUIRED_CHECKS_APP_ID` | 15368 (GitHub Actions) | app that must have produced them (`gh api repos/OWNER/REPO/commits/SHA/check-runs --jq '.check_runs[]|[.name,.app.id]'`); keep equal to `integration_id` in the ruleset |
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Lint GitHub Actions YAML (actionlint if installed)
-actionlint .github/workflows/agent-*.yml .github/workflows/pr-agent.yml
-
-# 2. Verify required labels exist
-gh label list --search "agent:"
-
-# 3. Verify kill switches default to disabled before first run
-gh variable list
-
-# 4. Dry-run Spec-to-PR on a low-risk test issue via workflow_dispatch
-gh workflow run agent-spec-to-pr.yml -f issue_number=<TEST_ISSUE_NUMBER> -f max_iterations=15
+actionlint .github/workflows/agent.yml .github/workflows/agent-merge.yml
+zizmor --offline .github/workflows/agent.yml .github/workflows/agent-merge.yml   # expected: one finding, the issue_comment trigger; the gate is its control
+node --test .github/agent/agent.test.mjs          # 102 hostile-input tests
+bash <github-app-agent-sandboxing>/scripts/test-sandbox.sh .github/agent/sandbox
+bash <skill-dir>/scripts/audit-workflows.sh .github/workflows   # its own tests: node --test <skill-dir>/scripts/audit-workflows.test.mjs
+gh api repos/OWNER/REPO/rulesets --jq '.[] | "\(.name) \(.enforcement)"'
 ```
+
+Then on the real repository, with the user's yes, prove each refusal: a comment from an account without write access (gate denies), a spec asking for a workflow edit (publish rejects), a push after approval (merge refuses), `AGENT_ENABLED=false` (nothing runs). Record the run URLs. Tests with mocked APIs do not replace this.
 
 ## Common Failure Modes & Rollback
 
-- **Infinite agent comment loops:** Always guard `issue_comment` triggers with `github.event.sender.type != 'Bot'` and explicit command prefixes (`@agent-fix`, `/review`).
-- **Stale check runs causing bad auto-merge:** Always query `/commits/$head_sha/check-runs` for the current `headRefOid` and sort by `completed_at` — never trust PR-level summary status alone.
-- **Self-hosted runner compromise on public repos:** Never run `pull_request` or `issue_comment` from untrusted forks on a self-hosted runner; restrict to private repos or require maintainer approval.
-- **Immediate rollback / kill switch:** Set `AGENT_AUTOMERGE_ENABLED=false` and `PR_AGENT_LOCAL_OLLAMA_ENABLED=false` via `gh variable set`, or disable the workflow in GitHub Actions UI (`gh workflow disable agent-spec-to-pr.yml`).
+- **"fork pull requests are never run":** intended. A maintainer moves the change to a same-repository branch after reading it.
+- **CI does not start on the agent pull request:** it was pushed with `GITHUB_TOKEN`, not the App token.
+- **Required check missing:** the name differs or the check is posted by another app. Fix the name; do not remove the rule.
+- **Suspected injection or odd run:** set both switches to `false`, cancel runs, rotate the model key and the App key, keep the logs, follow `incident-response-postmortem`.
+- **Rollback:** switches off, `gh workflow disable agent.yml agent-merge.yml` one at a time, then revert only the owned paths. Merged commits and pushed branches are not undone by this.

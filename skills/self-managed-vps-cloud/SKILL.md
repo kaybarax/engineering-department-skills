@@ -1,119 +1,120 @@
 ---
 name: self-managed-vps-cloud
-description: >-
-  Provision a provider-agnostic, hardened Linux VPS baseline (Ubuntu/Debian)
-  with Docker Compose, automatic TLS via Caddy or Traefik, private Docker
-  networks, zero public database ports, UFW firewall, fail2ban, and automated
-  backups for Hetzner, DigitalOcean, Linode, Vultr, or bare-metal servers.
+description: "Use when setting up, hardening or deploying to your own server or VPS (Hetzner, DigitalOcean, Linode, bare metal): SSH, firewall, Docker, HTTPS, backups, or being afraid of locking yourself out."
+license: Apache-2.0
+metadata:
+  department: infrastructure-deployment
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns deployable-service-contract
+  last-verified: "2026-11-29"
 ---
 
-# Self-Managed VPS Cloud Baseline
+# Self-Managed VPS
 
 ## Purpose & When to Use
 
-Use this skill when deploying standalone services or a full microservice stack onto a self-managed Linux VPS (Hetzner Cloud, DigitalOcean Droplets, Linode/Akamai, Vultr, OVH, or bare-metal) without cloud lock-in or managed Kubernetes overhead. Delivers a repeatable, security-hardened host baseline with automatic Let's Encrypt TLS, private internal networking, automated backups, and zero-downtime container updates.
+One or a few Ubuntu or Debian servers running containers behind Caddy: hardened without lockout, deployed by digest, backed up off-site. Trade-off: one machine is one failure domain, and patching is your job.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before writing host or Compose configs, and explicitly report to the user **which architecture and design patterns you are applying and why**.
+MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and report which patterns you apply and why.
 
-- **Recommended Default Architecture**: **Hardened Single-Node / Multi-Node Edge-Terminated Container Host** — expose only ports `80`/`443` (and hardened SSH) to the internet; terminate TLS automatically at the reverse proxy (Caddy or Traefik) and keep all application containers and databases on isolated internal Docker networks with **zero public database ports**.
-- **Recommended Design Patterns**:
-  - **Defense-in-Depth Perimeter**: Combine cloud firewall + host `UFW` + SSH key-only auth + `fail2ban` + Docker `internal: true` data networks.
-  - **Automatic ACME Edge Proxy**: Use Caddy (simplest `Caddyfile`) or Traefik (label-driven service discovery) for zero-touch HTTPS certificates and renewals.
-  - **Immutable Release & Rollback**: Deploy versioned images (`<registry>/<service>:<sha>`) via `docker compose pull && docker compose up -d --remove-orphans`, preserving the previous image tag for instant rollback.
-  - **3-2-1 Automated Off-Site Backups**: Schedule compressed DB dumps encrypted and shipped to S3-compatible object storage (Backblaze B2, Cloudflare R2, Hetzner Object Storage, or S3) via `restic` or `rclone`.
+- **Defence in depth**: provider firewall, host firewall, key-only SSH, private data network, loopback by default for published ports.
+- **Commit-confirm**: access changes undo themselves unless confirmed from a new session.
+- **Immutable release**: image by digest, previous digest kept for rollback.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology**:
-  - **`standalone` (Default)**: `infra/vps/` inside a service repo (or a dedicated `vps-stack` repo) deploying one or more independent container images pulled from GHCR/Docker Hub.
-  - **`monorepo` (Optional)**: Placed under `infra/vps/` deploying all workspace services on one or more VPS nodes via Docker Compose.
-- **Execution Mode**:
-  - **`greenfield`**: Generate cloud-init / bootstrap hardening script (`bootstrap-vps.sh`), `docker-compose.prod.yml`, `Caddyfile` (or `traefik.yml`), backup script/systemd timer, and SSH deploy workflow.
-  - **`brownfield`**: Run a read-only SSH audit (`ufw status`, `ss -tulpn`, `docker ps`, `/etc/ssh/sshd_config`). Report exposed DB ports (`5432`, `27017`, `6379`), root SSH password login, or missing backups; harden incrementally without locking out active SSH sessions.
+- **standalone** (default) and **monorepo**: `infra/vps/` with one Compose stack.
+- **greenfield**: new server. **brownfield**: `audit` first; keep the existing edge and paths.
+- **Edge**: Caddy owns 80/443 here. If the manifest already records another edge (`nginx-reverse-proxy`, Traefik), keep that one and drop the `edge` service.
 
 ## Handoff Contract
 
-- **Consumes**: VPS IP/hostname, domain name(s) + DNS A/AAAA records, container image URIs, service ports & `/health/ready` paths, and off-site backup bucket credentials.
-- **Produces**: `infra/vps/bootstrap-vps.sh` (or `cloud-init.yaml`), `infra/vps/docker-compose.prod.yml`, `infra/vps/Caddyfile` (or Traefik config), `infra/vps/backup.sh`, `infra/vps/deploy.sh`, and `.env.prod.example`.
-- **Next Recommended Skills**: `nginx-reverse-proxy`, `terraform-terragrunt-iac`, `ci-cd-github-actions`, `docker-compose-local-stack`.
+- **Consumes**: server address, domain, image digest from `deployable-service-contract`, backup target.
+- **Produces**: `infra/vps/*`, hardened host, verification output, manifest entries (`edge`, ports, digest).
+- **Next Recommended Skills**: `dns-domain-cutover`, `backup-restore-disaster-recovery`, `prometheus-metrics-alerting`, `cost-budget-alerts`.
 
 ## Prerequisites & Latest-Version Check
 
-Before generating scripts or configs, **verify the latest stable versions on the web**:
-- Ubuntu LTS (24.04) or Debian Stable (12) official Docker CE repository install instructions
-- `caddy:<latest>-alpine` (or `traefik:<latest>`) official Docker image tags
-- `restic` / `rclone` latest stable versions for encrypted off-site backups
+Ubuntu 22.04+ or Debian 12+; an SSH key held by a person; the pinned images in the Compose file re-checked. Three host facts this skill is built around:
+
+- **Ubuntu 22.10+ starts sshd from `ssh.socket`.** The listening port is generated from `sshd_config` on `daemon-reload`. Changing `Port` and reloading `ssh.service` does nothing; closing 22 then locks you out. Several quick restarts also trip systemd's start limit and leave no sshd.
+- **sshd keeps the first value it reads.** cloud-init writes `50-cloud-init.conf`, so a `99-` file loses. The script uses `00-`.
+- **Docker publishes ports past UFW.** Do not publish databases. The script also makes unaddressed ports bind to loopback.
 
 ## Inputs to Confirm
 
-1. Provider & OS (e.g., Hetzner / DigitalOcean / bare-metal running Ubuntu 24.04 or Debian 12)?
-2. Edge proxy preference: **Caddy** (default, minimal config, automatic HTTPS) or **Traefik** (label-driven)?
-3. Domains to route (e.g., `app.example.com`, `api.example.com`) and services/images to deploy?
-4. Off-site backup target (S3, Cloudflare R2, Backblaze B2, Hetzner Storage Box)?
+1. Provider, OS, address, and the **recovery path**: web console or rescue mode, tested, with a working login. No recovery path, no access changes.
+2. Operator's public key and fixed address, if any. 3. Domain and images. 4. Backup storage and where the second copy of the backup password lives. 5. Expected monthly cost.
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
 
-1. **Author idempotent host hardening script (`infra/vps/bootstrap-vps.sh` or `cloud-init.yaml`)**:
-   - Create non-root `deploy` user with `sudo` and copy authorized SSH public keys.
-   - Harden `/etc/ssh/sshd_config.d/99-hardening.conf`: `PermitRootLogin no`, `PasswordAuthentication no`, `PubkeyAuthentication yes` (always verify `deploy` SSH access **before** closing root session).
-   - Configure `ufw`: `default deny incoming`, `default allow outgoing`, allow SSH (`22/tcp` or custom port), `80/tcp`, and `443/tcp` (and `443/udp` for HTTP/3).
-   - Install and enable `fail2ban` (SSH jail) and `unattended-upgrades` for automatic security patches.
-   - Install official Docker Engine + Compose v2 plugin and add `deploy` user to `docker` group.
-   - Configure Docker log rotation (`/etc/docker/daemon.json` with `max-size: "10m"`, `max-file: "5"`) so logs never fill the disk.
-2. **Author `infra/vps/docker-compose.prod.yml`**:
-   - Define two networks: `edge` (bridge, connects proxy + app containers) and `internal` (`internal: true`, connects app containers + databases/Redis — **no host `ports:` on DB/Redis**).
-   - Add `caddy` service exposing only `80:80`, `443:443`, `443:443/udp`, mounting `./Caddyfile:/etc/caddy/Caddyfile:ro` and persistent `caddy_data`/`caddy_config` volumes.
-   - Add application service(s) with `restart: unless-stopped`, `env_file: .env.prod`, `healthcheck`, memory/CPU `deploy.resources.limits`, and `depends_on: { condition: service_healthy }`.
-   - Add stateful services (Postgres/MongoDB/Redis) attached **only** to `internal` network with named volumes and healthchecks.
-3. **Author `infra/vps/Caddyfile`**:
-   - Configure automatic HTTPS for each domain (`api.example.com`, `app.example.com`), security headers (`Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`), `encode zstd gzip`, and `reverse_proxy api:3001` with `health_uri /health/ready`.
-4. **Add deploy & backup automation**:
-   - `infra/vps/deploy.sh`: Pulls pinned image tag, runs pre-deploy DB migration if needed, executes `docker compose -f docker-compose.prod.yml up -d --remove-orphans`, polls `/health/ready`, and rolls back to previous tag on failure.
-   - `infra/vps/backup.sh` + systemd timer (daily): Runs `pg_dump` / `mongodump`, encrypts and uploads via `restic` or `rclone`, and prunes old snapshots per retention policy (e.g., 7 daily, 4 weekly, 6 monthly).
+1. **Approval stop**: creating a server costs money. State size, region, price with source.
+2. **Provider firewall** with IaC, same inputs for both: [hetzner](assets/firewall/hetzner/main.tf), [digitalocean](assets/firewall/digitalocean/main.tf). Check that your current address is in `ssh_source_cidrs`. **Approval stop** before apply; test a new SSH session right after. Other providers: same variables, their resource. Hetzner firewalls do not filter private networks and only cover servers that match the label.
+3. Copy [bootstrap-vps.sh](scripts/bootstrap-vps.sh) to the server (`/usr/local/sbin/`, mode 755), keep that session open, then one step at a time:
+   ```bash
+   bootstrap-vps.sh audit
+   DEPLOY_PUBKEY="ssh-ed25519 ..." bootstrap-vps.sh prepare    # then test: ssh deploy@<host> sudo -n true
+   bootstrap-vps.sh firewall     # from a NEW terminal: ssh deploy@<host> sudo /usr/local/sbin/bootstrap-vps.sh confirm
+   bootstrap-vps.sh ssh          # same confirm
+   ```
+   **Approval stop** before `prepare`, `firewall` and `ssh`, each. Unconfirmed changes undo themselves after 10 minutes; the timer is a unit file, so it survives a reboot and then starts again. Say plainly: the `deploy` key is root-equivalent (passwordless sudo and the docker group). A CI key needs its own user limited to a forced command (step 6).
+   fail2ban is optional: with key-only login it mainly reduces log noise, and it can ban the operator.
+4. Changing the SSH port is usually not worth it. If asked: open the new port in the provider firewall (list both), `add-port <n>`, confirm through the new port, then from a session on it `drop-port 22`, confirm, and only then remove 22 from the provider firewall.
+5. **Stack**: copy [assets/stack](assets/stack/docker-compose.prod.yml) and [deploy.sh](scripts/deploy.sh) to the server. A person writes `stack.env`, `app.env` and `secrets/postgres_password` there (mode 600; a hardened image may need its numeric user as owner). `STACK_NAME` in `stack.env` is required and unique per server, because Compose removes containers of the same name that are not in the file; an existing stack keeps its name (`docker compose ls`), otherwise it starts with empty volumes. Set the app port to the image's. Leave `ACME_CA` blank (staging certificates) until DNS is proven with `dns-domain-cutover`, then the production directory.
+6. **Deploy** (**approval stop**: show server and digest): `DEPLOY_APPROVED=sha256:... ./deploy.sh ghcr.io/org/service@sha256:...`. An unhealthy release is replaced by the previous one automatically. Migrations run separately (`database-migration-safety`).
+   From GitHub: [deploy-vps.yml](assets/deploy-vps.yml) goes through the shared gate (`release-gate.yml` and its files from `deployable-service-contract`). Install [ci-forced-command.sh](scripts/ci-forced-command.sh) as its header says: the CI key can deploy a digest of one repository and nothing else. A person sets `VPS_SSH_KEY` (environment secret), `VPS_HOST`, `VPS_KNOWN_HOSTS` (checked host key) and `APP_URL`. Not verified on GitHub or over a real SSH forced command; the command filter was tested locally.
+7. **Backups**: [backup.sh](scripts/backup.sh) as `/usr/local/sbin/vps-backup`, [systemd units](assets/systemd/vps-backup.timer), restic from the distribution or its releases page. The password must be on the server to run, so keep a second copy elsewhere and use append-only storage credentials; otherwise whoever takes the server can erase the backups. Run one backup and **restore it into a scratch database** before calling it done.
+8. `sudo verify-vps.sh`, then raise `HSTS_MAX_AGE` after approval.
 
 ### Brownfield Path
 
-1. **Read-only audit**: Inspect open ports (`ss -tulpn`), firewall (`ufw status verbose`), Docker networks/published ports (`docker ps --format '{{.Names}} {{.Ports}}'`), and disk usage (`df -h`).
-2. **Conflict report**: Flag publicly bound DB ports (`0.0.0.0:5432` / `27017` / `6379`), missing Docker log limits, root SSH login, or missing off-site backups. Note that Docker manipulates `iptables` directly — never bind DB ports to `0.0.0.0`; remove `ports:` or bind strictly to `127.0.0.1` if SSH-tunnel access is required.
-3. **Incremental hardening**:
-   - Enable `unattended-upgrades`, `fail2ban`, and Docker log rotation first.
-   - Move databases onto an `internal: true` network and remove public port bindings during a planned window.
-   - Cut over TLS to Caddy/Traefik after verifying DNS propagation.
+```bash
+ssh <host> 'sudo bash -s audit' < <skill-dir>/scripts/bootstrap-vps.sh
+ssh <host> 'sudo bash -s' < <skill-dir>/scripts/verify-vps.sh
+ssh <host> 'sudo docker ps --format "{{.Names}} {{.Image}} {{.Ports}}"; sudo docker volume ls; systemctl list-timers --no-pager | head'
+```
+
+`audit` writes only its own helper under `/var/lib/vps-bootstrap`. Order: working backup and tested restore, log rotation and updates, exposed database ports, SSH, firewall. Moving a published database to the private network breaks whoever connects from outside: list connections (`ss -tn`), **approval stop**, planned window. Existing `daemon.json` is never overwritten; merge by hand, since restarting Docker interrupts containers without live-restore. UFW already active: add single rules instead of the `firewall` step.
+
+### Day to day
+
+Deploy: step 6. Roll back: `DEPLOY_APPROVED=rollback ./deploy.sh --rollback`. Weekly: `verify-vps.sh`. Reboot for kernel updates in a window, after a backup. Disk full: `docker system df` first; `docker volume prune` deletes data and needs approval.
 
 ## Owned Files & Environment Contract
 
-- **Owned Files**: `infra/vps/bootstrap-vps.sh`, `infra/vps/docker-compose.prod.yml`, `infra/vps/Caddyfile`, `infra/vps/deploy.sh`, `infra/vps/backup.sh`, `infra/vps/.env.prod.example`.
-- **Environment Contract (`infra/vps/.env.prod.example`)**:
-  ```dotenv
-  APP_IMAGE=ghcr.io/org/service:latest
-  APP_DOMAIN=app.example.com
-  API_DOMAIN=api.example.com
-  DATABASE_URL=postgresql://app:change-me@postgres:5432/app
-  REDIS_URL=redis://redis:6379
-  RESTIC_REPOSITORY=s3:https://s3.example.com/backups
-  RESTIC_PASSWORD=change-me
-  ```
+Repository: `infra/vps/{docker-compose.prod.yml,Caddyfile,stack.env.example,deploy.sh}`, `.github/workflows/deploy-vps.yml`, `infra/terraform/modules/*-firewall`. Server: `/etc/ssh/sshd_config.d/00-vps-*.conf`, `/etc/sudoers.d/90-vps-deploy`, `/etc/docker/daemon.json` (only if absent), `/var/lib/vps-bootstrap`, `/usr/local/sbin/{bootstrap-vps.sh,vps-backup,vps-ci-deploy}`, `/etc/vps-backup.env` (mode 600). Variables: `STACK_NAME`, `APP_DOMAIN`, `ACME_EMAIL`, `ACME_CA`, `HSTS_MAX_AGE`, `RESTIC_REPOSITORY`, `RESTIC_PASSWORD_FILE`, `STACK_DIR`.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Validate Compose & Caddyfile syntax locally
-docker compose -f infra/vps/docker-compose.prod.yml config --quiet
-docker run --rm -v "$PWD/infra/vps/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
-
-# On the VPS: verify firewall, closed DB ports, TLS, and health probes
-sudo ufw status numbered
-ss -tulpn | grep -E ':(5432|27017|6379)' && echo "ERROR: DB port exposed!" || echo "OK: No public DB ports"
-curl -fsS -I https://api.example.com/health/ready
+docker compose -f docker-compose.prod.yml --env-file stack.env --env-file release.env config --quiet   # on the server, in the stack folder
+sudo verify-vps.sh 22 80 443                 # on the server
+tofu -chdir=<firewall module> test           # no account contacted
+nmap -Pn -p 22,80,443,5432,6379,27017 <host> # from outside; only the first three open
 ```
 
 ## Common Failure Modes & Rollback
 
-- **Docker bypasses UFW for published ports**: Docker writes directly to `DOCKER-USER`/`NAT` iptables chains. Never rely solely on UFW to hide a published DB port — omit `ports:` entirely (use `internal: true` network) or bind to `127.0.0.1:<port>:<port>`.
-- **Locked out of SSH after hardening**: Always test `ssh deploy@<ip>` in a second terminal before exiting the root session or restarting `sshd`.
-- **Let's Encrypt rate limit hit**: Use Caddy's staging ACME endpoint (`acme_ca https://acme-staging-v02.api.letsencrypt.org/directory`) while testing DNS.
-- **Rollback**: Re-deploy the previous immutable image tag (`APP_IMAGE=<registry>/<service>:<prev-sha> docker compose -f docker-compose.prod.yml up -d`) and verify `/health/ready`.
+- **Cannot open a new session**: do nothing for 10 minutes, the change reverts. Keep the old session open. After that, use the provider console.
+- **`confirm` refuses**: it was run from an old session or as root. That refusal is the safety check.
+- **Deploy restored the old release**: read the printed log lines. Old code may not work with a new schema; check before retrying.
+- **Certificate rate limit**: switch `ACME_CA` back to staging, fix DNS, try again later.
+- **Rollback**: `bootstrap-vps.sh revert` for a pending change; remove the two `00-vps-*.conf` files and run `/var/lib/vps-bootstrap/restart-ssh.sh` for a confirmed one (approval, old session open). Never delete `postgres_data`.

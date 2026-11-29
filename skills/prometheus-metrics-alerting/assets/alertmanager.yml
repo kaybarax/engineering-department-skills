@@ -1,0 +1,33 @@
+# Mount the webhook URLs as files; they are secrets. Alertmanager has no environment expansion.
+route:
+  receiver: tickets
+  group_by: [alertname, job]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: ['severity="page"']
+      receiver: pager
+      repeat_interval: 1h
+    - matchers: ['severity="heartbeat"']
+      receiver: heartbeat
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 5m
+inhibit_rules:
+  - source_matchers: ['alertname="TargetDown"']
+    target_matchers: ['alertname=~"Slo.*|HighLatency.*"']
+    equal: [job]
+receivers:
+  - name: pager
+    webhook_configs:
+      - url_file: /run/secrets/alert_pager_url
+        send_resolved: true
+  - name: tickets
+    webhook_configs:
+      - url_file: /run/secrets/alert_tickets_url
+        send_resolved: true
+  - name: heartbeat
+    webhook_configs:
+      - url_file: /run/secrets/alert_heartbeat_url
+        send_resolved: false

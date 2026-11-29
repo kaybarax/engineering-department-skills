@@ -1,115 +1,136 @@
 ---
 name: github-iac-governance
-description: >-
-  Manage GitHub repositories, branch protection rulesets, deployment
-  environments, reviewer gates, OIDC trust, and Actions secrets/variables
-  declaratively using Terraform modules.
+description: "Use when protecting a GitHub branch, setting rulesets, required checks, deployment environments or reviewers, managing repository settings as code, or checking which secrets a repository needs."
+license: Apache-2.0
+metadata:
+  department: infrastructure-deployment
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
 # GitHub IaC Governance
 
 ## Purpose & When to Use
 
-Use this skill when codifying GitHub repository security and delivery governance as Infrastructure as Code: repository settings, branch protection / rulesets, deployment environments (`dev`, `staging`, `production`) with required reviewers, Actions variables/secrets scaffolding, and OIDC subject claims. Eliminates click-ops drift across standalone repos or multi-repo microservice fleets.
+Repository settings, branch rules, environments and variables as code, without locking out the maintainer and without secret values in state.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before writing modules, and explicitly report to the user **which architecture and design patterns you are applying and why**.
+MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and report which patterns you apply and why.
 
-- **Recommended Default Architecture**: **Policy-as-Code Control Plane** — manage GitHub governance in dedicated, auditable Terraform modules separated from cloud runtime infrastructure so security controls can be reviewed and applied independently.
-- **Recommended Design Patterns**:
-  - **Modular Facade**: Decompose governance into four focused modules: `github-repository`, `github-branch-protection`, `github-environments`, and `github-actions-secrets`.
-  - **Environment Promotion Gate**: Enforce branch policies + required human reviewers on `production` environments before OIDC tokens or deployment secrets are minted.
-  - **Secret-Name Inventory (Zero Plaintext in Git)**: Declare required secret names/variables in IaC while injecting actual secret values exclusively via runtime environment variables, CI secret stores, or out-of-band sync (never committed to `.tf` or `.tfvars`).
+- **Policy as code**, kept in its own state, separate from runtime infrastructure.
+- **Names in code, values elsewhere**: code declares which secrets must exist; people or a secret manager set them.
+- **Promotion gate**: environments restrict which branch may use production credentials.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology**:
-  - **`standalone` (Default)**: Governs a single service repository (either inside `infra/github/` or in a central `platform-github-iac` repo managing multiple standalone service repos via `for_each`).
-  - **`monorepo` (Optional)**: Placed under `infra/terraform/modules/github-*` and invoked via `infra/terragrunt/{env}/github/*` alongside cloud infrastructure.
-- **Execution Mode**:
-  - **`greenfield`**: Create the 4 GitHub Terraform modules, configure `integrations/github` provider, and apply repository settings, branch protection, and environments.
-  - **`brownfield`**: Run a read-only audit of existing repository settings, branch protection rules, and environments (via `gh api` or GitHub UI). Generate `import` blocks for existing repo/environments before applying so nothing is recreated or overwritten.
+- **standalone** (default): `infra/github/` calling the module once. Fleet: one `for_each` over repositories. **monorepo**: the same single repository.
+- **greenfield**: create with the module. **brownfield**: import first.
 
 ## Handoff Contract
 
-- **Consumes**: GitHub owner/org, repository name(s), protected branch patterns (`main`), required CI status checks, environment names (`dev`, `staging`, `production`), reviewer usernames/IDs, and required Actions variable/secret keys.
-- **Produces**: Reusable Terraform modules (`github-repository`, `github-branch-protection`, `github-environments`, `github-actions-secrets`), live composition config, and `import` helper instructions.
-- **Next Recommended Skills**: `terraform-terragrunt-iac`, `ci-cd-github-actions`, `vercel-web-deployment`, `eas-mobile-deployment`.
+- **Consumes**: owner, repository, check names from CI, number of people who can approve, environments and secret names.
+- **Produces**: module call, audit evidence, manifest entry.
+- **Next Recommended Skills**: `github-actions-ci-cd`, `env-secrets-management`, `terraform-terragrunt-iac`, `github-app-agent-sandboxing`.
 
 ## Prerequisites & Latest-Version Check
 
-Before authoring modules, **verify the latest stable versions on the web** (Terraform Registry):
-- `integrations/github` provider (e.g., `~> 6.x`) — verify whether `github_repository_ruleset` is preferred over legacy `github_branch_protection` for the target org/plan.
-- `terraform` >= 1.9.0 (or latest OpenTofu).
-- Authentication: GitHub App installation token (recommended for orgs) or fine-grained PAT (`GITHUB_TOKEN`) with `Administration`, `Environments`, and `Secrets` write scopes.
+Terraform or OpenTofu, `gh`, and the `integrations/github` provider version from the registry. What the plan allows (GitHub documentation, checked on the date above; confirm for the account):
+
+| Feature | Public repository | Private repository |
+|---|---|---|
+| Rulesets and protected branches | every plan | Pro, Team, Enterprise. **Not Free** |
+| Environment secrets, deployment branches | every plan | Pro, Team, Enterprise |
+| Required reviewers, wait timers | every plan | Enterprise only |
+| Artifact attestations | every plan | Enterprise Cloud only |
+
+Without a feature, say so and use a process control; do not claim protection that GitHub does not enforce.
 
 ## Inputs to Confirm
 
-1. Topology: single repo (`standalone`), fleet of standalone repos (`for_each`), or `monorepo`?
-2. Repository visibility (`private` vs `public`) and merge policy (squash-only, delete branch on merge)?
-3. Protected branches and required status check contexts (e.g., `ci / quality`, `ci / test`)?
-4. Environments (`dev`, `staging`, `production`) and reviewer user IDs / team slugs for production approvals?
+1. How many people can approve pull requests? With one, required approvals must be 0: nobody can approve their own pull request.
+2. Exact check names as they appear on a finished pull request. A name that never reports blocks every merge.
+3. Bypass: admins through a pull request (default), or none. None removes the recovery path.
+4. Environments, branches, reviewers (numeric IDs), variables, secret names.
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
 
-1. **Configure `integrations/github` provider**:
-   - Pin provider version in `versions.tf` and set `owner = var.github_owner` (credentials supplied via `GITHUB_TOKEN` or GitHub App env vars).
-2. **Author `github-repository` module**:
-   - Configure `visibility`, `allow_squash_merge = true`, `allow_merge_commit = false`, `delete_branch_on_merge = true`, `vulnerability_alerts = true`, and `security_and_analysis` (Dependabot/secret scanning where supported by plan).
-   - Set `lifecycle { prevent_destroy = true }` so Terraform can never accidentally delete a repository.
-3. **Author `github-branch-protection` module**:
-   - Use `github_branch_protection` (or `github_repository_ruleset`) for `main`:
-     - Require pull request reviews (`required_approving_review_count >= 1`, `dismiss_stale_reviews = true`).
-     - Require status checks (`strict = true`, list of CI job contexts).
-     - Enforce `allows_force_pushes = false`, `allows_deletions = false`, and `enforce_admins` (configurable).
-4. **Author `github-environments` module**:
-   - Create `dev`, `staging`, and `production` environments via `for_each`.
-   - Attach `reviewers` (`users` / `teams`) and `wait_timer` to `production`.
-   - Restrict `deployment_branch_policy` on `production` to protected branches (`main`) so feature branches cannot mint production OIDC tokens.
-5. **Author `github-actions-secrets` module**:
-   - Manage non-sensitive `github_actions_variable` / `github_actions_environment_variable` values directly.
-   - For sensitive secrets (`github_actions_secret` / `github_actions_environment_secret`), accept `sensitive = true` inputs sourced from environment variables or a secret manager data source — never commit plaintext values.
-   - Optionally configure `github_actions_organization_oidc_subject_claim_customization_template` or repo-level OIDC claims (`repo`, `environment`, `ref`).
+1. Copy [assets/github-repository](assets/github-repository/main.tf) to `infra/terraform/modules/github-repository/`. The module refuses lockouts (required approvals or code owner review with one maintainer, no self-review with one reviewer) and production or release environments without reviewers. Checks are bound to GitHub Actions (`required_checks_app_id`). Copy [CODEOWNERS](assets/CODEOWNERS) to `.github/CODEOWNERS`, fill in owners, and set `require_code_owner_review` once a second maintainer exists.
+2. Credentials: a person creates a GitHub App or a fine-grained token with Administration, Environments, Variables write on the chosen repositories and sets it as `GITHUB_TOKEN` in their shell. In Actions, do not store it under a name starting with `GITHUB_` (refused) and do not confuse it with the built-in token, which cannot administer the repository; use for example `GOVERNANCE_APP_PRIVATE_KEY` and mint a token in the job.
+3. Plan with `ruleset_enforcement = "disabled"`. **Approval stop**: show settings, bypass, checks, who could be blocked. Apply.
+4. Open a small pull request; confirm that every required check reports. **Approval stop**, then set `active` and plan again.
+5. Secrets: list names in the project documentation. A person sets each one; agents never handle the value:
+   ```bash
+   gh secret set DATABASE_URL --repo <owner/repo> --env production   # prompts for the value
+   ```
+   Do not use `github_actions_secret` or `github_actions_environment_secret` with `value`: it is stored in state as plain text even when marked sensitive. `value_encrypted` (encrypted with the repository key before Terraform sees it) is the only acceptable form, and state access still has to be restricted.
 
 ### Brownfield Path
 
-1. **Read-only audit**: Inspect existing repo settings, branch protections, and environments using `gh api repos/<owner>/<repo>` and `gh api repos/<owner>/<repo>/environments`.
-2. **Conflict report**: Identify drift (e.g., force-push enabled, missing required checks, unprotected production environment, stale admin bypass).
-3. **Import before apply**:
-   - Add Terraform `import {}` blocks for the existing repository (`github_repository.this`) and environments (`github_repository_environment.this["production"]`).
-   - Run `terraform plan` and verify zero destructive replacements before running `terraform apply`.
+```bash
+bash <skill-dir>/scripts/audit-github.sh <owner/repo> main production:DATABASE_URL
+gh api repos/<owner>/<repo>/rulesets --jq '.[] | "\(.id) \(.name) \(.enforcement)"'
+gh api repos/<owner>/<repo>/environments --jq '.environments[]? | .name'
+gh api repos/<owner>/<repo> --jq '{visibility, default_branch, delete_branch_on_merge, allow_merge_commit, allow_rebase_merge}'
+```
+
+1. Report gaps. Classic branch protection and rulesets add up; the stricter rule wins, so do not assume one replaces the other.
+2. Import, then make the module inputs match reality until the plan has no change:
+   ```hcl
+   import {
+     to = module.repo.github_repository.this
+     id = "<repo>"
+   }
+   import {
+     to = module.repo.github_repository_environment.this["production"]
+     id = "<repo>:production"
+   }
+   import {
+     to = module.repo.github_repository_ruleset.default_branch
+     id = "<repo>:<ruleset id>"
+   }
+   ```
+3. Tighten one rule per pull request. The module allows squash merge only; keep the project's existing merge policy unless the user asks to change it.
+
+### Day to day
+
+Renaming a CI job changes its check name: add the new name, merge, then remove the old one. New maintainer: raise `write_collaborators`, then `required_approvals`, then `require_code_owner_review`.
 
 ## Owned Files & Environment Contract
 
-- **Owned Files**: `infra/terraform/modules/github-repository/*`, `infra/terraform/modules/github-branch-protection/*`, `infra/terraform/modules/github-environments/*`, `infra/terraform/modules/github-actions-secrets/*`, and live Terragrunt/Terraform root config.
-- **Environment Contract**:
-  ```dotenv
-  GITHUB_OWNER=my-org
-  GITHUB_TOKEN=ghp_or_github_app_token   # Never commit
-  ```
+`infra/terraform/modules/github-repository/*`, `infra/github/*`, `.github/CODEOWNERS`. Operator shell: `GITHUB_TOKEN`, `GITHUB_OWNER`.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Format and validate all GitHub modules
-terraform fmt -check -recursive infra/terraform/modules/github-*
-terraform -chdir=infra/github init -backend=false
-terraform -chdir=infra/github validate
-
-# Dry-run plan against GitHub API
-terraform -chdir=infra/github plan
-
-# Verify live protection & environments via GitHub CLI
-gh api "repos/${GITHUB_OWNER}/${GITHUB_REPO}/branches/main/protection" --jq '.required_status_checks.contexts'
-gh api "repos/${GITHUB_OWNER}/${GITHUB_REPO}/environments" --jq '.environments[].name'
+tofu -chdir=infra/terraform/modules/github-repository init -backend=false
+tofu -chdir=infra/terraform/modules/github-repository validate
+tofu -chdir=infra/terraform/modules/github-repository test      # mocked provider, no account
+bash <skill-dir>/scripts/audit-github.sh <owner/repo> main production:DATABASE_URL
 ```
+
+The audit reads effective rules (`/rules/branches/<branch>`), which covers rulesets. `/branches/<branch>/protection` returns 404 when only rulesets exist, so it proves nothing alone.
 
 ## Common Failure Modes & Rollback
 
-- **`403 Resource not accessible by integration`**: PAT or GitHub App lacks `Administration: write` or `Environments: write` permission — upgrade token scopes.
-- **Branch protection fails on free private repo**: GitHub Free private repos have limited branch protection API support; verify org/repo plan or use Rulesets where available.
-- **Accidental repo deletion risk**: Always keep `lifecycle { prevent_destroy = true }` on `github_repository`.
-- **Rollback**: Revert the governance commit in Git and re-run `terraform plan && terraform apply` to restore prior branch protection and environment rules.
+- **Merges blocked for everyone**: wrong check name or a lockout. An admin merges through the bypass, or sets the ruleset to disabled in settings (**approval stop**); then fix the code.
+- **Any branch can deploy to production**: `protected_branches = true` looks at classic protection. The module uses explicit branch patterns.
+- **403 "Resource not accessible"**: token permission missing. Ask for that one permission, not a broader token.
+- **Rollback**: revert the module inputs, plan, approval, apply. `archive_on_destroy` and `prevent_destroy` protect the repository. Weakening protection is itself a change that needs approval.

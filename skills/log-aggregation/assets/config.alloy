@@ -1,0 +1,64 @@
+// Collects stdout/stderr of containers that opt in with the label logs.collect=true.
+// DOCKER_HOST_URL should be a socket proxy that allows only container list and logs: the Docker
+// socket is root on the host, and mounting it ":ro" does not change that.
+discovery.docker "opted_in" {
+  host             = sys.env("DOCKER_HOST_URL")
+  refresh_interval = "15s"
+  filter {
+    name   = "label"
+    values = ["logs.collect=true"]
+  }
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.opted_in.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service", "__meta_docker_container_name"]
+    separator     = ";"
+    regex         = "(?:;/?(.+)|([^;]+);.*)"
+    replacement   = "${1}${2}"
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = sys.env("DOCKER_HOST_URL")
+  targets    = discovery.relabel.containers.output
+  forward_to = [loki.process.clean.receiver]
+}
+
+loki.process "clean" {
+  // Second line of defence. The logger's own redaction comes first.
+  stage.replace {
+    expression = "(eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]*)"
+    replace    = "[jwt]"
+  }
+  stage.replace {
+    expression = "(?i)(?:bearer|basic)\\s+([A-Za-z0-9._~+/=-]{8,})"
+    replace    = "[redacted]"
+  }
+  stage.replace {
+    expression = "(?i)\"(?:password|passwd|secret|token|api_?key|authorization|cookie)\"\\s*:\\s*\"([^\"]+)\""
+    replace    = "[redacted]"
+  }
+  stage.json {
+    expressions = {level = "level", requestId = "requestId", trace_id = "trace_id"}
+  }
+  // Labels stay few and bounded. Identifiers go to structured metadata, never to labels.
+  stage.labels {
+    values = {level = ""}
+  }
+  stage.structured_metadata {
+    values = {requestId = "", trace_id = ""}
+  }
+  stage.static_labels {
+    values = {env = sys.env("APP_ENV")}
+  }
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = sys.env("LOKI_URL") + "/loki/api/v1/push"
+  }
+}

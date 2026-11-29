@@ -1,0 +1,120 @@
+# Copy to .github/workflows/deploy-supabase.yml
+# Deploys a commit that release-gate.yml accepted: CI green, environment protected. No lint or test steps.
+# The gate and its settings belong to deployable-service-contract; nothing about CI is repeated here.
+name: deploy-supabase
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target
+        type: choice
+        options: [preview, production]
+        default: preview
+      commit:
+        description: Full SHA of a commit with a green CI run
+        type: string
+        required: true
+      backup_reference:
+        description: Production only. Id or timestamp of the backup you checked before this run
+        type: string
+        default: ""
+permissions: {}
+jobs:
+  gate:
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      environment: ${{ inputs.environment }}
+      commit: ${{ inputs.commit }}
+  plan:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # plan and apply both use the protected environment: approving plan shows the migrations, approving apply runs them.
+    environment: ${{ needs.gate.outputs.environment }}
+    permissions:
+      contents: read
+    outputs:
+      hash: ${{ steps.plan.outputs.hash }}
+    env:
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.4.0
+      - name: Link
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+      - id: plan
+        name: Dry run
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          TARGET: ${{ needs.gate.outputs.environment }}
+          BACKUP: ${{ inputs.backup_reference }}
+        run: |
+          set -euo pipefail
+          if [ "$TARGET" = production ] && [ -z "$BACKUP" ]; then echo "::error::backup_reference is required for production"; exit 1; fi
+          supabase db push --remote --dry-run --output-format json >"${RUNNER_TEMP}/plan.json"
+          jq -e 'has("migrations") and .dryRun == true' "${RUNNER_TEMP}/plan.json" >/dev/null || { echo "::error::could not read the dry run"; exit 1; }
+          jq -r '.migrations[]' "${RUNNER_TEMP}/plan.json" >"${RUNNER_TEMP}/migrations"
+          hash=$(while read -r f; do sha256sum "supabase/migrations/${f}"; done <"${RUNNER_TEMP}/migrations" | sha256sum | cut -d' ' -f1)
+          echo "hash=${hash}" >>"$GITHUB_OUTPUT"
+          {
+            echo "### Migrations to apply to ${TARGET} (backup: ${BACKUP:-n/a})"
+            if [ ! -s "${RUNNER_TEMP}/migrations" ]; then echo "none"; fi
+            while read -r f; do echo "<details><summary>${f}</summary>"; echo; echo '```sql'; cat "supabase/migrations/${f}"; echo '```'; echo "</details>"; done <"${RUNNER_TEMP}/migrations"
+          } >>"$GITHUB_STEP_SUMMARY"
+  apply:
+    needs: [gate, plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # plan and apply both use the protected environment: approving plan shows the migrations, approving apply runs them.
+    environment: ${{ needs.gate.outputs.environment }}
+    concurrency:
+      group: deploy-supabase-${{ needs.gate.outputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.4.0
+      - name: Link
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Apply exactly the approved migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          APPROVED: ${{ needs.plan.outputs.hash }}
+        run: |
+          set -euo pipefail
+          supabase db push --remote --dry-run --output-format json >"${RUNNER_TEMP}/plan.json"
+          jq -e 'has("migrations") and .dryRun == true' "${RUNNER_TEMP}/plan.json" >/dev/null || { echo "::error::could not read the dry run"; exit 1; }
+          jq -r '.migrations[]' "${RUNNER_TEMP}/plan.json" >"${RUNNER_TEMP}/migrations"
+          hash=$(while read -r f; do sha256sum "supabase/migrations/${f}"; done <"${RUNNER_TEMP}/migrations" | sha256sum | cut -d' ' -f1)
+          [ "$hash" = "$APPROVED" ] || { echo "::error::pending migrations changed since the plan; run again"; exit 1; }
+          supabase db push --remote --yes
+          supabase db push --remote --dry-run --output-format json | jq -e '.upToDate == true' >/dev/null || { echo "::error::migrations still pending"; exit 1; }
+      - name: Deploy Edge Functions
+        if: hashFiles('supabase/functions/*/index.ts') != ''
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy --use-api

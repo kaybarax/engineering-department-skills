@@ -1,0 +1,6 @@
+{
+  "flags": [
+    { "key": "search-new-index", "type": "boolean", "default": false, "owner": "search", "kind": "release", "expires": "2027-03-01" },
+    { "key": "payments-enabled", "type": "boolean", "default": false, "owner": "billing", "kind": "ops", "expires": null }
+  ]
+}

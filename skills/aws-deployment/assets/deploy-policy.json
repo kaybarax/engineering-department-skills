@@ -1,0 +1,59 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Sid": "RegistryLogin", "Effect": "Allow", "Action": "ecr:GetAuthorizationToken", "Resource": "*" },
+    {
+      "Sid": "PushOneRepository",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:CompleteLayerUpload",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:InitiateLayerUpload",
+        "ecr:PutImage",
+        "ecr:UploadLayerPart"
+      ],
+      "Resource": "arn:aws:ecr:REGION:ACCOUNT_ID:repository/SERVICE"
+    },
+    {
+      "Sid": "TaskDefinitionsHaveNoResourceScope",
+      "Effect": "Allow",
+      "Action": ["ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "OneService",
+      "Effect": "Allow",
+      "Action": [
+        "ecs:DescribeClusters",
+        "ecs:DescribeExpressGatewayService",
+        "ecs:DescribeServiceDeployments",
+        "ecs:DescribeServices",
+        "ecs:ListServiceDeployments",
+        "ecs:StopServiceDeployment",
+        "ecs:TagResource",
+        "ecs:UpdateExpressGatewayService",
+        "ecs:UpdateService"
+      ],
+      "Resource": [
+        "arn:aws:ecs:REGION:ACCOUNT_ID:cluster/CLUSTER",
+        "arn:aws:ecs:REGION:ACCOUNT_ID:service/CLUSTER/SERVICE",
+        "arn:aws:ecs:REGION:ACCOUNT_ID:service-deployment/CLUSTER/SERVICE/*",
+        "arn:aws:ecs:REGION:ACCOUNT_ID:service-revision/CLUSTER/SERVICE/*",
+        "arn:aws:ecs:REGION:ACCOUNT_ID:task-definition/*:*"
+      ]
+    },
+    {
+      "Sid": "PassOnlyTheseRoles",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": [
+        "arn:aws:iam::ACCOUNT_ID:role/EXECUTION_ROLE",
+        "arn:aws:iam::ACCOUNT_ID:role/INFRASTRUCTURE_ROLE",
+        "arn:aws:iam::ACCOUNT_ID:role/TASK_ROLE"
+      ],
+      "Condition": { "StringEquals": { "iam:PassedToService": ["ecs-tasks.amazonaws.com", "ecs.amazonaws.com"] } }
+    }
+  ]
+}

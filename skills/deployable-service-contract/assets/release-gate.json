@@ -1,0 +1,12 @@
+{
+  "ci": { "workflow": "ci.yml", "check": "verify" },
+  "build": { "workflow": "build-image.yml", "registry": "" },
+  "environments": {
+    "preview": { "reviewers": false, "unmerged": true, "events": ["push", "workflow_dispatch"] },
+    "staging": { "reviewers": false },
+    "npm-release": { "events": ["push"] }
+  },
+  "services": {
+    "app": { "context": ".", "dockerfile": "Dockerfile", "platforms": "linux/amd64" }
+  }
+}

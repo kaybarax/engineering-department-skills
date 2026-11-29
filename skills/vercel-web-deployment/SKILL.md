@@ -1,115 +1,115 @@
 ---
 name: vercel-web-deployment
-description: >-
-  Configure CI/CD preview and production web deployments to Vercel using
-  prebuilt artifacts, environment variable contract wiring, concurrency guards,
-  post-deploy Playwright/HTTP smoke tests, and instant rollback.
+description: "Use when a web app should go live on Vercel: preview links for pull requests, approved production releases, promote or roll back a Vercel deployment, or replace Vercel Git auto-deploy with gated GitHub Actions."
+license: Apache-2.0
+metadata:
+  department: infrastructure-deployment
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns deployable-service-contract
+  last-verified: "2026-11-29"
 ---
 
 # Vercel Web Deployment
 
 ## Purpose & When to Use
 
-Use this skill when setting up or hardening automated Preview and Production deployments for Next.js, React/Vite, or Angular web applications on Vercel via GitHub Actions (or another CI runner). Uses Vercel CLI prebuilt deployments (`vercel pull` → `vercel build` → `vercel deploy --prebuilt`) so builds run in your own CI with full test gates, deterministic caching, and post-deploy smoke verification.
+Next.js, Vite, Angular or Astro on Vercel, where CI decides what may ship. For Workers use `cloudflare-web-deployment`.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before authoring workflows or config, and explicitly report to the user **which architecture and design patterns you are applying and why**.
+MANDATORY: consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
 
-- **Recommended Default Architecture**: **CI-Gated Prebuilt Edge Deployment Pipeline** — decouple build validation and smoke testing from Vercel's auto-git trigger so broken code never reaches production and every release produces auditable deployment metadata.
-- **Recommended Design Patterns**:
-  - **Build-Once / Prebuilt Artifact Promotion**: Run typecheck, lint, unit tests, and `vercel build` inside CI, then upload the prebuilt `.vercel/output` artifact.
-  - **Environment Isolation (`preview` vs `production`)**: Map `dev`/`staging`/PR branches to Vercel Preview environments and `main` (protected GitHub Environment) to Vercel Production (`--prod`).
-  - **Serialized Concurrency Guard**: Use `concurrency: { group: deploy-web-<env>, cancel-in-progress: false }` to prevent out-of-order production overwrites.
-  - **Post-Deploy Verification Gate**: Run HTTP health (`/api/health`) and Playwright smoke tests against the emitted `deployment_url` immediately after deployment.
+- **Deploy pipeline separated from verification**: `ci.yml` verifies, [deploy-vercel.yml](assets/deploy-vercel.yml) only deploys a verified commit. Changing CI rules does not touch this file.
+- **Staged production, then promote**: production is uploaded with `--skip-domain`, smoke-tested on its own URL, and only then given the domain.
+- Trade-off: preview and production are separate builds, because client variables are inlined at build time. Both come from the same verified commit. The deploy token shares a runner with the project's build; use a token scoped to one team.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology**:
-  - **`standalone` (Default)**: Web app at repository root (`vercel.json`, `.github/workflows/deploy-web-vercel.yml`, `working-directory: .`).
-  - **`monorepo` (Optional)**: Web app under `apps/<web-app>` with path-filtered CI triggers (`apps/<web-app>/**`, `packages/ui-web/**`, lockfile) and `working-directory: apps/<web-app>`.
-- **Execution Mode**:
-  - **`greenfield`**: Create `vercel.json` (security headers, framework settings, rewrites if needed), `.github/workflows/deploy-web-vercel.yml`, `/api/health` route check, and env contract documentation.
-  - **`brownfield`**: Run a read-only audit of existing `vercel.json`, `.vercel/project.json`, and CI workflows. Report missing pre-deploy checks, unguarded concurrency, missing security headers, or leaked `NEXT_PUBLIC_*` secrets; upgrade additively.
+- **`standalone` (default)**: `vercel.json` and the workflow at the repository root.
+- **`monorepo`**: one Vercel project and one copy of the workflow per app, `name:` and concurrency group changed. Set the app folder as Root Directory in the Vercel project and run the CLI from the repository root.
+- **`greenfield`**: follow the Greenfield Path. **`brownfield`**: audit first, keep what works, change one thing at a time.
 
 ## Handoff Contract
 
-- **Consumes**: Web framework & app root path, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `VERCEL_TOKEN` (GitHub secret), runtime env contract (`NEXT_PUBLIC_API_URL`, etc.), and smoke-test command.
-- **Produces**: `vercel.json`, `.github/workflows/deploy-web-vercel.yml`, deployment metadata artifact (`deployment-metadata/web.json`), and rollback runbook.
-- **Next Recommended Skills**: `github-iac-governance`, `playwright-e2e-testing`, `nextjs-web-bootstrap`, `sentry-error-monitoring`.
+- **Consumes**: a commit accepted by the release gate, the app, `GET /health/ready` (static sites: set `HEALTH_PATH` to `/`).
+- **Produces**: `.github/workflows/deploy-vercel.yml`, `vercel.json`, rollback steps.
+- **Next Recommended Skills**: `github-actions-ci-cd`, `playwright-web-e2e`, `dns-domain-cutover`, `error-monitoring`.
 
 ## Prerequisites & Latest-Version Check
 
-Before scaffolding, **verify the latest stable versions on the web** (Vercel Docs / npm / GitHub Marketplace):
-- `vercel` CLI latest stable version (`vercel --version`) and Build Output API v3 options
-- `actions/checkout`, `actions/upload-artifact`, and Node.js LTS versions supported by Vercel
+Action SHAs and CLI versions in the asset were looked up on 2026-11-29. Re-check before use: `git ls-remote --tags https://github.com/<owner>/<action>` (use the `^{}` commit of an annotated tag) and `npm view <package> version`. Checked: Vercel CLI 68.0.0 `--help`, Vercel docs on external pipelines, `--skip-domain` and instant rollback.
 
 ## Inputs to Confirm
 
-1. Topology: `standalone` (repo root) or `monorepo` (`apps/<web-app>`)?
-2. Trigger strategy: PR preview deployments + `main` auto-deploy + `workflow_dispatch` manual environment selector (`dev`, `staging`, `production`)?
-3. Public & server-side env vars required per environment (e.g., `NEXT_PUBLIC_API_URL`, `API_INTERNAL_URL`)?
-4. Post-deploy smoke test target: HTTP `/api/health` check only, or full Playwright smoke suite?
+1. Vercel team and project IDs, and who creates the token.
+2. Root directory, and health path.
+3. Build-time and server variables per environment. Nothing secret may carry a client prefix.
+4. Plan and expected cost. Custom environments and rollback depth depend on the plan.
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
 
-1. **Create `vercel.json`** (at app root):
-   - Configure security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security`).
-   - Avoid putting secrets in `vercel.json`; manage environment variables in Vercel Project Settings (synced via `vercel pull`).
-   - If using CI-driven prebuilt deploys, disable duplicate Vercel Git auto-deploys (or configure `git.deploymentEnabled`) to avoid double builds.
-2. **Author `.github/workflows/deploy-web-vercel.yml`**:
-   - **Triggers**: `push` to `main` (with path filters in monorepo), optional `pull_request` for preview URLs, and `workflow_dispatch` with `environment` (`dev` | `staging` | `production`), optional `release_tag`, and emergency `skip_tests` boolean.
-   - **Environment & Concurrency**: Bind job to `environment: ${{ inputs.environment || 'production' }}` and `concurrency: { group: deploy-web-<env>, cancel-in-progress: false }`.
-   - **Pre-deploy validation**: Run `typecheck`, `lint`, and unit tests (unless `skip_tests == 'true'`).
-   - **Target selection**: Map `production` → `--prod` + `vercel_environment=production`; all other environments → preview flags + `vercel_environment=preview`.
-   - **Pull → Build → Deploy**:
-     ```bash
-     pnpm dlx vercel pull --yes --environment="$VERCEL_ENV" --token="$VERCEL_TOKEN"
-     pnpm dlx vercel build $BUILD_ARGS --token="$VERCEL_TOKEN"
-     DEPLOYMENT_URL="$(pnpm dlx vercel deploy --prebuilt $DEPLOY_ARGS --token="$VERCEL_TOKEN")"
-     ```
-   - **Post-deploy smoke test**: Poll `$DEPLOYMENT_URL/api/health` and run Playwright smoke tests (`PLAYWRIGHT_BASE_URL=$DEPLOYMENT_URL`).
-   - **Audit metadata**: Write `deployment-metadata/web.json` (`service`, `environment`, `git_sha`, `release_tag`, `deployment_url`) and upload via `actions/upload-artifact`.
-3. **Wire GitHub Environment secrets & variables**:
-   - Repository/Environment Variables: `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `NEXT_PUBLIC_API_URL`.
-   - Repository/Environment Secrets: `VERCEL_TOKEN` (scoped to the team/project).
+1. **Config.** Copy [vercel.json](assets/vercel.json). `git.deploymentEnabled: false` stops Vercel from also deploying every push. Add `Strict-Transport-Security` only after the user agrees to HTTPS-only for the domain, and a Content-Security-Policy that fits the app.
+2. **Health routes.** Provide `/health/live` and `/health/ready` (Next.js: `app/health/ready/route.ts`).
+3. **Workflow.** Copy [deploy-vercel.yml](assets/deploy-vercel.yml). Also copy `scripts/unpack-build.sh` from `deployable-service-contract`. The `build` job runs project code without secrets; the `deploy` job holds the token and only uploads checked output. The build therefore does not run `vercel pull`: put framework and commands in `vercel.json` when detection is not enough, and public build-time values as `KEY=VALUE` lines in the repository variables `BUILD_ENV_PREVIEW` and `BUILD_ENV_PRODUCTION`. Server values stay in Vercel and are read at run time.
+4. **GitHub settings (stop for a yes; a person with admin rights makes them).** Create environments `preview` and `production`. Both: deployment branches set to "selected branches" with only the default branch. `production` also: required reviewers and "prevent self-review". Store the values below per environment. GitHub creates a missing environment silently and without protection, so the shared gate refuses to run without these rules. Required reviewers need a public repository or GitHub Enterprise; on another plan stop and tell the user. Do not remove the check. `release-gate.yml` is shared: copy it from `deployable-service-contract` once, with `scripts/release-gate.sh` and `.github/release-gate.json`. Not verified on GitHub: the workflows were linted and the gate was tested against a stubbed API only; prove it on the first run (Verification).
+   Variables: `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, optional `HEALTH_PATH`. Secrets: `VERCEL_TOKEN`, optional `VERCEL_AUTOMATION_BYPASS_SECRET` (needed when Deployment Protection is on).
+5. **Variables in Vercel.** The user enters values in Vercel project settings. Do not pull or print production values.
+6. **Stop for a yes** before the first run: it creates deployments and may use paid build and bandwidth quota. Then run preview, show the result, and ask again for production.
+7. Record target, environments and evidence in `engineering-manifest.json` with the `engineering-contract` script.
 
 ### Brownfield Path
 
-1. **Read-only audit**: Inspect `vercel.json`, `next.config.*` / `vite.config.*`, and existing `.github/workflows/*`.
-2. **Conflict report**: Flag missing `concurrency` locks, unverified deployments, missing `VERCEL_ORG_ID`/`VERCEL_PROJECT_ID` env wiring, or sensitive values exposed with `NEXT_PUBLIC_` / `VITE_` prefixes.
-3. **Incremental integration**:
-   - Add pre-deploy `typecheck` and post-deploy `/api/health` + Playwright smoke checks without breaking existing Vercel project links.
-   - Verify a preview deployment succeeds before switching `main` production deploys.
+```bash
+ls vercel.json .vercel 2>/dev/null; grep -rnE 'vercel|VERCEL_' .github/workflows package.json
+grep -nE 'deploymentEnabled' vercel.json                       # absent: Vercel Git deploys are on
+grep -rnE '(NEXT_PUBLIC|VITE)_[A-Z_]*(SECRET|TOKEN|PRIVATE|PASSWORD)' --include='*.ts' --include='*.tsx' --include='.env*' . --exclude-dir=node_modules
+gh api "repos/{owner}/{repo}/environments" --jq '.environments[] | {name, rules: [.protection_rules[].type]}'
+```
+Report: deploys without a CI gate, double deploys, test-skipping inputs, secrets with client prefixes, missing reviewers. Run the new workflow for preview beside the old one. Set `deploymentEnabled: false` and delete the old workflow only after a yes, in that order, so there is always one way to ship.
+
+### Day-to-day
+
+Preview deploys itself for pushes to the default branch, after CI. Preview of an unmerged commit: dispatch it from the default branch; the gate then requires reviewers on `preview`. Production: `gh workflow run deploy-vercel.yml -f environment=production -f commit=<sha>`, then a reviewer approves. An agent may dispatch after a yes; it never approves its own run.
 
 ## Owned Files & Environment Contract
 
-- **Owned Files**: `vercel.json`, `.github/workflows/deploy-web-vercel.yml`, `.env.example` (web public/server contract).
-- **Environment Contract**:
-  ```dotenv
-  VERCEL_ORG_ID=team_xxxxxxxxx
-  VERCEL_PROJECT_ID=prj_xxxxxxxxx
-  VERCEL_TOKEN=vercel_token_secret   # GitHub Secret only
-  NEXT_PUBLIC_API_URL=https://api.example.com
-  ```
+`.github/workflows/deploy-vercel.yml`, `vercel.json`. `.env.example` entries go in the `# >>> vercel-web-deployment` block.
+
+GitHub-side names are listed in step 4. The app reads `API_BASE_URL` with its framework prefix, as in `engineering-contract`.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Validate local build against pulled Vercel preview config
-pnpm dlx vercel pull --yes --environment=preview
-pnpm dlx vercel build
-
-# Smoke-test deployed URL
-curl -fsS "${DEPLOYMENT_URL}/api/health"
-PLAYWRIGHT_BASE_URL="${DEPLOYMENT_URL}" pnpm test:e2e:smoke
+actionlint .github/workflows/deploy-vercel.yml                # exit 0
+gh workflow run deploy-vercel.yml --ref <default-branch> -f environment=preview -f commit=$(git rev-parse HEAD)    # stop for a yes first
+gh run watch --exit-status "$(gh run list --workflow deploy-vercel.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 ```
+
+Prove the gate can fail before trusting it: dispatch with a commit that has no green CI run, and with `environment=production` while `production` has no reviewers. Both runs must stop in the `gate` job (locally: `node --test <deployable-service-contract>/assets/release-gate.test.mjs`). Then check the live URL: `curl -fsS https://<domain>/health/ready`, and run the project's Playwright suite against the preview URL from the run summary.
 
 ## Common Failure Modes & Rollback
 
-- **`Error: No Project Settings found`**: Missing `VERCEL_ORG_ID` or `VERCEL_PROJECT_ID` env vars, or wrong `working-directory` in monorepo.
-- **Smoke test hits Vercel Deployment Protection (401 on preview URL)**: Pass `x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET` header in Playwright / `curl` smoke tests.
-- **Wrong `NEXT_PUBLIC_*` API URL baked into bundle**: Client env vars are inlined at `vercel build` time — verify Vercel Environment Variables match the target (`preview` vs `production`) before `vercel pull`.
-- **Rollback**: Promote the previous known-good deployment instantly via `pnpm dlx vercel rollback <previous-deployment-url> --token="$VERCEL_TOKEN"` (or in the Vercel Dashboard → Deployments → Instant Rollback).
+- **`Project Settings` not found**: `VERCEL_ORG_ID` or `VERCEL_PROJECT_ID` missing on that environment, or wrong Root Directory.
+- **Smoke test returns 401**: Deployment Protection is on and the bypass secret is missing.
+- **Wrong API URL in the browser bundle**: client variables are inlined at build; fix `BUILD_ENV_PREVIEW` or `BUILD_ENV_PRODUCTION` and redeploy.
+- **Gate says `missing` or `unfinished`**: CI did not run for that commit, or `ci.workflow` in `.github/release-gate.json` names another file.
+- **A needed server value is missing while building**: pages that read secrets at build time must read them at run time; the build has none by design.
+- **Promotion did not happen**: expected when the smoke test failed. The old deployment still serves.
+
+**Rollback** (production, stop for a yes): `npx vercel@68.0.0 rollback <deployment-url>`, then `npx vercel@68.0.0 rollback status`. A rollback turns off automatic domain assignment until `vercel promote <deployment-url>`. It does not restore changed environment variables or database schema. To remove this skill's files: `.github/workflows/deploy-vercel.yml`, `vercel.json`.

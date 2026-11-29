@@ -1,0 +1,152 @@
+# Copy to .github/workflows/deploy-aws.yml
+# Deploys a commit that release-gate.yml accepted: CI green, environment protected, image attested. No lint or test steps.
+# The gate and its settings belong to deployable-service-contract; nothing about CI is repeated here.
+name: deploy-aws
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target
+        type: choice
+        options: [preview, production]
+        default: preview
+      commit:
+        description: Full SHA of a commit with a green CI run
+        type: string
+        required: true
+      image_digest:
+        description: sha256 digest built for that commit by build-image.yml
+        type: string
+        required: true
+      service:
+        description: Service in .github/release-gate.json; empty when there is only one
+        type: string
+        default: ""
+permissions: {}
+jobs:
+  gate:
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      environment: ${{ inputs.environment }}
+      commit: ${{ inputs.commit }}
+      image: true
+      service: ${{ inputs.service }}
+      image_digest: ${{ inputs.image_digest }}
+  deploy:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: ${{ needs.gate.outputs.environment }}
+    concurrency:
+      group: deploy-aws-${{ needs.gate.outputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    env:
+      SOURCE: ${{ needs.gate.outputs.image }}
+      TARGET_REPOSITORY: ${{ vars.TARGET_REPOSITORY }} # e.g. ACCOUNT.dkr.ecr.REGION.amazonaws.com/SERVICE
+      HEALTH_PATH: ${{ vars.HEALTH_PATH || '/health/ready' }}
+      # http: call HEALTH_PATH over the internet. platform: rely on the platform probe (internal services only).
+      SMOKE_MODE: ${{ vars.SMOKE_MODE || 'http' }}
+      SERVICE: ${{ vars.SERVICE_NAME }}
+      CLUSTER: ${{ vars.ECS_CLUSTER || 'default' }}
+      # express: ECS Express Mode (one public HTTP container). service: an existing standard ECS service.
+      ECS_MODE: ${{ vars.ECS_MODE }}
+      APP_URL: ${{ vars.APP_URL }}
+    steps:
+      # The commit of this run (default branch), for scripts/copy-image.sh.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check settings
+        run: |
+          case "$ECS_MODE" in express | service) ;; *) echo "::error::set ECS_MODE to express or service"; exit 1 ;; esac
+          if [ "$ECS_MODE" = express ] && [ "$SMOKE_MODE" != http ]; then echo "::error::express services are tested over http"; exit 1; fi
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+      - uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+      - name: Copy the attested bytes to the target registry
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : "${SOURCE:?the gate returned no image}" "${TARGET_REPOSITORY:?}"
+          case "$SOURCE" in ghcr.io/*)
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin ;;
+          esac
+          image=$(bash scripts/copy-image.sh "$SOURCE" "$TARGET_REPOSITORY")
+          echo "IMAGE=${image}" >>"$GITHUB_ENV"
+      - name: Record the current service revision
+        run: |
+          set -euo pipefail
+          current=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" --query 'services[0]' --output json)
+          jq -e '.status == "ACTIVE"' <<<"$current" >/dev/null || { echo "::error::service ${SERVICE} does not exist; create it once (see SKILL.md)"; exit 1; }
+          jq -r '"previous task definition \(.taskDefinition)"' <<<"$current" | tee -a "$GITHUB_STEP_SUMMARY"
+      - id: express
+        if: vars.ECS_MODE == 'express'
+        uses: aws-actions/amazon-ecs-deploy-express-service@7c48a2de16441d528a3c89829831968dc1455010 # v1.2.2
+        with:
+          service-name: ${{ vars.SERVICE_NAME }}
+          cluster: ${{ vars.ECS_CLUSTER || 'default' }}
+          image: ${{ env.IMAGE }}
+          execution-role-arn: ${{ vars.ECS_EXECUTION_ROLE_ARN }}
+          infrastructure-role-arn: ${{ vars.ECS_INFRASTRUCTURE_ROLE_ARN }}
+          task-role-arn: ${{ vars.ECS_TASK_ROLE_ARN }}
+          container-port: ${{ vars.CONTAINER_PORT }}
+          health-check-path: ${{ vars.HEALTH_PATH || '/health/ready' }}
+          cpu: ${{ vars.ECS_CPU || '256' }}
+          memory: ${{ vars.ECS_MEMORY || '512' }}
+          min-task-count: ${{ vars.ECS_MIN_TASKS || '1' }}
+          max-task-count: ${{ vars.ECS_MAX_TASKS || '2' }}
+          environment-variables: ${{ vars.ECS_ENVIRONMENT_JSON }} # [{"name":"APP_ENV","value":"production"}]
+          secrets: ${{ vars.ECS_SECRETS_JSON }} # [{"name":"DATABASE_URL","valueFrom":"arn:aws:secretsmanager:..."}]
+      - name: Roll out a standard service
+        if: vars.ECS_MODE == 'service'
+        env:
+          CONTAINER_NAME: ${{ vars.CONTAINER_NAME || vars.SERVICE_NAME }}
+        run: |
+          set -euo pipefail
+          svc=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" --query 'services[0]' --output json)
+          jq -e '.deploymentConfiguration.deploymentCircuitBreaker.rollback == true' <<<"$svc" >/dev/null ||
+            { echo "::error::turn on the deployment circuit breaker with rollback first"; exit 1; }
+          old=$(jq -er .taskDefinition <<<"$svc")
+          aws ecs describe-task-definition --task-definition "$old" --include TAGS --output json >"${RUNNER_TEMP}/td.json"
+          jq -e --arg c "$CONTAINER_NAME" --arg i "$IMAGE" '.tags as $tags | .taskDefinition
+            | if any(.containerDefinitions[]; .name == $c) then . else error("no container named " + $c) end
+            | .containerDefinitions |= map(if .name == $c then .image = $i else . end)
+            | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)
+            | if ($tags | length) > 0 then .tags = $tags else . end' "${RUNNER_TEMP}/td.json" >"${RUNNER_TEMP}/new.json"
+          new=$(aws ecs register-task-definition --cli-input-json "file://${RUNNER_TEMP}/new.json" --query taskDefinition.taskDefinitionArn --output text)
+          aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --task-definition "$new" --query service.serviceName --output text
+          aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"
+          # services-stable also succeeds after the circuit breaker put the old revision back.
+          running=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" --query 'services[0].taskDefinition' --output text)
+          [ "$running" = "$new" ] || { echo "::error::rolled back to ${running}"; exit 1; }
+          echo "task definition ${new}" >>"$GITHUB_STEP_SUMMARY"
+      - name: Smoke-test
+        env:
+          ENDPOINT: ${{ steps.express.outputs.endpoint }}
+        run: |
+          set -euo pipefail
+          wait_ready() {
+            for _ in $(seq 1 30); do
+              code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$1" || true)
+              if [ "$code" = 200 ]; then echo "ready: $1"; return 0; fi
+              sleep 5
+            done
+            echo "::error::$1 returned ${code}"; return 1
+          }
+          if [ "$SMOKE_MODE" = platform ]; then echo "internal service: target group and container health checks only"; exit 0; fi
+          url=${APP_URL:-$ENDPOINT}
+          case "$url" in https://*) ;; ?*) url="https://${url}" ;; *) echo "::error::set APP_URL"; exit 1 ;; esac
+          wait_ready "${url%/}${HEALTH_PATH}"

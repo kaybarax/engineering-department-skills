@@ -1,0 +1,80 @@
+# One service, one database, one edge. Copy to infra/vps/. Only the edge publishes ports.
+# Values come from release.env (written by deploy.sh) and stack.env (owner deploy, mode 0600, never committed).
+# Set once per server and stack. Compose owns everything under this name: two stacks with one name would remove each
+# other's containers (deploy.sh uses --remove-orphans). Changing it later means new, empty volumes.
+name: ${STACK_NAME:?set STACK_NAME in stack.env}
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  edge:
+    <<: *hardening
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    # Addresses are explicit because the host defaults published ports to loopback.
+    ports: ["0.0.0.0:80:80", "0.0.0.0:443:443", "0.0.0.0:443:443/udp"]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?}
+      ACME_EMAIL: ${ACME_EMAIL:?}
+      ACME_CA: ${ACME_CA:-https://acme-staging-v02.api.letsencrypt.org/directory}
+      HSTS_MAX_AGE: ${HSTS_MAX_AGE:-300}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  app:
+    <<: *hardening
+    image: ${IMAGE:?set by deploy.sh}
+    environment:
+      APP_ENV: production
+      PORT: "8080"
+    env_file: [./app.env]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    stop_grace_period: 45s
+    deploy:
+      resources:
+        limits: { memory: 512M }
+    # Healthcheck comes from the image (deployable-service-contract).
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [edge, data]
+
+  postgres:
+    <<: *hardening
+    image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_DB: app
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes: ["postgres_data:/var/lib/postgresql"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U app -d app"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+networks:
+  edge:
+  data:
+    internal: true
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password
+
+volumes:
+  caddy_data:
+  caddy_config:
+  postgres_data:

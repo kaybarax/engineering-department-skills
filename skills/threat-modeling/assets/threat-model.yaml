@@ -1,0 +1,19 @@
+# Copy to docs/security/threat-model.yaml. One entry per plausible threat, not per STRIDE letter.
+scope: "What is in and out, in one sentence"
+reviewed: "2026-01-31"
+assets:
+  - { id: A1, name: "Customer records", impact: high }
+boundaries:
+  - { id: B1, name: "Internet -> gateway", data: [A1] }
+threats:
+  - id: T1
+    stride: spoofing # spoofing tampering repudiation information-disclosure denial-of-service elevation-of-privilege
+    boundary: B1
+    scenario: "Attacker forges a token with the public key as an HMAC secret and reads another tenant's records"
+    likelihood: medium # low medium high
+    impact: high
+    response: mitigate # mitigate accept transfer avoid
+    mitigation: "Verifier has a fixed asymmetric algorithm list"
+    evidence: src/auth/verify-token.test.ts # a path in this repository that proves the mitigation
+    owner: "api team"
+    status: done # open done

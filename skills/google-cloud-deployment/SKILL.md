@@ -1,115 +1,124 @@
 ---
 name: google-cloud-deployment
-description: >-
-  Deploy containerized services, APIs, gateways, and background jobs to Google
-  Cloud Run using keyless GitHub Actions Workload Identity Federation (WIF),
-  Artifact Registry immutable images, Secret Manager, canary traffic splitting,
-  and instant revision rollbacks.
+description: "Use when deploying a container to Google Cloud Run, setting up keyless GitHub to Google Cloud login (Workload Identity Federation), shifting Cloud Run traffic, or rolling back a Cloud Run revision."
+license: Apache-2.0
+metadata:
+  department: infrastructure-deployment
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns deployable-service-contract
+  last-verified: "2026-11-29"
 ---
 
 # Google Cloud Deployment
 
 ## Purpose & When to Use
 
-Use this skill when deploying containerized web apps, REST/GraphQL APIs, gateways, or scheduled/background workers to **Google Cloud Run** (Services & Jobs) with **Artifact Registry**, **Secret Manager**, and **Workload Identity Federation (WIF)**—with zero static JSON service-account keys.
+Cloud Run services from an image that is already built. Cloud Run jobs and migrations: see Day-to-day. Kubernetes on Google Cloud: `kubernetes-deployment`.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before authoring configs or workflows, and explicitly report to the user **which architecture and design patterns you are applying and why**.
+MANDATORY: consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
 
-- **Recommended Default Architecture**: **Immutable Serverless Container Deployment with Revision-Based Traffic Routing** — build immutable SHA-tagged images into Artifact Registry, inject runtime secrets via least-privilege IAM, and promote/rollback Cloud Run revisions without rebuilding.
-- **Recommended Design Patterns**:
-  - **Keyless Federated Identity (OIDC / WIF)**: Exchange short-lived GitHub OIDC tokens for scoped GCP credentials; prohibit static JSON keys.
-  - **Immutable Artifact Tagging**: Tag images with `${{ github.sha }}` (never mutable `:latest` in production) and gate promotion on Container Analysis vulnerability scans.
-  - **Canary / Blue-Green Traffic Splitting**: Deploy new revisions with `--no-traffic` or partial percentage weight, run smoke tests on the revision tag URL, then shift 100% traffic.
-  - **Health Probe Separation**: Expose `/health/live` (startup/liveness) and `/health/ready` (readiness) on the container port (`PORT`, default `8080`).
+- **Promote by digest**: The workflow takes a commit and an image digest. It checks that CI passed for the commit, that `<repository>:sha-<commit>` in the registry has that digest (the tag `deployable-service-contract` writes), and copies the same bytes to the cloud registry. It never builds.
+- **Keyless federation**: short-lived tokens, no JSON keys.
+- **Tagged revision, then traffic shift**: a new revision gets no traffic until its own URL answers. Trade-off: propagation is not instant, and during a shift either revision can answer, so schema changes must work with both (`database-migration-safety`).
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology**:
-  - **`standalone` (Default)**: Single service repo (`Dockerfile`, `cloudrun.service.yaml` optional, `.github/workflows/deploy-gcp-cloudrun.yml`).
-  - **`monorepo` (Optional)**: Path-filtered per-service workflow targeting `apps/<service>/Dockerfile` and `service: <service-name>`.
-- **Execution Mode**:
-  - **`greenfield`**: Configure WIF setup instructions, multi-stage `Dockerfile` honoring `PORT`, `.github/workflows/deploy-gcp-cloudrun.yml`, and manual rollback workflow.
-  - **`brownfield`**: Audit existing GCP workflows for static `GCP_SA_KEY` JSON secrets, `:latest` tags, overly broad `roles/owner`/`roles/editor` IAM bindings, or plaintext env secrets; migrate to WIF + Secret Manager incrementally.
+- **`standalone` (default)**: one service, one workflow.
+- **`monorepo`**: one workflow copy per service, with `SERVICE_NAME` set in the job.
+- **`greenfield`**: follow the Greenfield Path. **`brownfield`**: audit first, keep what works, change one thing at a time.
 
 ## Handoff Contract
 
-- **Consumes**: Service `Dockerfile`, `/health/ready` endpoint, GCP Project ID, region, Artifact Registry repo, WIF provider & deploy SA, and Secret Manager secret names.
-- **Produces**: `.github/workflows/deploy-gcp-cloudrun.yml`, `.github/workflows/rollback-gcp-cloudrun.yml`, optional declarative `service.yaml`, and WIF/IAM bootstrap commands.
-- **Next Recommended Skills**: `terraform-terragrunt-iac`, `env-secrets-management`, `opentelemetry-jaeger-tracing`, `prometheus-metrics-alerting`.
+- **Consumes**: image digest from `deployable-service-contract`, `GET /health/ready`, `PORT`.
+- **Produces**: `.github/workflows/deploy-gcp.yml`, recorded federation settings.
+- **Next Recommended Skills**: `terraform-terragrunt-iac` (own the setup as code), `cost-budget-alerts`, `log-aggregation`, `dns-domain-cutover`.
 
 ## Prerequisites & Latest-Version Check
 
-Before scaffolding, **verify the latest stable versions on the web** (Google Cloud Docs / GitHub Actions):
-- `google-github-actions/auth` (e.g., `@v3`), `google-github-actions/setup-gcloud`, and `google-github-actions/deploy-cloudrun` (e.g., `@v3`)
-- Current `gcloud` CLI flags for Cloud Run Gen2, startup/liveness probes, and Secret Manager mounts
+Action SHAs and CLI versions in the asset were looked up on 2026-11-29. Re-check before use: `git ls-remote --tags https://github.com/<owner>/<action>` (use the `^{}` commit of an annotated tag) and `npm view <package> version`. Checked: Cloud Run traffic-migration docs, Workload Identity Federation pipeline docs. `gcloud` was not run for this skill; check flags with `gcloud run deploy --help`.
 
 ## Inputs to Confirm
 
-1. Workload type: HTTP Cloud Run **Service** (API/gateway/web) or Cloud Run **Job** (worker/migration)?
-2. Topology: `standalone` or `monorepo` (`apps/<service>`)?
-3. GCP Project ID, region (e.g., `us-central1`, `europe-west1`), and Artifact Registry repo name?
-4. Rollout strategy: direct 100% zero-downtime cutover or canary tag + smoke test before traffic shift?
-5. Runtime secrets to mount from Google Secret Manager (`DATABASE_URL`, `JWT_SECRET`, etc.)?
+1. Project ID and number, region, service name; separate projects for preview and production (recommended).
+2. Public or internal ingress.
+3. Runtime secrets and their Secret Manager names.
+4. Minimum instances, concurrency and the expected monthly cost.
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
 
-1. **Bootstrap Keyless Workload Identity Federation (WIF)** (one-time via Terraform or `gcloud`):
-   - Create a Workload Identity Pool & GitHub OIDC Provider with a strict `--attribute-condition`:
-     ```bash
-     assertion.repository == 'ORG/REPO' && assertion.ref == 'refs/heads/main'
-     ```
-   - Grant the **deploy service account** only `roles/artifactregistry.writer`, `roles/run.developer`, and `roles/iam.serviceAccountUser` on the dedicated **runtime service account**.
-   - Grant the **runtime service account** `roles/secretmanager.secretAccessor` only on its specific secrets.
-2. **Verify Container Contract**:
-   - Ensure the multi-stage `Dockerfile` runs as a non-root user, listens on `0.0.0.0:${PORT:-8080}`, and exposes `/health/live` and `/health/ready`.
-3. **Author `.github/workflows/deploy-gcp-cloudrun.yml`**:
-   - Set `permissions: { contents: read, id-token: write }` and `concurrency: { group: deploy-gcp-<service>-<env>, cancel-in-progress: false }`.
-   - Authenticate with `google-github-actions/auth@v3` using `workload_identity_provider` and `service_account`.
-   - Build and push immutable image `${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${SERVICE}:${{ github.sha }}` to Artifact Registry.
-   - Deploy with `google-github-actions/deploy-cloudrun@v3`, mounting secrets via `secrets: "DATABASE_URL=db-url:latest"`.
-   - Run HTTP smoke test against the deployed revision URL (`curl -fsS "$SERVICE_URL/health/ready"`).
-4. **Author `.github/workflows/rollback-gcp-cloudrun.yml`**:
-   - `workflow_dispatch` accepting `service`, `region`, and `revision` to shift 100% traffic immediately.
+1. **One-time setup. Show every command, project and cost, and stop for a yes.** Prefer Terraform.
+   ```bash
+   gcloud iam workload-identity-pools create github-production --location=global
+   gcloud iam workload-identity-pools providers create-oidc github --location=global --workload-identity-pool=github-production \
+     --issuer-uri="https://token.actions.githubusercontent.com/" \
+     --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.environment=assertion.environment" \
+     --attribute-condition="assertion.repository_id == '<numeric-repo-id>' && assertion.ref == 'refs/heads/main' && assertion.environment == 'production'"
+   gcloud iam service-accounts add-iam-policy-binding <deploy-sa> --role=roles/iam.workloadIdentityUser \
+     --member="principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/github-production/attribute.environment/production"
+   ```
+   Numeric IDs (`gh api repos/<owner>/<repo> --jq .id`) survive renames and cannot be re-registered. **One pool per environment**, with one provider each, and preferably one project each: repeat with `github-preview`, `assertion.environment == 'preview'` and the preview account. Never bind `attribute.repository_id` or the whole pool: every job of the repository, preview included, could then act as the production account.
+2. **Roles.** Deploy account: `roles/artifactregistry.writer` on the one repository, `roles/run.developer` on the service, `roles/iam.serviceAccountUser` on the runtime account only. Runtime account: `roles/secretmanager.secretAccessor` on named secrets. Nothing at project level; never `editor` or `owner`.
+3. **Create the service once** (stop for a yes): `--no-traffic` cannot be used when creating one. Include `--service-account`, `--set-secrets="DATABASE_URL=database-url:<version-number>"`, startup probe on `/health/ready`, liveness on `/health/live`, and for a private service `--no-allow-unauthenticated`. Pin secret versions; `latest` changes without a deployment.
+4. **Workflow.** Copy [deploy-gcp.yml](assets/deploy-gcp.yml).
+5. **GitHub settings (stop for a yes; a person with admin rights makes them).** Create environments `preview` and `production`. Both: deployment branches set to "selected branches" with only the default branch. `production` also: required reviewers and "prevent self-review". Store the values below per environment. GitHub creates a missing environment silently and without protection, so the shared gate refuses to run without these rules. Required reviewers need a public repository or GitHub Enterprise; on another plan stop and tell the user. Do not remove the check. `release-gate.yml` is shared: copy it from `deployable-service-contract` once, with `scripts/release-gate.sh` and `.github/release-gate.json`. Not verified on GitHub: the workflows were linted and the gate was tested against a stubbed API only; prove it on the first run (Verification).
+   Variables: `SERVICE_NAME`, `TARGET_REPOSITORY`, `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT`, `SMOKE_MODE`. No secrets.
+6. Record target, environments and evidence in `engineering-manifest.json` with the `engineering-contract` script.
 
 ### Brownfield Path
 
-1. **Read-only audit**: Inspect existing `.github/workflows/*`, `Dockerfile`, and `gcloud` scripts.
-2. **Conflict report**: Flag any stored JSON `GCP_SA_KEY`, `:latest` production tags, missing concurrency guards, or missing secret mounts.
-3. **Incremental migration**: Stand up WIF alongside existing auth, verify one staging deploy via WIF, then delete the static JSON key from GitHub and GCP IAM.
+```bash
+grep -rnE 'GCP_SA_KEY|credentials_json|gcloud (run|builds)|:latest' .github/workflows scripts 2>/dev/null
+gcloud iam service-accounts get-iam-policy <deploy-sa> --format=json | grep -E 'attribute.repository|/\*"' && echo "FAIL any environment can act as this account"   # read-only, only with a yes
+git ls-files | xargs grep -lE '"type": *"service_account"' 2>/dev/null && echo "FAIL key file in Git"
+gcloud run services describe <svc> --region <region> --format='json(spec.template.spec.serviceAccountName,status.traffic)'   # read-only, only with a yes to use the account
+```
+Report JSON keys, `:latest` images, the default compute service account, broad roles. Add federation beside the key, deploy preview with it, then ask before disabling the key (disable first, delete after a week).
+
+### Day-to-day
+
+Dispatch with commit and digest (and `service` when several are configured); a reviewer approves production. Migrations run as a separate approved Cloud Run job before the traffic shift, using the same digest. To redeploy an old release, dispatch its commit and digest.
 
 ## Owned Files & Environment Contract
 
-- **Owned Files**: `.github/workflows/deploy-gcp-cloudrun.yml`, `.github/workflows/rollback-gcp-cloudrun.yml`, optional `infra/cloudrun/service.yaml`.
-- **Environment Contract**:
-  ```dotenv
-  GCP_PROJECT_ID=my-gcp-project
-  GCP_REGION=us-central1
-  GCP_WORKLOAD_IDENTITY_PROVIDER=projects/123456789/locations/global/workloadIdentityPools/github/providers/github
-  GCP_DEPLOY_SERVICE_ACCOUNT=github-deploy@my-gcp-project.iam.gserviceaccount.com
-  GCP_ARTIFACT_REPO=services
-  ```
+`.github/workflows/deploy-gcp.yml`.
+
+Names in step 5. The service reads its own variables from `engineering-contract`; `APP_ENV` is `staging` in preview and `production` in production.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Inspect active revisions & traffic split
-gcloud run revisions list --service="${SERVICE}" --region="${GCP_REGION}"
-
-# Verify readiness endpoint
-curl -fsS "$(gcloud run services describe "${SERVICE}" --region="${GCP_REGION}" --format='value(status.url)')/health/ready"
+actionlint .github/workflows/deploy-gcp.yml                # exit 0
+gh workflow run deploy-gcp.yml --ref <default-branch> -f environment=preview -f commit=$(git rev-parse HEAD) \
+  -f image_digest=sha256:<digest>   # stop for a yes first
+gh run watch --exit-status "$(gh run list --workflow deploy-gcp.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 ```
+
+Prove the gate can fail before trusting it: dispatch with a commit that has no green CI run, and with `environment=production` while `production` has no reviewers. Both runs must stop in the `gate` job (locally: `node --test <deployable-service-contract>/assets/release-gate.test.mjs`). Also dispatch a digest that belongs to another commit: it must stop before deploying. Confirm the running image: `gcloud run services describe <svc> --region <region> --format="value(spec.template.spec.containers[0].image)"` equals the digest.
 
 ## Common Failure Modes & Rollback
 
-- **`Permission 'iam.serviceAccounts.actAs' denied`**: Deploy SA lacks `roles/iam.serviceAccountUser` on the Cloud Run runtime SA.
-- **Container failed to start and listen on `PORT`**: App hardcoded a port instead of reading `process.env.PORT` / `PORT` or bound to `127.0.0.1` instead of `0.0.0.0`.
-- **Rollback**: Instantly shift 100% traffic back to the previous healthy revision without rebuilding:
-  ```bash
-  gcloud run services update-traffic "${SERVICE}" \
-    --to-revisions="${PREVIOUS_REVISION}=100" \
-    --region="${GCP_REGION}"
-  ```
+- **`iam.serviceAccounts.actAs` denied**: missing `serviceAccountUser` on the runtime account.
+- **Federation denied**: the token's `environment`, `ref` or repository ID does not match the condition.
+- **`traffic is split`**: an earlier canary is open; finish it first.
+- **Container failed to listen**: the app ignores `PORT` or binds to loopback.
+- **Smoke test 403**: private service. Set `SMOKE_MODE=platform`, which relies on the startup probe.
+
+**Rollback** (stop for a yes): `gcloud run services update-traffic <svc> --region <region> --to-revisions <previous>=100`. The previous revision is in the run summary. Cloud Run does not re-check health before routing, and later deployments keep that split until traffic is moved again. Data and secret changes are not undone. Files: `.github/workflows/deploy-gcp.yml`.

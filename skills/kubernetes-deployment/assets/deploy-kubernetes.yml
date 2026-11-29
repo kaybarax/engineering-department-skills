@@ -1,0 +1,79 @@
+# Copy to .github/workflows/deploy-kubernetes.yml
+# Deploys a commit that release-gate.yml accepted: CI green, environment protected, image attested. No lint or test steps.
+# The gate and its settings belong to deployable-service-contract; nothing about CI is repeated here.
+# Calls only k8s/deploy.sh. The cluster login is one step; a managed cluster swaps that step for its cloud's OIDC login.
+name: deploy-kubernetes
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target
+        type: choice
+        options: [staging, production] # an overlay under k8s/overlays and a GitHub environment of the same name
+        default: staging
+      commit:
+        description: Full SHA of a commit with a green CI run
+        type: string
+        required: true
+      image_digest:
+        description: sha256 digest built for that commit by build-image.yml
+        type: string
+        required: true
+      service:
+        description: Service in .github/release-gate.json; empty when there is only one
+        type: string
+        default: ""
+permissions: {}
+jobs:
+  gate:
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      environment: ${{ inputs.environment }}
+      commit: ${{ inputs.commit }}
+      image: true
+      service: ${{ inputs.service }}
+      image_digest: ${{ inputs.image_digest }}
+  deploy:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ needs.gate.outputs.environment }}
+    concurrency:
+      group: deploy-kubernetes-${{ needs.gate.outputs.environment }}-${{ needs.gate.outputs.service }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      OVERLAY: ${{ needs.gate.outputs.environment }}
+      IMAGE: ${{ needs.gate.outputs.image }}
+      SERVICE: ${{ needs.gate.outputs.service }}
+      KUBE_CONTEXT: ${{ vars.KUBE_CONTEXT || needs.gate.outputs.environment }}
+      KUBE_AUDIENCE: ${{ vars.KUBE_AUDIENCE }}
+    steps:
+      # Manifests of the commit being deployed; the gate required it to be on the default branch for this environment.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - name: Cluster login
+        env:
+          KUBE_SERVER: ${{ vars.KUBE_SERVER }}
+          KUBE_CA_DATA: ${{ vars.KUBE_CA_DATA }}
+        run: bash scripts/kube-login.sh
+      - name: Deploy and verify
+        run: |
+          set -euo pipefail
+          : "${IMAGE:?the gate returned no image}"
+          export IMAGE_REGISTRY="${IMAGE%/*}" IMAGE_DIGEST="${IMAGE##*@}"
+          bash k8s/deploy.sh diff "$OVERLAY" >"${RUNNER_TEMP}/diff" || [ "$?" -eq 1 ]
+          # Names only: a diff can contain values.
+          grep -E '^(diff|\+\+\+) ' "${RUNNER_TEMP}/diff" | sed 's#/tmp/[^ ]*/##g' >>"$GITHUB_STEP_SUMMARY" || true
+          # The reviewer of this environment approved exactly this digest.
+          DEPLOY_APPROVED="$IMAGE_DIGEST" bash k8s/deploy.sh apply "$OVERLAY" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash k8s/deploy.sh verify "$OVERLAY"

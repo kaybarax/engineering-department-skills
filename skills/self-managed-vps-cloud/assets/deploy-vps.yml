@@ -1,0 +1,87 @@
+# Copy to .github/workflows/deploy-vps.yml
+# Deploys a commit that release-gate.yml accepted: CI green, environment protected, image attested. No lint or test steps.
+# The gate and its settings belong to deployable-service-contract; nothing about CI is repeated here.
+# The key may only run ci-forced-command.sh on the server. The server pulls the image itself.
+name: deploy-vps
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target
+        type: choice
+        options: [preview, production]
+        default: preview
+      commit:
+        description: Full SHA of a commit with a green CI run
+        type: string
+        required: true
+      image_digest:
+        description: sha256 digest built for that commit by build-image.yml
+        type: string
+        required: true
+      service:
+        description: Service in .github/release-gate.json; empty when there is only one
+        type: string
+        default: ""
+permissions: {}
+jobs:
+  gate:
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      environment: ${{ inputs.environment }}
+      commit: ${{ inputs.commit }}
+      image: true
+      service: ${{ inputs.service }}
+      image_digest: ${{ inputs.image_digest }}
+  deploy:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: ${{ needs.gate.outputs.environment }}
+    concurrency:
+      group: deploy-vps-${{ needs.gate.outputs.environment }}
+      cancel-in-progress: false
+    permissions: {}
+    env:
+      IMAGE: ${{ needs.gate.outputs.image }}
+      VPS_HOST: ${{ vars.VPS_HOST }}
+      VPS_PORT: ${{ vars.VPS_PORT || '22' }}
+      VPS_USER: ${{ vars.VPS_USER || 'ci' }}
+      APP_URL: ${{ vars.APP_URL }}
+      HEALTH_PATH: ${{ vars.HEALTH_PATH || '/health/ready' }}
+    steps:
+      - name: Deploy through the forced command
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }} # the host's public key line, checked by a person; never ssh-keyscan here
+        run: |
+          set -euo pipefail
+          : "${IMAGE:?the gate returned no image}" "${VPS_HOST:?}" "${VPS_SSH_KEY:?}" "${VPS_KNOWN_HOSTS:?}"
+          umask 077
+          printf '%s\n' "$VPS_SSH_KEY" >"${RUNNER_TEMP}/key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" >"${RUNNER_TEMP}/known_hosts"
+          remote() {
+            ssh -T -i "${RUNNER_TEMP}/key" -p "$VPS_PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="${RUNNER_TEMP}/known_hosts" -o ConnectTimeout=20 "${VPS_USER}@${VPS_HOST}" "$@"
+          }
+          previous=$(remote status || true)
+          remote deploy "${IMAGE##*@}"
+          running=$(remote status)
+          [ "$running" = "$IMAGE" ] || { echo "::error::server runs '${running}', wanted ${IMAGE}"; exit 1; }
+          echo "running ${running}, previous ${previous:-none}" >>"$GITHUB_STEP_SUMMARY"
+      - name: Smoke-test
+        run: |
+          set -euo pipefail
+          : "${APP_URL:?set the APP_URL variable on this GitHub environment}"
+          for _ in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "${APP_URL}${HEALTH_PATH}" || true)
+            if [ "$code" = 200 ]; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::${APP_URL}${HEALTH_PATH} returned ${code}; roll back on the server"
+          exit 1

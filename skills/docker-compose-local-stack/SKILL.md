@@ -1,126 +1,110 @@
 ---
 name: docker-compose-local-stack
-description: >-
-  Provision a modular local development and integration-test Docker Compose
-  stack with databases (MongoDB, PostgreSQL), Redis, OpenTelemetry Collector,
-  Jaeger, MailHog, and optional local blockchain node with health checks and
-  profiles.
+description: "Use when setting up or fixing local databases and tools with Docker Compose: Postgres, MongoDB, Redis, tracing, a test mailbox or a local chain for development and integration tests."
+license: Apache-2.0
+metadata:
+  department: infrastructure-deployment
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
 # Docker Compose Local Stack
 
 ## Purpose & When to Use
 
-Use this skill when setting up or standardizing a reproducible local development and CI integration-test environment using Docker Compose. It provides opt-in Compose profiles for stateful backing services (MongoDB, PostgreSQL, Redis), observability (OpenTelemetry Collector + Jaeger), email testing (MailHog), and optional local EVM/blockchain nodes without polluting host machines.
+Local and CI backing services: started by profile, bound to loopback, health-gated, with a guarded reset. Not for servers; use `self-managed-vps-cloud` there.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before writing infrastructure files, and explicitly report to the user **which architecture and design patterns you are applying and why**.
+MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and report which patterns you apply and why.
 
-- **Recommended Default Architecture**: **Backing-Service Isolation & Layered Local Stack** — keep stateful infrastructure on a dedicated bridge network with explicit health gates (`service_healthy`), cleanly decoupled from application runtimes so services can run either on the host or inside containers.
-- **Recommended Design Patterns**:
-  - **Compose Profiles (Strategy / Feature Toggle)**: Group optional services (`db-mongo`, `db-postgres`, `cache`, `observability`, `mail`, `blockchain`, `apps`) so developers boot only what they need.
-  - **Health-Gated Dependency Graph**: Use native `healthcheck` directives + `depends_on: { condition: service_healthy }` to eliminate race conditions at startup.
-  - **Externalized Configuration (12-Factor)**: Drive ports, credentials, and image tags from `.env` / `.env.local.example` with safe local defaults.
-  - **Telemetry Gateway / Collector Proxy**: Route OTLP (`4317`/`4318`) through the OpenTelemetry Collector rather than exposing conflicting Jaeger OTLP ports directly on the host.
+- **Backing-service isolation**: applications run on the host for fast reload and reach services through URLs, so a local service can be swapped for a managed one by changing a variable.
+- **Profiles as feature toggles**: nothing starts unless asked for.
+- **Telemetry gateway**: only the collector publishes OTLP ports; the trace store stays inside the network.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology**:
-  - **`standalone` (Default)**: Root `docker-compose.yml` (or `docker-compose.dev.yml`) backing a single independent service, with host-exposed ports for local `dev` commands and isolated named volumes.
-  - **`monorepo` (Optional)**: Root `docker-compose.dev.yml` shared across `apps/*` with optional containerized dev targets mounting workspace directories and anonymous `/app/node_modules` volumes.
-- **Execution Mode**:
-  - **`greenfield`**: Create `docker-compose.dev.yml`, `otel-collector-config.yaml`, init scripts (`db/init-mongo.js` or `db/init.sql`), `.env.example`, and helper scripts.
-  - **`brownfield`**: Run a read-only audit of existing `docker-compose*.yml`, `.env*`, and port bindings. Report port conflicts, deprecated `version:` fields, or missing healthchecks; extend additively using `docker-compose.override.yml` or Compose `profiles` without breaking existing workflows.
+- **standalone** (default): `docker-compose.dev.yml` at the service root. **monorepo**: one file at the root, shared by all apps.
+- **greenfield**: copy the assets. **brownfield**: add what is missing; keep working file names, ports and volume names.
 
 ## Handoff Contract
 
-- **Consumes**: Required backing services (`mongodb`, `postgres`, `redis`, `otel`, `mailhog`, `hardhat/anvil`), host port overrides, and optional `engineering-manifest.json`.
-- **Produces**: `docker-compose.dev.yml`, `otel-collector-config.yaml`, database init hooks, `.env.example` connection URIs, and lifecycle commands (`up`, `down`, `reset`).
-- **Next Recommended Skills**: `nginx-reverse-proxy`, `opentelemetry-jaeger-setup`, `mongodb-migrations-seeding`, `postgresql-migrations-orm`, `redis-caching-layer`.
+- **Consumes**: needed services, port overrides, manifest ports.
+- **Produces**: Compose file, collector config, `.env.example` block, connection URLs.
+- **Next Recommended Skills**: `postgresql-migrations-orm`, `mongodb-migrations-seeding`, `redis-caching-layer`, `opentelemetry-jaeger-tracing`.
 
 ## Prerequisites & Latest-Version Check
 
-Before writing Compose manifests, **verify the latest stable image tags and CLI syntax on the web** (Docker Hub / official release pages) for:
-- Docker Engine & Compose v2 (`docker compose version` — note Compose Spec deprecates top-level `version:`)
-- `mongo` (e.g., `mongo:7` or `8`), `postgres` (e.g., `postgres:16-alpine` or `17-alpine`), `redis` (`redis:7-alpine`)
-- `jaegertracing/all-in-one` (or Jaeger v2), `otel/opentelemetry-collector-contrib`
-- `mailhog/mailhog` (or `axllent/mailpit` as modern actively maintained alternative)
+Docker Engine with Compose v2 or later (`docker compose version`). Image tags in the asset were current on the date above. Match the major version used in production; check the image's own page before changing one. Two facts that break copied examples:
+
+- `postgres:18` and later keep data under `/var/lib/postgresql` (not `.../data`). An old mount path loses the data when the container is recreated.
+- Jaeger 2 takes OTLP; the old Jaeger gRPC port 14250 is no longer the ingestion path. MailHog is unmaintained; Mailpit replaces it on the same ports.
 
 ## Inputs to Confirm
 
-1. Topology: `standalone` (default) or `monorepo`?
-2. Which backing services are needed: MongoDB, PostgreSQL, Redis, OTEL + Jaeger, MailHog/Mailpit, local blockchain node?
-3. Will application services run on the host (recommended for fast HMR) or inside Docker containers?
-4. Any custom host port offsets to avoid collisions with other local projects?
+1. Which profiles: `postgres`, `mongo`, `redis`, `observability`, `mail`, `chain`?
+2. Production major versions of each. 3. Ports already used on this machine (below).
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
 
-1. **Create network and named volumes**:
-   - Define a dedicated bridge network (`app-network`) with an explicit name so sibling services can attach if needed.
-   - Define named volumes (`mongodb_data`, `postgres_data`, `redis_data`) for persistence across restarts.
-2. **Author core backing services in `docker-compose.dev.yml`**:
-   - **MongoDB** (profile `mongo`): `mongo:<latest-lts>`, root creds via env, bind mount `./db/init-mongo.js:/docker-entrypoint-initdb.d/init-mongo.js:ro`, healthcheck `mongosh --eval "db.adminCommand('ping')"`.
-   - **PostgreSQL** (profile `postgres`): `postgres:<latest-lts>-alpine`, creds via env, healthcheck `pg_isready -U ${POSTGRES_USER:-postgres}`.
-   - **Redis** (profile `redis`): `redis:<latest>-alpine`, healthcheck `redis-cli ping`.
-3. **Add Observability & Dev Utilities**:
-   - **Jaeger** (profile `observability`): Expose UI `16686`, internal collector `14250`. Do **not** expose `4317`/`4318` on host when paired with OTEL Collector to prevent port collisions.
-   - **OTEL Collector** (profile `observability`): Mount `./otel-collector-config.yaml:ro`, expose OTLP gRPC `4317`, OTLP HTTP `4318`, and Prometheus metrics `8888`/`8889`; forward traces to `jaeger:4317` (or `14250`).
-   - **MailHog / Mailpit** (profile `mail`): Expose SMTP `1025` and Web UI `8025`.
-   - **Local Chain Node** (profile `blockchain`, optional): Hardhat (`8545`) or Foundry Anvil (`8545`) with deterministic accounts.
-4. **Create `otel-collector-config.yaml`**:
-   - Configure `receivers.otlp` (gRPC + HTTP), `processors.batch`, and `exporters.otlp` pointing to Jaeger + `debug` exporter for local inspection.
-5. **Add `.env.example` and convenience scripts**:
-   - Document all connection strings (`DATABASE_URL`, `MONGODB_URI`, `REDIS_URL`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `SMTP_HOST`, `SMTP_PORT`).
-   - Add `infra:up`, `infra:down`, and `infra:reset` scripts (using `docker compose --profile ... up -d`).
+1. Check for port conflicts: `docker ps --format '{{.Names}} {{.Ports}}'` and `lsof -nP -iTCP -sTCP:LISTEN` (Linux: `ss -ltn`).
+2. Copy [docker-compose.dev.yml](assets/docker-compose.dev.yml), [otel/collector.yaml](assets/otel/collector.yaml) (keep the `otel/` folder) and [local-stack.sh](scripts/local-stack.sh) to `scripts/`. Delete services that are not needed.
+3. Append [env.example.block](assets/env.example.block) to `.env.example`. Give the project a unique `COMPOSE_PROJECT_NAME`; volumes and containers are named after it. On a port conflict set the `*_PORT` variable in `.env` and record it in the manifest.
+4. `bash scripts/local-stack.sh up postgres redis`, then `smoke` with the same profiles.
+5. Print URLs with `local-stack.sh env` and put them in the ignored local env file. The default password only protects a loopback port; do not reuse it anywhere.
 
 ### Brownfield Path
 
-1. **Read-only audit**: Inspect existing `docker-compose*.yml`, `.env*`, and running containers (`docker ps`).
-2. **Conflict report**: List colliding host ports (e.g., `5432`, `27017`, `6379`, `4317`), missing healthchecks, or unpinned `:latest` database tags. Confirm resolution before editing.
-3. **Non-destructive integration**:
-   - Prefer adding missing services into a dedicated `docker-compose.infra.yml` or Compose `include:` / `profiles:` block so existing `docker compose up` behavior remains unchanged.
-   - Verify existing local dev and test scripts still pass against the updated stack.
+1. Read only:
+   ```bash
+   git ls-files | grep -E 'compose.*\.ya?ml'
+   docker compose ls --all
+   docker compose config --quiet; echo "exit $?"
+   grep -nE '^version:|:latest|mailhog|14250|"[0-9]+:[0-9]+"' $(git ls-files | grep -E 'compose.*\.ya?ml')
+   docker volume ls
+   ```
+2. Report: ports published without `127.0.0.1` (reachable from the network; Docker bypasses most host firewalls), missing health checks, floating tags, `version:` (ignored), removed images.
+3. Add missing services in a separate file through `include:` or a profile, so plain `docker compose up` behaves as before.
+4. **Approval stop** before a database major upgrade or any change of volume name or mount path: existing data becomes invisible or the server refuses to start. Dump first and test the restore.
+
+### Day to day
+
+`up` / `smoke` / `status` / `down` (keeps data). `reset --delete-volumes` deletes data: **approval stop**, name the project and volumes; the script also requires `APP_ENV` local or test and a local Docker endpoint. In CI use the same file with fresh runners instead of reset.
 
 ## Owned Files & Environment Contract
 
-- **Owned Files**: `docker-compose.dev.yml` (or `docker-compose.infra.yml`), `otel-collector-config.yaml`, `db/init-mongo.js` / `db/init.sql`, `.env.example`.
-- **Environment Contract (`.env.example`)**:
-  ```dotenv
-  MONGO_ROOT_USER=admin
-  MONGO_ROOT_PASSWORD=password
-  MONGO_DB=app_dev
-  MONGODB_URI=mongodb://admin:password@localhost:27017/app_dev?authSource=admin
-  POSTGRES_USER=postgres
-  POSTGRES_PASSWORD=postgres
-  POSTGRES_DB=app_dev
-  DATABASE_URL=postgresql://postgres:postgres@localhost:5432/app_dev
-  REDIS_URL=redis://localhost:6379
-  OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
-  SMTP_HOST=localhost
-  SMTP_PORT=1025
-  ```
+`docker-compose.dev.yml`, `otel/collector.yaml`, `scripts/local-stack.sh`, the marked block in `.env.example`. Names follow `engineering-contract`; host ports default to each tool's usual port.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Validate Compose syntax and resolved config
-docker compose -f docker-compose.dev.yml config --quiet
-
-# Boot backing services and wait for healthy state
-docker compose -f docker-compose.dev.yml --profile mongo --profile redis --profile observability up -d --wait
-docker compose -f docker-compose.dev.yml ps
-
-# Smoke-test endpoints
-curl -fsS http://localhost:16686 >/dev/null && echo "Jaeger UI OK"
-curl -fsS http://localhost:8025 >/dev/null && echo "Mail UI OK" # if mail profile enabled
+docker compose -f docker-compose.dev.yml --profile '*' config --quiet
+bash scripts/local-stack.sh up postgres redis observability
+bash scripts/local-stack.sh smoke postgres redis observability
 ```
+
+`smoke` runs a real query per service and sends a trace through the collector until Jaeger returns it. Use it, not only `up --wait`: the collector image has no shell for a health check, so a collector that exited can still be reported as ready.
 
 ## Common Failure Modes & Rollback
 
-- **Port `4317`/`4318` already allocated**: Jaeger and OTEL Collector both claim OTLP ports; bind host `4317`/`4318` only on `otel-collector` and route internally to Jaeger.
-- **Database auth fails after changing credentials**: Named volumes retain initial credentials; reset with `docker compose -f docker-compose.dev.yml down -v` (confirm before destroying local data).
-- **Container OOM or slow bind mounts on macOS**: Keep app processes on host and containerize only backing services, or exclude `node_modules` via anonymous volumes.
-- **Rollback**: Stop and remove containers (`docker compose -f docker-compose.dev.yml down`), then restore previous Compose file from git.
+- **Mounted config "is a directory"**: the Docker VM cannot see that host path (for example `/private/tmp` under Colima). Keep the project under a shared path.
+- **Password change has no effect**: volumes keep the first password. Change it with SQL, or reset after approval.
+- **Port already allocated**: set the `*_PORT` variable; do not stop other projects' containers.
+- **Rollback**: `local-stack.sh down`, then restore the owned files. Volumes stay until someone approves `reset`.

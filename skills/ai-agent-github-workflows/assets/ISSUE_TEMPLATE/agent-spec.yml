@@ -1,0 +1,20 @@
+name: Agent spec
+description: Specification for the coding agent. A maintainer adds agent:ready to start it.
+labels: ["agent:spec"]
+body:
+  - type: textarea
+    id: goal
+    attributes: { label: Goal }
+    validations: { required: true }
+  - type: textarea
+    id: acceptance
+    attributes: { label: Acceptance criteria, description: One testable statement per line }
+    validations: { required: true }
+  - type: textarea
+    id: scope
+    attributes: { label: Scope, description: In and out }
+    validations: { required: true }
+  - type: textarea
+    id: tests
+    attributes: { label: Required tests }
+    validations: { required: true }
