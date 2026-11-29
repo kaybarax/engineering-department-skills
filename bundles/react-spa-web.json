@@ -1,6 +1,6 @@
 {
   "name": "react-spa-web",
-  "description": "Client-side React app (Vite) without SSR: scaffold, hygiene, lint, format, types, unit and end-to-end tests, container and CI. With core-process it fits the listing budget.",
+  "description": "Client-side React app (Vite) without SSR: scaffold, hygiene, lint, format, types, unit and end-to-end tests, container and CI. Needs a gateway with the login module; add elysia-api-gateway-bootstrap if there is none. Fits the listing budget with core-process.",
   "skills": [
     "react-vite-spa-bootstrap",
     "repository-hygiene",
