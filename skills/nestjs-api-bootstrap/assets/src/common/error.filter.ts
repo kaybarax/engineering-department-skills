@@ -6,6 +6,11 @@ const CODES: Record<number, string> = {
   413: 'BODY_TOO_LARGE', 422: 'VALIDATION_FAILED', 429: 'RATE_LIMITED', 503: 'UNAVAILABLE',
 };
 
+/** Errors of body-parser and the router (malformed JSON or path, body too large): their messages quote the request. */
+const unparsed = (error: unknown): boolean =>
+  error instanceof URIError || (typeof error === 'object' && error !== null && (error as { expose?: unknown }).expose === true);
+const parseMessage = (status: number) => (status === 413 ? 'Body too large' : 'Request could not be parsed');
+
 /** Every error leaves in the contract shape; unknown errors are logged and never described to the client. */
 @Catch()
 export class ErrorFilter implements ExceptionFilter {
@@ -24,20 +29,19 @@ export class ErrorFilter implements ExceptionFilter {
     if (error instanceof HttpException) {
       status = error.getStatus();
       code = CODES[status] ?? `HTTP_${status}`;
-      const body = error.getResponse() as string | { message?: string | string[]; code?: string };
-      if (status < 500 || status === 503) message = error.message;
+      const body = error.getResponse() as string | { message?: string | (string | { path: string; message: string })[]; code?: string };
+      if (status < 500 || status === 503) message = unparsed(error.cause) ? parseMessage(status) : error.message;
       if (typeof body === 'object') {
         if (typeof body.code === 'string') code = body.code;
         if (Array.isArray(body.message)) {
           message = 'Request is not valid';
-          details = { fields: body.message };
+          details = { fields: body.message.map((m) => (typeof m === 'string' ? { path: '', message: m } : { path: m.path, message: m.message })) };
         }
       }
-    } else if (typeof error === 'object' && error !== null && (error as { expose?: unknown }).expose === true) {
-      // body-parser errors: malformed JSON (400), body too large (413)
+    } else if (unparsed(error)) {
       status = (error as { status?: number }).status ?? 400;
       code = CODES[status] ?? `HTTP_${status}`;
-      message = status === 413 ? 'Body too large' : 'Body could not be parsed';
+      message = parseMessage(status);
     }
     if (status >= 500 && status !== 503) {
       this.logger.error({ requestId, error: error instanceof Error ? error.stack : String(error) });
