@@ -2,7 +2,7 @@
 // Joins the JUnit files of one Cypress run (one per spec) into one report for check-tests.mjs.
 //   merge-junit.mjs <folder with *.xml> <output file>
 // Exit 1: no report, or one that is truncated; then no output file is left behind. Exit 2: usage.
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const count = (text, pattern) => (text.match(pattern) ?? []).length;
@@ -43,7 +43,7 @@ ${reports.map((r) => r.text).join('')}</testsuites>
   return { ...total, reports: reports.length };
 }
 
-if (import.meta.main ?? process.argv[1] === import.meta.filename) {
+if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) {
   const [dir, out, ...rest] = process.argv.slice(2);
   if (!dir || !out || rest.length > 0) {
     console.error('usage: merge-junit.mjs <folder with *.xml> <output file>');

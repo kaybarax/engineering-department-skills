@@ -23,6 +23,6 @@ export default defineConfig({
     baseUrl,
     // Quarantined specs run only on their own, never as part of the gate (see flaky-test-management).
     specPattern: quarantineOnly ? 'cypress/e2e/**/*.quarantined.cy.ts' : 'cypress/e2e/**/*.cy.ts',
-    excludeSpecPattern: quarantineOnly ? [] : '*.quarantined.cy.ts',
+    excludeSpecPattern: quarantineOnly ? [] : '**/*.quarantined.cy.ts',
   },
 });

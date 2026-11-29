@@ -1,7 +1,7 @@
 // Self-contained: node --test scripts/merge-junit.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -76,6 +76,14 @@ test('an old merged file does not survive a failure', (t) => {
   mkdirSync(path.join(dir, 'in'));
   assert.equal(spawnSync(process.execPath, [script, path.join(dir, 'in'), out]).status, 1);
   assert.equal(existsSync(out), false);
+});
+
+test('works through a symbolic link', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'merge-junit-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  symlinkSync(import.meta.dirname, path.join(dir, 'scripts'));
+  mkdirSync(path.join(dir, 'in'));
+  assert.equal(spawnSync(process.execPath, [path.join(dir, 'scripts', 'merge-junit.mjs'), path.join(dir, 'in'), path.join(dir, 'x.xml')]).status, 1);
 });
 
 test('wrong usage exits 2', (t) => {
