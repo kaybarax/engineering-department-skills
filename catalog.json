@@ -1,0 +1,575 @@
+{
+  "version": "1.0.0",
+  "repository": "engineering-department-skills",
+  "departments": [
+    "engineering-foundations",
+    "workspace-topologies",
+    "node-ts-code-quality",
+    "backend-apis-gateway",
+    "web-frontends",
+    "mobile-frontends",
+    "design-system-ui",
+    "data-databases-workers",
+    "smart-contracts-networks",
+    "modern-blockchain-capabilities",
+    "infrastructure-deployment",
+    "observability-security",
+    "qa-testing-cicd",
+    "ai-agent-platform-services"
+  ],
+  "skills": [
+    {
+      "name": "engineering-department-orchestrator",
+      "department": "engineering-foundations",
+      "source": "core",
+      "status": "implemented",
+      "summary": "Layer-1 entry-point orchestrator for greenfield and brownfield projects across standalone microservices/VPS cloud or monorepo topologies"
+    },
+    {
+      "name": "software-engineering-architecture-patterns",
+      "department": "engineering-foundations",
+      "source": "core",
+      "status": "implemented",
+      "summary": "Cross-cutting software architecture and design patterns catalog; linked by all skills to select, apply, and explain the apt pattern and architecture"
+    },
+    {
+      "name": "repo-decomposition-assistant",
+      "department": "engineering-foundations",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "Splitting or extracting modules into standalone repositories and independent microservices"
+    },
+    {
+      "name": "engineering-docs-adr-runbooks",
+      "department": "engineering-foundations",
+      "source": "roadmap+core",
+      "status": "implemented",
+      "summary": "Architecture Decision Records (ADRs), service catalogs, Mermaid diagrams, and operational runbooks"
+    },
+    {
+      "name": "polyrepo-service-orchestration",
+      "department": "workspace-topologies",
+      "source": "core",
+      "status": "implemented",
+      "summary": "Orchestrate independent standalone services into a self-hosted VPS or multi-service cloud (shared private network, TLS edge, env contracts, service discovery)"
+    },
+    {
+      "name": "turborepo-monorepo-bootstrap",
+      "department": "workspace-topologies",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Optional pnpm + Turborepo monorepo workspace, turbo.json, doctor/verify scripts, and devcontainer"
+    },
+    {
+      "name": "workspace-taxonomy-refactor",
+      "department": "workspace-topologies",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "Optional monorepo app-family layout (apps/apis/*, web-frontends/*, mobile-frontends/*)"
+    },
+    {
+      "name": "shared-utils-package",
+      "department": "workspace-topologies",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Standalone or workspace-shared pure TypeScript utilities package"
+    },
+    {
+      "name": "eslint-typescript-setup",
+      "department": "node-ts-code-quality",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "ESLint flat config for Node.js, TypeScript, React, Next.js, and React Native"
+    },
+    {
+      "name": "prettier-formatting-setup",
+      "department": "node-ts-code-quality",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Prettier formatting, EditorConfig, and plugins (Tailwind, Solidity, JSON/YAML)"
+    },
+    {
+      "name": "typescript-strict-config",
+      "department": "node-ts-code-quality",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Strict tsconfig presets for Node, React, Next.js, NestJS, Bun, and libraries"
+    },
+    {
+      "name": "husky-security-hooks",
+      "department": "node-ts-code-quality",
+      "source": "repo+core",
+      "status": "implemented",
+      "summary": "Husky Git hooks (pre-commit, commit-msg, pre-push) with lint-staged, commitlint, secret scanning, and security checks"
+    },
+    {
+      "name": "shellcheck-script-linting",
+      "department": "node-ts-code-quality",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "ShellCheck static analysis for shell and CI automation scripts"
+    },
+    {
+      "name": "nestjs-api-bootstrap",
+      "department": "backend-apis-gateway",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "NestJS REST API with MongoDB/Mongoose, Redis, JWT auth, Swagger, and OTEL"
+    },
+    {
+      "name": "bun-elysia-api-bootstrap",
+      "department": "backend-apis-gateway",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Bun + Elysia REST API with Mongoose, Redis/memory fallback, TypeBox, and OpenAPI"
+    },
+    {
+      "name": "python-fastapi-pydantic-bootstrap",
+      "department": "backend-apis-gateway",
+      "source": "core",
+      "status": "implemented",
+      "summary": "Python FastAPI + Pydantic v2 async API with uv, Ruff/mypy, SQLAlchemy/Mongo, OpenAPI, OTEL, and Docker"
+    },
+    {
+      "name": "go-service-bootstrap",
+      "department": "backend-apis-gateway",
+      "source": "core",
+      "status": "implemented",
+      "summary": "Go HTTP/gRPC microservice with chi/net-http, structured logging (slog), sqlc/pgx, OTEL, and distroless Docker"
+    },
+    {
+      "name": "elysia-api-gateway-bootstrap",
+      "department": "backend-apis-gateway",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Bun + Elysia routing middleware (frontends to backends, REST /api/v1/*, auth, rate limits, canary/fallback)"
+    },
+    {
+      "name": "gateway-graphql-mobile-bff",
+      "department": "backend-apis-gateway",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "GraphQL /graphql schema, resolvers, and persisted queries on the gateway for mobile"
+    },
+    {
+      "name": "shared-sdk-services-package",
+      "department": "backend-apis-gateway",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Typed REST/GraphQL API clients and multi-network blockchain service factory"
+    },
+    {
+      "name": "openapi-asyncapi-contracts",
+      "department": "backend-apis-gateway",
+      "source": "roadmap+core",
+      "status": "implemented",
+      "summary": "Contract-first OpenAPI (REST) and AsyncAPI (events) schemas, breaking-change diffing, and typed client codegen"
+    },
+    {
+      "name": "realtime-websockets-sse",
+      "department": "backend-apis-gateway",
+      "source": "roadmap+core",
+      "status": "implemented",
+      "summary": "Real-time WebSockets and Server-Sent Events (SSE) with Redis pub/sub fanout and auth"
+    },
+    {
+      "name": "nextjs-web-bootstrap",
+      "department": "web-frontends",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Next.js App Router web app with Tailwind/DaisyUI, gateway REST client, auth, and WalletConnect"
+    },
+    {
+      "name": "angular-web-bootstrap",
+      "department": "web-frontends",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "Angular web frontend wired to the gateway REST API and shared design system"
+    },
+    {
+      "name": "admin-dashboard-bootstrap",
+      "department": "web-frontends",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "Internal admin and operations web dashboard"
+    },
+    {
+      "name": "react-native-expo-bootstrap",
+      "department": "mobile-frontends",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Expo React Native mobile app with theming, auth, and gateway client"
+    },
+    {
+      "name": "flutter-mobile-bootstrap",
+      "department": "mobile-frontends",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "Flutter mobile app sharing gateway GraphQL contracts and design tokens"
+    },
+    {
+      "name": "design-tokens-pipeline",
+      "department": "design-system-ui",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Style Dictionary token pipeline generating web and mobile themes"
+    },
+    {
+      "name": "ui-web-component-library",
+      "department": "design-system-ui",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "React + DaisyUI component library with Storybook, Chromatic visual tests, and a11y"
+    },
+    {
+      "name": "ui-mobile-component-library",
+      "department": "design-system-ui",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "React Native component library with mobile Storybook and performance checks"
+    },
+    {
+      "name": "mongodb-migrations-seeding",
+      "department": "data-databases-workers",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "MongoDB initialization, ordered migrations, rollbacks, and seed profiles"
+    },
+    {
+      "name": "postgresql-migrations-orm",
+      "department": "data-databases-workers",
+      "source": "core",
+      "status": "implemented",
+      "summary": "PostgreSQL with Drizzle or Prisma ORM, ordered migrations, connection pooling, and seeding"
+    },
+    {
+      "name": "redis-caching-layer",
+      "department": "data-databases-workers",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Redis configuration, caching patterns, and distributed rate limiting"
+    },
+    {
+      "name": "object-storage-media-pipeline",
+      "department": "data-databases-workers",
+      "source": "core",
+      "status": "implemented",
+      "summary": "S3-compatible object storage (MinIO, Cloudflare R2, AWS S3) with presigned URLs, MIME/size validation, and CDN delivery"
+    },
+    {
+      "name": "blockchain-ingestion-worker",
+      "department": "data-databases-workers",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Background ingestion worker with checkpoints, backfills, retries, and DLQ"
+    },
+    {
+      "name": "async-queue-workflow-service",
+      "department": "data-databases-workers",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "Durable job and queue orchestration for asynchronous workflows"
+    },
+    {
+      "name": "smart-contract-polygon",
+      "department": "smart-contracts-networks",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Polygon Solidity/Hardhat contract workspace, tests, deployment, and verification"
+    },
+    {
+      "name": "smart-contract-base",
+      "department": "smart-contracts-networks",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Base L2 Solidity/Hardhat contract workspace, tests, and deployment"
+    },
+    {
+      "name": "smart-contract-moonbeam",
+      "department": "smart-contracts-networks",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Moonbeam EVM Solidity/Hardhat contract workspace, tests, and deployment"
+    },
+    {
+      "name": "smart-contract-solana",
+      "department": "smart-contracts-networks",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Solana Rust/Anchor program workspace, tests, and program ID management"
+    },
+    {
+      "name": "smart-contract-polkadot",
+      "department": "smart-contracts-networks",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Polkadot/Substrate pallet workspace, tests, and runtime upgrade policy"
+    },
+    {
+      "name": "blockchain-stablecoin-payments",
+      "department": "modern-blockchain-capabilities",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "USDC-style payment intents, settlement, refunds, and backend reconciliation"
+    },
+    {
+      "name": "blockchain-rwa-tokenization",
+      "department": "modern-blockchain-capabilities",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "RWA asset templates, metadata, compliance hooks, and redemption lifecycle"
+    },
+    {
+      "name": "blockchain-zk-privacy",
+      "department": "modern-blockchain-capabilities",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "ZK proof and credential verification flows and verifier contracts"
+    },
+    {
+      "name": "blockchain-account-abstraction",
+      "department": "modern-blockchain-capabilities",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "EIP-4337/7702 smart wallets, paymasters, session keys, and social recovery"
+    },
+    {
+      "name": "blockchain-cross-chain-interop",
+      "department": "modern-blockchain-capabilities",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "Chain abstraction, bridge adapters, and cross-chain transaction status"
+    },
+    {
+      "name": "blockchain-modular-rollups",
+      "department": "modern-blockchain-capabilities",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "L1/L2/rollup/appchain architecture and data availability selection"
+    },
+    {
+      "name": "blockchain-restaking-security",
+      "department": "modern-blockchain-capabilities",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "AVS/shared-security health, operator status, and slashing-risk model"
+    },
+    {
+      "name": "blockchain-depin",
+      "department": "modern-blockchain-capabilities",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "Device registration, proof-of-service/location, and reward accounting"
+    },
+    {
+      "name": "blockchain-ai-agent-wallets",
+      "department": "modern-blockchain-capabilities",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "Sandboxed agent wallets, spending limits, human approvals, and audit logs"
+    },
+    {
+      "name": "blockchain-compliance-identity",
+      "department": "modern-blockchain-capabilities",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "Wallet ownership proofs, verifiable credentials, KYC/KYB, and sanctions hooks"
+    },
+    {
+      "name": "docker-compose-local-stack",
+      "department": "infrastructure-deployment",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Local Docker Compose stack (MongoDB, Redis, Jaeger, MailHog, OTEL, Hardhat)"
+    },
+    {
+      "name": "nginx-reverse-proxy",
+      "department": "infrastructure-deployment",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "NGINX reverse proxy and edge routing configuration"
+    },
+    {
+      "name": "terraform-terragrunt-iac",
+      "department": "infrastructure-deployment",
+      "source": "repo+core",
+      "status": "implemented",
+      "summary": "Cloud-agnostic Terraform & Terragrunt IaC (networking, compute, DB, secrets, TLS, OIDC) adaptable to AWS, GCP, Azure, DigitalOcean, Hetzner, Cloudflare, or VPS"
+    },
+    {
+      "name": "github-iac-governance",
+      "department": "infrastructure-deployment",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Terraform modules for GitHub repositories, branch protection, environments, and secrets"
+    },
+    {
+      "name": "kubernetes-deployment",
+      "department": "infrastructure-deployment",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Cloud-agnostic Kubernetes manifests and deploy/verify/cleanup scripts"
+    },
+    {
+      "name": "self-managed-vps-cloud",
+      "department": "infrastructure-deployment",
+      "source": "roadmap+core",
+      "status": "implemented",
+      "summary": "Provider-agnostic hardened Linux VPS cloud baseline (Docker Compose, Caddy/Traefik TLS, firewall, encrypted backups on any VPS or bare-metal)"
+    },
+    {
+      "name": "vercel-web-deployment",
+      "department": "infrastructure-deployment",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Vercel preview and production CI/CD deployment and env wiring"
+    },
+    {
+      "name": "eas-mobile-deployment",
+      "department": "infrastructure-deployment",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Expo EAS build/submit profiles and OTA release workflow"
+    },
+    {
+      "name": "cloudflare-web-deployment",
+      "department": "infrastructure-deployment",
+      "source": "core",
+      "status": "implemented",
+      "summary": "Cloudflare Workers with Static Assets and OpenNext (@opennextjs/cloudflare), R2/DO caching, wrangler.jsonc, GitHub Actions, and rollbacks"
+    },
+    {
+      "name": "google-cloud-deployment",
+      "department": "infrastructure-deployment",
+      "source": "core",
+      "status": "implemented",
+      "summary": "Google Cloud Run services/jobs with keyless Workload Identity Federation (WIF), Artifact Registry, Secret Manager, canary splits, and rollbacks"
+    },
+    {
+      "name": "azure-deployment",
+      "department": "infrastructure-deployment",
+      "source": "core",
+      "status": "implemented",
+      "summary": "Azure Container Apps (ACA) and Static Web Apps with keyless Entra ID OIDC federation, ACR, Key Vault, and revision rollbacks"
+    },
+    {
+      "name": "railway-deployment",
+      "department": "infrastructure-deployment",
+      "source": "core",
+      "status": "implemented",
+      "summary": "Railway PaaS deployment with railway.toml, Railpack/Dockerfile, private networking (*.railway.internal), PR preview environments, and CLI CI/CD"
+    },
+    {
+      "name": "supabase-deployment",
+      "department": "infrastructure-deployment",
+      "source": "core",
+      "status": "implemented",
+      "summary": "Supabase migrations, RLS, Deno Edge Functions, TypeScript typegen, and GitHub Actions CI/CD for both Supabase Cloud and Self-Hosted Docker"
+    },
+    {
+      "name": "opentelemetry-jaeger-tracing",
+      "department": "observability-security",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "OTEL Collector + Jaeger distributed tracing and W3C trace propagation"
+    },
+    {
+      "name": "prometheus-metrics-alerting",
+      "department": "observability-security",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Prometheus metrics, /health/ready endpoints, dashboards, and alert runbooks"
+    },
+    {
+      "name": "security-hardening-jwt-auth",
+      "department": "observability-security",
+      "source": "repo+roadmap",
+      "status": "implemented",
+      "summary": "JWKS/asymmetric JWT rotation, CORS/security headers, CodeQL, and secret scanning"
+    },
+    {
+      "name": "env-secrets-management",
+      "department": "observability-security",
+      "source": "roadmap+core",
+      "status": "implemented",
+      "summary": "Strict runtime env validation (Zod/TypeBox), .env.example contracts, and provider-agnostic secret adapters (SOPS/age, Vault, Secrets Manager)"
+    },
+    {
+      "name": "backup-restore-disaster-recovery",
+      "department": "observability-security",
+      "source": "roadmap+core",
+      "status": "implemented",
+      "summary": "Automated encrypted off-host DB/volume backups (restic/S3/R2), restore drills, and incident response runbooks"
+    },
+    {
+      "name": "audit-logging-rbac-service",
+      "department": "observability-security",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "Immutable audit logs, RBAC/ABAC authorization, and multi-tenant org model"
+    },
+    {
+      "name": "playwright-web-e2e",
+      "department": "qa-testing-cicd",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Playwright end-to-end test suite and Dockerized test runner"
+    },
+    {
+      "name": "jest-unit-integration-testing",
+      "department": "qa-testing-cicd",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Jest unit, integration, and API/gateway parity test suites"
+    },
+    {
+      "name": "load-performance-testing",
+      "department": "qa-testing-cicd",
+      "source": "core",
+      "status": "implemented",
+      "summary": "k6 and Artillery load, stress, and latency benchmarking for APIs, gateways, and VPS sizing"
+    },
+    {
+      "name": "github-actions-ci-cd",
+      "department": "qa-testing-cicd",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Affected CI, Docker image builds, DB migration, and smart-contract deploy workflows"
+    },
+    {
+      "name": "release-versioning-publishing",
+      "department": "qa-testing-cicd",
+      "source": "repo+roadmap",
+      "status": "implemented",
+      "summary": "Changesets/semantic release, package provenance, and install verification"
+    },
+    {
+      "name": "ai-agent-github-workflows",
+      "department": "ai-agent-platform-services",
+      "source": "repo",
+      "status": "implemented",
+      "summary": "Spec-to-PR, PR-review-fix, PR-agent, and automerge GitHub Actions workflows"
+    },
+    {
+      "name": "notifications-email-service",
+      "department": "ai-agent-platform-services",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "Asynchronous email, push, and in-app notification delivery service"
+    },
+    {
+      "name": "billing-payments-service",
+      "department": "ai-agent-platform-services",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "SaaS billing and payments domain service"
+    },
+    {
+      "name": "search-analytics-feature-flags",
+      "department": "ai-agent-platform-services",
+      "source": "roadmap",
+      "status": "implemented",
+      "summary": "Search service, analytics event pipeline, and feature flag integration"
+    }
+  ]
+}
