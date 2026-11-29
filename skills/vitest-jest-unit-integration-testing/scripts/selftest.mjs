@@ -97,6 +97,22 @@ try {
   expectRun('cypress config retries per mode', 'test-integrity.mjs', [], project('cyretry2', cyCfg('export default defineConfig({ e2e: { retries: { runMode: 2, openMode: 0 } } });')), 1, ' retry:');
   expectRun('cypress config has no failOnFlakyTests', 'test-integrity.mjs', [], project('cyretry3', cyCfg('export default { retries: 1, failOnFlakyTests: true };')), 1, ' retry:');
   expectRun('cypress config without retries passes', 'test-integrity.mjs', [], project('cyretry4', cyCfg('export default defineConfig({ retries: { runMode: 0, openMode: 0 }, e2e: {} });')), 0, 'OK');
+  // Retries set where no test or config file shows them: on the command line, and in Cypress support files.
+  const cyScript = (cmd) => ({ ...cyFiles(`it('x', () => { ${ok} });`), 'package.json': JSON.stringify({ scripts: { 'cy:run': cmd } }) });
+  const cyVerify = (line) => ({ ...cyFiles(`it('x', () => { ${ok} });`), 'scripts/verify.d/75-e2e.sh': `#!/usr/bin/env bash\n${line}\n` });
+  const weak = ['cypress run --config retries=2', 'cypress run -c retries=2', 'cypress run --config=video=false,retries=1', `cypress run --config '{"video": false, "retries": 2}'`, 'cypress run --config "{\\"retries\\":{\\"runMode\\":2}}"', 'cypress run -c=retries=3 --browser chrome', 'node scripts/cypress-run.mjs --config retries=2', 'CYPRESS_RETRIES=2 cypress run', 'cypress run --pass-with-no-tests'];
+  weak.forEach((cmd, i) => {
+    expectRun(`cypress script retries ${i + 1}`, 'test-integrity.mjs', [], project(`cyscript${i}`, cyScript(cmd)), 1, 'weak-script');
+    expectRun(`cypress verify.d retries ${i + 1}`, 'test-integrity.mjs', [], project(`cyverify${i}`, cyVerify(cmd)), 1, 'weak-script');
+  });
+  ['cypress run --config retries=0', 'cypress run -c video=false,retries=0 --browser chrome', `cypress run --config '{"retries":{"runMode":0,"openMode":0},"viewportWidth":1000}'`, 'cypress run --config retries=0,viewportWidth=1000', 'cypress run --spec cypress/e2e/retries=2.cy.ts', 'cypress install || true', 'CYPRESS_RETRIES=0 cypress run'].forEach((cmd, i) =>
+    expectRun(`cypress script without retries ${i + 1}`, 'test-integrity.mjs', [], project(`cyscriptok${i}`, cyScript(cmd)), 0, 'OK'));
+  const support = (body, file = 'cypress/support/e2e.ts') => ({ ...cyFiles(`it('x', () => { ${ok} });`), [file]: body });
+  const hidden = { retry: ["Cypress.config('retries', 2);", 'Cypress.config({ retries: { runMode: 1 } });', "Cypress['config']('retries', Cypress.env('RETRIES'));", 'beforeEach(function () { this.retries(2); });'], 'disabled-test': ['beforeEach(function () { this.skip(); });', "before(function () { const self = this; if (Cypress.isBrowser('chrome')) self.skip(); });", "it.skip('x', () => {});", 'globalThis.it = it.skip;', 'Cypress.Commands.add("later", () => describe.skip("x", () => {}));'], 'focused-test': ["it.only('x', () => {});", "context.only('x', () => {});", 'globalThis.it = it.only;'] };
+  for (const [rule, bodies] of Object.entries(hidden)) bodies.forEach((b, i) => expectRun(`cypress support ${rule} ${i + 1}`, 'test-integrity.mjs', [], project(`cysup-${rule}-${i}`, support(b, i % 2 ? 'cypress/support/lib/hooks.js' : 'cypress/support/e2e.ts')), 1, ` ${rule}:`));
+  expectRun('cypress retries in a spec', 'test-integrity.mjs', [], project('cysup-spec', cyFiles(`Cypress.config('retries', 2);\nit('x', () => { ${ok} });`)), 1, ' retry:');
+  expectRun('cypress support without overrides passes', 'test-integrity.mjs', [], project('cysup-ok', support("import './commands';\nCypress.config('retries', 0);\nCypress.config('viewportWidth', 2);\nconst retries = Cypress.config('retries');\nconst page = { skip: (n) => n, only: 1 };\npage.skip(2);\nCypress.Commands.add('signIn', () => { cy.get('main').should('be.visible'); });\n")), 0, 'OK: 1 test file');
+  expectRun('other support folders are not Cypress', 'test-integrity.mjs', [], project('cysup-other', support("Cypress.config('retries', 2);", 'src/support/e2e.ts')), 0, 'OK: 1 test file');
   const cfg = (name, body) => ({ 'package.json': '{}', 'src/a.test.ts': good, [name]: body });
   expectRun('config passWithNoTests', 'test-integrity.mjs', [], project('pwnt', cfg('vitest.config.ts', 'export default { test: { passWithNoTests: true } };')), 1, 'weak-config');
   expectRun('config retries', 'test-integrity.mjs', [], project('retries', cfg('playwright.config.ts', 'export default { retries: process.env.CI ? 2 : 0 };')), 1, 'retry');
