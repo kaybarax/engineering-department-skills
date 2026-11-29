@@ -15,3 +15,14 @@ test('maps level and message, keeps the rest as fields, redacts', () => {
   expect(lines[2]).toMatchObject({ level: 'info', msg: 'request' });
   expect(JSON.stringify(lines)).not.toContain('CANARY');
 });
+
+test('an entry that throws when it is read does not reach the caller', () => {
+  const lines: LogFields[] = [];
+  const log = toLogFunction(createLogger({ service: 'api' }, () => ({ write: (level, record) => void lines.push({ level, ...record }) })));
+  const boom = (): never => { throw new Error('CANARY'); };
+  log({ level: 'error', msg: 'kept', get a() { return boom(); } });
+  log(new Proxy({}, { ownKeys: boom, get: boom, getPrototypeOf: boom }));
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toMatchObject({ level: 'error', msg: 'kept' });
+  expect(JSON.stringify(lines)).not.toContain('CANARY');
+});
