@@ -7,6 +7,7 @@ import * as oidc from 'openid-client';
 
 import { AUTH_PATHS, cookieWriteAllowed, safeReturnPath, toMe, type LogoutResult, type Me } from './auth-contract';
 import type { AuthConfig } from './config';
+import { contractLog, type Log } from './log';
 import { createSealing } from './sealing';
 import type { SessionStore } from './session-store';
 import { InvalidTokenError, VerifierUnavailableError, bearerToken, type TokenVerifier } from './token-verifier';
@@ -15,7 +16,7 @@ export interface Dependencies {
   config: AuthConfig;
   verifier: TokenVerifier;
   sessions: SessionStore;
-  log?: (entry: Record<string, unknown>) => void;
+  log?: Log;
   now?: () => number;
 }
 
@@ -65,7 +66,7 @@ function describe(error: unknown): string {
   return `${error.name}: ${error.message}${code}`;
 }
 
-export function createAuthModule({ config, verifier, sessions, log = (e) => console.log(JSON.stringify(e)), now = Date.now }: Dependencies) {
+export function createAuthModule({ config, verifier, sessions, log = contractLog('auth'), now = Date.now }: Dependencies) {
   const sealing = createSealing(config.sessionKey);
   const prefix = config.secureCookies ? '__Secure-' : '';
   const sessionCookie = `${prefix}auth_session`;
@@ -347,7 +348,7 @@ export function createAuthModule({ config, verifier, sessions, log = (e) => cons
         error instanceof AuthError ? error
         : error instanceof InvalidTokenError ? new AuthError(401, 'UNAUTHENTICATED', 'Invalid access token')
         : new AuthError(503, 'AUTH_UNAVAILABLE', 'Sign-in is not available now');
-      if (known.status >= 500) log({ level: 'error', requestId, code: known.code, error: describe(error) });
+      if (known.status >= 500) log({ level: 'error', msg: 'request failed', requestId, code: known.code, error: describe(error) });
       response = respond(
         known.status,
         { error: { code: known.code, message: known.message, requestId } },

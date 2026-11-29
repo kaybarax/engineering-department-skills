@@ -123,10 +123,17 @@ function valueEnd(text: string, at: number, wholeLine: boolean): number {
   return skip(wholeLine ? REST_OF_LINE : BARE, text, skip(SCHEME, text, at));
 }
 
-/** The key that ends before `at`: `key`, `"key"`, `\"key\"` or `api key`. */
+const BRACKETS = /(?:(?:\[|%5b)[^[\]%=:,\s]{0,64}(?:\]|%5d))+$/i; // [password], ["password"], %5Bpassword%5D, [password][0]
+
+/** The key that ends before `at`: `key`, `"key"`, `\"key\"`, `api key` or `user[key]`. */
 function keyBefore(text: string, at: number, from: number): string {
   let end = at;
   while (end > from && at - end < 32 && /\s/.test(text.charAt(end - 1))) end -= 1;
+  if (text[end - 1] === ']' || /^%5d$/i.test(text.slice(Math.max(0, end - 3), end))) {
+    const brackets = BRACKETS.exec(text.slice(Math.max(from, end - 192), end))?.[0] ?? '';
+    const base = brackets && /[\w$]/.test(text.charAt(end - brackets.length - 1)) ? keyBefore(text, end - brackets.length, from) : '';
+    return base && `${base} ${brackets.replace(/%5[bd]/gi, ' ')}`; // `[auth]: started` is no key
+  }
   if (end > from && QUOTE.test(text.charAt(end - 1))) end -= 1;
   while (end > from && text[end - 1] === '\\') end -= 1;
   const wordStart = (to: number): number => {
@@ -139,14 +146,27 @@ function keyBefore(text: string, at: number, from: number): string {
   return /^(?:key|id|code|string|phrase)$/i.test(key) && text[start - 1] === ' ' ? text.slice(wordStart(start - 1), end) : key;
 }
 
-/** Values after `key:`, `key=`, `key =>` and `key%3D`, in plain text, JSON (escaped too) and util.inspect output. */
+/** `-x`, `--x-y` before this place, and what stands between it and its value: a space, or `", "` in a list. */
+const AFTER_FLAG = /(?=[ \t\\"'`])(?<=(?:^|[\s"'`([,=])--?[A-Za-z][\w.-]{0,63})(?:[ \t]{1,32}(?![ \t]|--[A-Za-z])|\\*["'`]\s?,\s?(?!\\*["'`]--))/;
+const SEPARATOR = new RegExp(`[:=]{1,3}>?|%3[ad]|${AFTER_FLAG.source}`, 'gi');
+/** `:12:3` or `:12` after a file name, `:12:3` after node:internal/x: a place in code, not a value. */
+const LINE_COLUMN = /:\d{1,6}:\d{1,6}(?=:?(?:[\s)\]}>,;"'`]|$))/y;
+const LINE = /:\d{1,5}(?=:?(?:[\s)\]}>,;"'`]|$))/y;
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|vue|svelte|py|go|rb|rs|java|kt|cs|php)$/i;
+
+function isPlaceInCode(text: string, at: number, key: string): boolean {
+  if (skip(LINE_COLUMN, text, at) > at) return CODE_FILE.test(key) || /(?:node|bun):(?:[\w.-]+\/)+[\w.-]+$/.test(text.slice(Math.max(0, at - 128), at));
+  return CODE_FILE.test(key) && skip(LINE, text, at) > at;
+}
+
+/** Values after `key:`, `key=`, `key =>`, `key%3D`, `--key` and `--key=`, in plain text, JSON (escaped too) and util.inspect output. */
 function scrubPairs(text: string): string {
-  const separator = /[:=]{1,3}>?|%3[ad]/gi;
+  const separator = new RegExp(SEPARATOR);
   let out = '';
   let from = 0;
   for (let m = separator.exec(text); m; m = separator.exec(text)) {
     const key = keyBefore(text, m.index, from);
-    if (!isSecretKey(key, '')) continue;
+    if (!isSecretKey(key, '') || isPlaceInCode(text, m.index, key)) continue;
     let start = m.index + m[0].length;
     while (start - m.index < 32 && /\s/.test(text.charAt(start))) start += 1;
     let quote = start;
@@ -194,9 +214,9 @@ export function sanitize(value: unknown): unknown {
   return visit(value, 0, walk);
 }
 
-function visit(value: unknown, depth: number, walk: Walk): unknown {
+function visit(value: unknown, depth: number, walk: Walk, key = ''): unknown {
   try {
-    if (typeof value === 'object' && value !== null) return visitObject(value, depth, walk);
+    if (typeof value === 'object' && value !== null) return visitObject(value, depth, walk, key);
     if (typeof value === 'string') return scrub(value, walk);
     if (typeof value === 'number') return Number.isFinite(value) ? value : String(value);
     if (typeof value === 'bigint') return scrub(String(value), walk);
@@ -225,7 +245,7 @@ function first<T>(items: Iterable<T>): T[] {
   return out;
 }
 
-function visitObject(value: object, depth: number, walk: Walk): unknown {
+function visitObject(value: object, depth: number, walk: Walk, key: string): unknown {
   if (walk.path.has(value)) return '[Circular]';
   if (depth > MAX_DEPTH || --walk.nodes < 0) return '[Truncated]';
   walk.path.add(value);
@@ -235,8 +255,8 @@ function visitObject(value: object, depth: number, walk: Walk): unknown {
     if (value instanceof URL) return scrub(value.href, walk);
     if (value instanceof String || value instanceof Number || value instanceof Boolean) return visit(value.valueOf(), depth, walk);
     if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return `[Binary ${value.byteLength} bytes]`;
-    if (Array.isArray(value)) return visitList(value, depth, walk);
-    if (value instanceof Set) return visitList(first(value), depth, walk);
+    if (Array.isArray(value)) return visitList(value, depth, walk, key);
+    if (value instanceof Set) return visitList(first(value), depth, walk, key);
     if (value instanceof Map) return visitEntries(first(value as Map<unknown, unknown>).map(([k, v]) => [String(k), () => v]), depth, walk);
     const { toJSON, on, emit } = value as { toJSON?: unknown; on?: unknown; emit?: unknown };
     // Requests, responses, sockets, clients: never data worth a log line.
@@ -276,9 +296,15 @@ function read(get: () => unknown): unknown {
   }
 }
 
-function visitList(list: readonly unknown[], depth: number, walk: Walk): unknown[] {
+/** Keys of lists that hold names, not name and value: `fields: ['email', 'password', 'name']`. */
+const NAME_LIST = /^(?:allowed|amr|aud|categories|claims|columns|exclude|features|fields|files|groups|guards|include|includes|invalid|keys|labels|missing|modules|names|path|paths|permissions|plugins|properties|props|required|roles|scopes?|services|strategies|tables|tags|topics|types)$/;
+const PLAIN_NAME = /^(?=.{1,40}$)(?:[A-Z]?[a-z]+|[A-Z]{1,12}|v\d{1,2})(?:[._:/-]?(?:[A-Z]?[a-z]+|[A-Z]{1,12}))*$/;
+
+function visitList(list: readonly unknown[], depth: number, walk: Walk, key: string): unknown[] {
+  const names = NAME_LIST.test(wordsOf(key).at(-1) ?? '');
   const out: unknown[] = [];
   let hideNext = false;
+  let flag = false;
   for (const item of list) {
     if (walk.nodes <= 0) {
       out.push('[Truncated]');
@@ -286,8 +312,10 @@ function visitList(list: readonly unknown[], depth: number, walk: Walk): unknown
     }
     walk.nodes -= 1;
     // Covers raw header lists and [name, value] pairs: the item after a secret name is its value.
-    out.push(hideNext ? REDACTED : visit(item, depth + 1, walk));
+    const isName = names && !flag && typeof item === 'string' && PLAIN_NAME.test(item);
+    out.push(hideNext && !isName ? REDACTED : visit(item, depth + 1, walk));
     hideNext = typeof item === 'string' && item.length <= 64 && isSecretKey(item, '');
+    flag = hideNext && String(item).startsWith('-');
   }
   return out;
 }
@@ -314,7 +342,7 @@ function visitEntries(entries: [string, () => unknown][], depth: number, walk: W
     if (kind === 'part') put(key, '[Omitted]');
     else if (kind === 'secret') put(key, REDACTED);
     else if (hideValue && /^values?$/i.test(key)) put(key, REDACTED);
-    else put(key, visit(value, depth + 1, walk));
+    else put(key, visit(value, depth + 1, walk, key));
   }
   return out;
 }

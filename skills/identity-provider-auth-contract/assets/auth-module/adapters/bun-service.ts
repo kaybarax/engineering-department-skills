@@ -1,11 +1,13 @@
 // Own service behind the gateway or BFF: GATEWAY_ROUTES=/api/v1/auth=http://auth:3019
 import { Redis } from 'ioredis';
 
+import { contractLog } from '../src/log';
 import { authModuleFromEnv } from '../src/wire';
 
+const log = contractLog(process.env['OTEL_SERVICE_NAME'] || 'auth');
 const redis = process.env['REDIS_URL'] ? new Redis(process.env['REDIS_URL'], { maxRetriesPerRequest: 2 }) : undefined;
-redis?.on('error', (e: Error) => console.error(JSON.stringify({ level: 'error', redis: e.message })));
-const auth = authModuleFromEnv(process.env, redis);
+redis?.on('error', (e: Error) => log({ level: 'error', msg: 'redis error', error: e.message }));
+const auth = authModuleFromEnv(process.env, redis, log);
 
 const server = Bun.serve({
   port: Number(process.env['PORT'] ?? 3019),
@@ -21,7 +23,7 @@ const server = Bun.serve({
     return auth.handle(request);
   },
 });
-console.log(JSON.stringify({ msg: 'listening', port: server.port }));
+log({ msg: 'listening', port: server.port });
 async function stop(): Promise<never> {
   await Promise.race([server.stop(false), Bun.sleep(10_000)]);
   redis?.disconnect();

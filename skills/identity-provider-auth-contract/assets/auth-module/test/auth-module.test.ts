@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { AUTH_PATHS, authCookieName, cookieWriteAllowed, safeReturnPath } from '../src/auth-contract';
 import { createAuthModule } from '../src/auth-module';
 import { loadAuthConfig } from '../src/config';
+import { contractLog } from '../src/log';
 import { createSealing } from '../src/sealing';
 import { MemorySessionStore } from '../src/session-store';
 import { VerifierUnavailableError, createTokenVerifier } from '../src/token-verifier';
@@ -445,6 +446,28 @@ test('an unreachable provider is 503 on login and is tried again later', async (
   const browser = start({ AUTH_ISSUER: 'http://127.0.0.1:1' });
   expect((await browser.request(AUTH_PATHS.login)).status).toBe(503);
   expect((await browser.request(AUTH_PATHS.login)).status).toBe(503);
+});
+test('without an injected log, every line is the log line of engineering-contract', async () => {
+  const lines: string[] = [];
+  const spy = vi.spyOn(console, 'log').mockImplementation((line: string) => void lines.push(line));
+  try {
+    const down = env({ AUTH_ISSUER: 'http://127.0.0.1:1' });
+    const ask = () => new Request(`${APP}${AUTH_PATHS.login}`, { headers: { 'x-request-id': 'req-12345678' } });
+    await authModuleFromEnv({ ...down, OTEL_SERVICE_NAME: 'login' }).handle(ask());
+    await authModuleFromEnv(down).handle(ask());
+    contractLog('login')({ msg: 'x', level: 'toString', time: 1, service: 'evil' });
+  } finally {
+    spy.mockRestore();
+  }
+  const parsed = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+  expect(parsed.map((l) => [l['level'], l['service'], l['msg']])).toEqual([['error', 'login', 'request failed'], ['error', 'auth', 'request failed'], ['info', 'login', 'x']]);
+  for (const line of parsed) expect(String(line['time'])).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+  expect(parsed[0]?.['requestId']).toBe('req-12345678');
+});
+test('the module uses the log it is given', async () => {
+  const given: Record<string, unknown>[] = [];
+  await authModuleFromEnv(env({ AUTH_ISSUER: 'http://127.0.0.1:1' }), undefined, (e) => given.push(e)).handle(new Request(`${APP}${AUTH_PATHS.login}`));
+  expect(given).toMatchObject([{ level: 'error', msg: 'request failed' }]);
 });
 test('a token too large for a cookie fails with a message instead of a login loop', async () => {
   const browser = start();

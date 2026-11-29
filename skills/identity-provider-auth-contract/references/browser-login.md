@@ -22,6 +22,8 @@ Error codes for `/login`: `access_denied`, `state_mismatch`, `login_failed`, `pr
 | Inside the Next.js backend-for-frontend (default without a gateway) | one web app and one API | [next-route.ts](../assets/auth-module/adapters/next-route.ts) |
 | Own service | the gateway must not hold the client secret, or is not TypeScript | [bun-service.ts](../assets/auth-module/adapters/bun-service.ts), port 3019, record it in the manifest; `GATEWAY_ROUTES=/api/v1/auth=http://auth:3019` |
 
+Log lines: pass the service's own log as the third argument of `authModuleFromEnv`; without one they carry `OTEL_SERVICE_NAME`, or `auth` when that is unset.
+
 Moving it later changes wiring only: paths, cookies and session data stay. One instance serves one app origin and one redirect URI; a second web app (admin) runs a second instance with its own provider client, `AUTH_COOKIE_NAME` and `AUTH_SESSION_KEY`. Cookies are not separated by port, so on localhost two apps need different names.
 
 The browser must see the cookies on the origin it calls: through a same-origin backend-for-frontend set only `PUBLIC_BASE_URL`; when the browser calls a gateway on another subdomain, also set `AUTH_REDIRECT_URI=https://api.example.com/api/v1/auth/callback`, and keep both on one registrable domain.

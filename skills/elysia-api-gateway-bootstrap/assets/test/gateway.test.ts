@@ -376,6 +376,24 @@ describe('log line', () => {
     expect(() => loadConfig({ PRIMARY_API_URL: 'http://x' })).toThrow('OTEL_SERVICE_NAME');
     expect(() => loadConfig({ PRIMARY_API_URL: 'http://x', OTEL_SERVICE_NAME: 'g', LOG_LEVEL: 'verbose' })).toThrow('LOG_LEVEL');
   });
+  test('BigInt, loops and unreadable values do not throw; of an error only name, message, stack and code are written', () => {
+    const written: string[] = [];
+    const write = createLog('svc', 'info', (line) => void written.push(line));
+    const loop: Record<string, unknown> = { a: 1 };
+    loop['self'] = loop;
+    const shared = { b: 2 };
+    const err = Object.assign(new TypeError('boom'), { code: 'E1', config: { headers: 'CANARY' }, toJSON: () => ({ config: 'CANARY' }) });
+    write({ msg: 'x', big: 10n, loop, one: shared, two: [shared], err, nested: [{ err }] });
+    write({ msg: 'y', bad: { toJSON: () => { throw new Error('CANARY'); } } });
+    write({ msg: err });
+    const [x, y, z] = written.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(x).toMatchObject({ msg: 'x', big: '10', loop: { a: 1, self: '[Circular]' }, one: { b: 2 }, two: [{ b: 2 }], err: { name: 'TypeError', message: 'boom', code: 'E1' } });
+    expect(Object.keys(x?.['err'] as object).sort()).toEqual(['code', 'message', 'name', 'stack']);
+    expect((x?.['nested'] as { err: unknown }[])[0]?.err).toEqual(x?.['err']);
+    expect(y).toMatchObject({ level: 'info', service: 'svc', msg: 'y', time: expect.any(String) as string });
+    expect(z).toMatchObject({ msg: 'boom', err: { name: 'TypeError', code: 'E1' } });
+    expect(written.join('')).not.toContain('CANARY');
+  });
 });
 
 test('--print-keys lists the variables, also through a symlink', async () => {
