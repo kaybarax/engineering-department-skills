@@ -10,7 +10,9 @@ Checked 2026-11-29 with Winston 3.19.0. Facts from the [Winston README](https://
 | `timestamp`, only with `format.timestamp()` | `time` | `contractFormat` |
 | levels `http`, `verbose`, `silly` | `debug` | `contractFormat` |
 | no redaction | no secrets | `contractFormat` |
-| errors passed as meta lose `cause` | `name`, `message`, `stack`, `code`, `cause`, `errors` | `contractFormat` |
+| an error as entry or as second argument is spread into the fields, or loses stack and cause | `err` with `name`, `message`, `stack`, `code`, `cause`, `errors`, nothing else | `contractFormat` |
+| transports read the raw fields | every transport gets the redacted line | `contractFormat` returns a new object |
+| `defaultMeta.service` | `service` | `contractFormat(service)`; a `service` field of Winston is dropped |
 | `process.stdout` is asynchronous on some pipes | no line lost | the stream in `winstonBackend` |
 
 ## Existing logger, old call sites unchanged
@@ -29,6 +31,8 @@ log.child({ requestId: 'req-12345678' }).warn('child');
 - `log.info('text', { message: 'more' })` makes Winston join both texts. Rename the field.
 - File and HTTP transports are removed in favour of stdout, after a yes: something may read those files.
 - Custom levels outside Winston's npm levels become `info`. Map them in `LEVEL` in `winston.ts`.
+- `log.error(err)` writes the error with its stack, but no `defaultMeta` and no child bindings except `requestId`: Winston mixes them with the error's own properties, and those may be secrets. `log.error('text', { err })` keeps everything.
+- Winston copies the second argument before any format runs: a getter that throws there still throws at the call site. The port does not.
 - Closing: the port writes synchronously, so there is nothing to flush.
 
 ## Through the port

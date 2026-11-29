@@ -2,7 +2,7 @@
 // Redaction, trace IDs and "never throw" live here once, so every backend gets them.
 import { isSpanContextValid, trace } from '@opentelemetry/api';
 
-import { sanitize, scrubText } from './redact.js';
+import { isError, sanitize, scrubText } from './redact.js';
 
 const RANK = { debug: 0, info: 1, warn: 2, error: 3 } as const;
 export type LogLevel = keyof typeof RANK;
@@ -47,9 +47,8 @@ const OWNED = new Set(['time', 'level', 'service', 'msg', 'trace_id', 'span_id']
 /** Caller fields as plain, redacted data. Keys of the contract get a trailing `_`, so a field cannot forge them. */
 function safeFields(value: unknown): LogFields {
   if (value === undefined || value === null) return {};
-  const isError = safely(() => value instanceof Error, false);
   const isRecord = safely(() => typeof value === 'object' && !Array.isArray(value), false);
-  const clean = sanitize(isError ? { err: value } : isRecord ? value : { data: value });
+  const clean = sanitize(isError(value) ? { err: value } : isRecord ? value : { data: value });
   if (typeof clean !== 'object' || clean === null || Array.isArray(clean)) return { data: clean };
   const out: LogFields = {};
   for (const [key, v] of Object.entries(clean)) {
@@ -62,6 +61,20 @@ function safeFields(value: unknown): LogFields {
 /** Plain assignment would run the `__proto__` setter. */
 function set(target: LogFields, key: string, value: unknown): void {
   Object.defineProperty(target, key, { value, enumerable: true, configurable: true, writable: true });
+}
+
+/**
+ * A shallow copy for adapters that take an entry apart. Only a plain object is copied, each field read on its own.
+ * Anything else (a request, a class instance, a proxy that throws) stays whole under `data`, for the redaction to judge.
+ */
+export function fieldsOf(entry: unknown): LogFields {
+  return safely(() => {
+    const proto: unknown = Object.getPrototypeOf(entry);
+    if (proto !== Object.prototype && proto !== null) return { data: entry };
+    const out: LogFields = {};
+    for (const key of Object.keys(entry as object)) set(out, key, safely(() => (entry as LogFields)[key], '[Unreadable]'));
+    return out;
+  }, { data: '[Unreadable]' });
 }
 
 function safely<T>(fn: () => T, fallback: T): T {
@@ -77,8 +90,9 @@ function activeSpan(): LogFields {
   return span && isSpanContextValid(span) ? { trace_id: span.traceId, span_id: span.spanId } : {};
 }
 
-/** Everything of a line except `time`, `level` and `service`. Never throws. */
+/** Everything of a line except `time`, `level` and `service`. Never throws. An error as message becomes `err`. */
 export function buildRecord(msg: unknown, fields?: unknown, bound: LogFields = {}): LogFields {
+  if (isError(msg)) return buildRecord(safely(() => String(msg.message), '[unreadable message]'), { ...safely(() => safeFields(fields), {}), err: msg }, bound);
   const text = safely(() => (typeof msg === 'string' ? scrubText(msg) : scrubText(String(sanitize(msg)))), '[unreadable message]');
   const rest = safely(() => ({ ...bound, ...safeFields(fields) }), { ...bound });
   return { ...rest, ...safely(activeSpan, {}), msg: text };

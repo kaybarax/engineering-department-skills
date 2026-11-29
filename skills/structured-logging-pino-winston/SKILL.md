@@ -18,9 +18,9 @@ Each Node.js or Bun service writes the log line of `engineering-contract` throug
 
 > **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
 
-- **Port and adapter.** `Logger` has five methods (`debug`, `info`, `warn`, `error`, `child`). Pino and Winston are backends with one `write` method; tests use a two-line fake. Justified by two real implementations. Redaction, trace IDs, level filter and "logging never throws" live in the port, so every backend gets them. A swap changes one file, one import, the test's backend list and one dependency.
+- **Port and adapter.** `Logger` has five methods (`debug`, `info`, `warn`, `error`, `child`). Pino and Winston are backends with one `write` method; tests use a two-line fake. Justified by two real implementations. Redaction, trace IDs, level filter and "logging never throws" live in the port, so every backend gets them. A swap changes one file and its test, one import, the conformance test's backend list, one dependency and, with `prettier-formatting-setup`, the `.prettierignore` lines of those files (it lists exact copies of skill files; a conformance test with a shortened list is project code and has no line).
 - **Rejected:** Pino's or Winston's own API at call sites (a swap then touches every call, and redaction has two dialects). Pino's `redact` paths (case-sensitive, fixed depth; they miss `Set-Cookie` beside `set-cookie`, lists and error causes).
-- **Redaction is the second line.** The first is an allowlist: name the fields you log. Trade-off: every string is checked, about 8 µs for a small line (measured on one laptop).
+- **Redaction is the second line.** The first is an allowlist: name the fields you log. A key is judged by its words (`SECRET_STEM`, `SECRET_WORD` and "every key" in `redact.ts`, with named exceptions); text is read as pairs with the same rules, and the checker holds the same text. Trade-off: every string is checked, about 8 µs for a small line (measured on one laptop).
 - **Composition root.** Create one logger at start-up and pass it in. Feature code imports the type only.
 
 <!-- working-rules:start -->
@@ -67,21 +67,21 @@ Look up: `npm view pino version engines`, `npm view winston version engines`, `n
 1. The service already writes the contract line and redacts: keep its logger. Stop here after the checks in Verification.
 2. Its logger can be configured to write the line (Winston, log4js, `nestjs-pino`): configure it. Replace it only if it cannot redact or correlate.
 3. New Node service: Pino. Winston only if the team needs one of its transports.
-4. Small NestJS service that logs no request data and needs no request or trace IDs: Nest's `ConsoleLogger` with `json: true` may stay, but its line does not carry the contract keys; tell the user.
+4. Small NestJS service that logs no request data and needs no request or trace IDs: Nest's `ConsoleLogger` with `json: true` may stay, but its line does not carry the contract keys (checked on 12.6.3: `timestamp`, `message`, level `log`, no `service`); tell the user.
 5. Bun and Elysia: the injected `log` function, with Pino behind it. Checked: all conformance cases, piped output, exit and closed pipe pass on Bun 1.3.14. Run the conformance test on your Bun version. Without Pino, keep the plain injected function.
 6. Bunyan: move to Pino. State the choice.
 
 ### Greenfield Path
 
 1. **Install** exactly one library, pinned: `npm install --save-exact pino@<verify: latest stable pino> @opentelemetry/api@<verify: version your tracing SDK accepts>` (or `winston`). No pretty printer in production dependencies; locally pipe through one.
-2. **Copy** to `src/logging/`: [logger.ts](assets/src/logging/logger.ts), [redact.ts](assets/src/logging/redact.ts), [pino.ts](assets/src/logging/pino.ts) or [winston.ts](assets/src/logging/winston.ts) with [winston.test.ts](assets/src/logging/winston.test.ts), and [logger.conformance.test.ts](assets/src/logging/logger.conformance.test.ts) (delete the two lines of the backend you did not copy). Copy [check-log-line.mjs](scripts/check-log-line.mjs) and [its test](scripts/check-log-line.test.mjs) to `scripts/`. Run the tests before wiring anything.
+2. **Copy** to `src/logging/`: [logger.ts](assets/src/logging/logger.ts), [redact.ts](assets/src/logging/redact.ts), [pino.ts](assets/src/logging/pino.ts) or [winston.ts](assets/src/logging/winston.ts) with [winston.test.ts](assets/src/logging/winston.test.ts), and [logger.conformance.test.ts](assets/src/logging/logger.conformance.test.ts) (delete the two lines of the backend you did not copy). Copy [check-log-line.mjs](scripts/check-log-line.mjs) and [its test](scripts/check-log-line.test.mjs) to `scripts/`. Copy [find-log-calls.mjs](scripts/find-log-calls.mjs) and [its test](scripts/find-log-calls.test.mjs) there too. Run the tests before wiring anything. Plain JavaScript project (CommonJS or ESM, Vitest or Jest): follow [plain-javascript.md](references/plain-javascript.md).
 3. **Create the logger** in the composition root, before the framework:
    ```ts
    const logger = createLogger(optionsFromEnv(process.env), pinoBackend);
    ```
    A missing `OTEL_SERVICE_NAME` or unknown `LOG_LEVEL` stops start-up. If the project checks that one module reads the environment, pass that module's source object and list both names as external keys.
 4. **Request lines:** copy [request-logger.ts](assets/optional/http/request-logger.ts) and [its test](assets/optional/http/request-logger.test.ts) to `src/logging/`. Express: `app.use(requestLogger(logger))` first. `node:http` and Fastify (`req.raw`): pass `route`, returning the pattern, never the raw path. Inside a request use `loggerOf(req)`.
-5. **NestJS:** also copy [logging.module.ts](assets/optional/nestjs/logging.module.ts) to `src/logging/`. In `main.ts`:
+5. **NestJS:** also copy [logging.module.ts](assets/optional/nestjs/logging.module.ts) and [its test](assets/optional/nestjs/logging.module.test.ts) to `src/logging/`. In `main.ts`:
    ```ts
    const app = await NestFactory.create<NestExpressApplication>(
      { module: AppModule, imports: [LoggingModule.forRoot(logger)] },
@@ -90,7 +90,7 @@ Look up: `npm view pino version engines`, `npm view winston version engines`, `n
    useRequestLogging(app, logger); // before configureApp, so unmatched routes are logged too
    ```
    The logger exists before the app, so `bufferLogs` is not needed: buffered lines of a failed start would be printed by Nest's own logger in another format. `new Logger(Name)` call sites stay as they are; new code injects `LOGGER`.
-6. **Elysia:** copy [log-function.ts](assets/optional/elysia/log-function.ts) and [its test](assets/optional/elysia/log-function.test.ts) to `src/logging/` and pass `log: toLogFunction(logger)` to `createApp`. In tests import from `bun:test`. That asset logs the raw path: add no route with a secret in its path.
+6. **Elysia:** copy [log-function.ts](assets/optional/elysia/log-function.ts) and [its test](assets/optional/elysia/log-function.test.ts) to `src/logging/` and in `src/index.ts` set `log = toLogFunction(logger)`: the same `log` goes to `createApp` and writes the start-up line, so no line bypasses it (`bun-elysia-api-bootstrap` and `elysia-api-gateway-bootstrap` have a plain `src/log.ts` there; it goes). In tests import from `bun:test`. That asset logs the raw path: add no route with a secret in its path.
 7. **Trace IDs** come from the active span; the tracing bootstrap stays unchanged. The Pino and Winston instrumentations may stay loaded: no key is doubled. Keep their log sending off (`disableLogSending`), stdout already ships the lines.
 8. **Use it:** `log.info('order stored', { orderId })`, `log.error('charge failed', { err })`. A constant message plus fields. `error` means someone must act. An error is written as `name`, `message`, `stack`, `code`, `cause`, `errors`; nothing else of it. Never pass `req`, `headers`, `body`, `config`, `process.env` or a client object: they are written as `[Omitted]`.
 9. Do not log an error in every layer: once, where it is handled.
@@ -101,11 +101,11 @@ Look up: `npm view pino version engines`, `npm view winston version engines`, `n
 
 1. **Discover**, read-only:
    ```bash
-   git grep -nE 'console\.(log|error|warn|info|debug)\(' -- '*.ts' '*.js' | wc -l
-   git grep -nE "from '(pino|winston|bunyan|log4js|nestjs-pino|nest-winston)|require\('(pino|winston|bunyan|log4js)" -- '*.ts' '*.js'
-   git grep -nEi 'log(ger)?\.[a-z]+\(.*[^a-z](req|request|headers|body|config|process\.env|password|token)([^a-z]|$)' -- '*.ts' '*.js'
+   node scripts/find-log-calls.mjs     # or by its path in the installed skill; needs check-log-line.mjs beside it
+   git grep -nE "(from|require\() *['\"](pino|winston|bunyan|log4js|nestjs-pino|nest-winston)" -- '*.[jt]s' '*.[jt]sx' '*.[cm][jt]s'
    ```
-2. **Measure:** send real requests to a local run, save its stdout and run `node scripts/check-log-line.mjs < file`. Its report is the gap list. It prints keys, never values.
+   The first lists every log call with a secret name or a request part in it, over several lines and in templates, and counts the calls. It does not follow values: a secret under a harmless name, or a logger of its own name, needs reading.
+2. **Measure:** send real requests to a local run, save its stdout and run `node scripts/check-log-line.mjs < file`. Its report is the gap list. It prints keys, never values. Run it with the service's variables set: it also fails when a line holds the value of a variable with a secret name, such as `API_KEY` inside a message.
 3. **Secrets already in logs:** stop the source first, tell the user which secret to rotate, then discuss deletion with `log-aggregation`.
 4. **Winston stays:** give the existing logger `contractFormat(service)` from [winston.ts](assets/src/logging/winston.ts) as its format: old call sites then write the contract line, redacted ([winston.md](references/winston.md)). Pino, Bunyan, console: [migration.md](references/migration.md).
 5. **Renamed fields break dashboards and alerts.** List every reader and wait for a yes.
@@ -113,24 +113,25 @@ Look up: `npm view pino version engines`, `npm view winston version engines`, `n
 
 ## Owned Files & Environment Contract
 
-- **Owned in a project:** `src/logging/**`, `scripts/check-log-line.mjs`, `scripts/check-log-line.test.mjs`. No `verify.d` file: the conformance test runs with the unit tests (`vitest-jest-unit-integration-testing`).
+- **Owned in a project:** `src/logging/**`, `scripts/check-log-line.mjs`, `scripts/find-log-calls.mjs`, their tests. No `verify.d` file: the conformance test runs with the unit tests (`vitest-jest-unit-integration-testing`).
 - **Environment:** `OTEL_SERVICE_NAME`, `LOG_LEVEL`; `.env.example` block `structured-logging-pino-winston` with `LOG_LEVEL=info`.
 
 ## Verification & Smoke Tests
 
 ```bash
 node --run test:unit                              # or: npx vitest run src/logging
-node --test scripts/check-log-line.test.mjs
-node dist/main.js > service.log & pid=$!   # with the service's variables set
+node --test scripts/check-log-line.test.mjs scripts/find-log-calls.test.mjs
+start=(node dist/main.js)   # the service's own start command: (bun src/index.ts), (npm start), ...
+"${start[@]}" > service.log & pid=$!   # with the service's variables set
 curl -s -o /dev/null --retry 15 --retry-delay 1 --retry-connrefused -H 'x-request-id: smoke-12345678' -H 'Authorization: Bearer CANARY-12345678' \
   "http://127.0.0.1:${PORT:?}/health/live?token=CANARY-12345678"
 sleep 1; kill "$pid"
 node scripts/check-log-line.mjs --service "${OTEL_SERVICE_NAME:?}" --request-id smoke-12345678 --forbid CANARY-12345678 < service.log
 ```
 
-The last command exits 1 and names the line and key otherwise. Delete `service.log`. With `log-aggregation` installed, run its `scripts/check-logs.sh` for this service.
+A start command that forks (a package manager) may keep running after `kill`: start the runtime itself. The last command exits 1 and names the line and key otherwise. Delete `service.log`. With `log-aggregation` installed, run its `scripts/check-logs.sh` for this service.
 
-Show the tests failing, then undo: remove `passw|` from `SECRET_PART` in `redact.ts` (secret cases fail); remove `formatters` in `pino.ts` (line case fails).
+Show the tests failing, then undo: remove `passwo|passwd|` from `SECRET_STEM` in `redact.ts` (secret cases fail); remove `formatters` in `pino.ts` (line case fails).
 
 ## Common Failure Modes & Rollback
 
@@ -140,7 +141,6 @@ Show the tests failing, then undo: remove `passw|` from `SECRET_PART` in `redact
 - **Pretty printing in production:** the checker reports `not JSON`.
 - **Two lines per request:** another request logger (`pino-http`, `morgan`, a proxy). Installing this one twice writes one line.
 - **Duplicated lines in the store:** stdout collection and log sending by an SDK are both on. Keep stdout.
-- **A useful field shows `[Redacted]`:** its key contains a secret word, or text looks like `token: ...`. Rename the field; do not loosen the list.
-- **Not found by redaction:** a secret in free text without a key or known shape, or personal data. Do not pass it.
-- **Never build redaction rules from input.**
+- **A useful field shows `[Redacted]`:** its key contains a secret word, or text looks like `token: ...`. Rename the field; do not loosen the rules. A key that names something harmless goes to `PLAIN_KEY` or `ABOUT`, in `redact.ts` and `check-log-line.mjs` (the test compares them).
+- **Not found by redaction:** a secret in free text without a key or known shape (`password is x`, `curl -u a:b`, XML elements, the words after the first in an unquoted value), under a harmless key (`code`, `state`, `nonce`), in a URL path, or personal data. Do not pass it.
 - **Rollback:** restore the owned paths and the composition root from the restore point, reinstall the previous logger. Lines already shipped stay in the store.

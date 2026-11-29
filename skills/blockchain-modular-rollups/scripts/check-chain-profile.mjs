@@ -2,8 +2,8 @@
 // Validate config/chain-profile.json, then (with --live) probe the chain read-only. Node 22+, no dependencies.
 // Usage: node check-chain-profile.mjs config/chain-profile.json [--live]
 // Live mode reads the env variables named in the profile (rpcEnv, settlement.rpcEnv).
-import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const ADDR = /^0x[0-9a-fA-F]{40}$/;
 const posInt = (v) => Number.isInteger(v) && v > 0;
@@ -77,7 +77,7 @@ export async function probe(p, env = process.env, now = Date.now() / 1000) {
   });
   return { e, info };
 }
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [file, flag] = process.argv.slice(2);
   if (!file) { console.error('usage: check-chain-profile.mjs profile.json [--live]'); process.exit(2); }
   const p = JSON.parse(readFileSync(file, 'utf8'));

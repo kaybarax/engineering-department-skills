@@ -2,6 +2,7 @@
 import { Global, Module, type DynamicModule, type LoggerService, type LogLevel as NestLevel } from '@nestjs/common';
 
 import type { LogFields, Logger } from './logger.js';
+import { isError } from './redact.js';
 import { requestLogger } from './request-logger.js';
 
 /** Injection token of the port: `constructor(@Inject(LOGGER) private readonly log: Logger) {}`. */
@@ -23,9 +24,10 @@ export class NestLogger implements LoggerService {
     const context = typeof rest.at(-1) === 'string' ? (rest.at(-1) as string) : undefined;
     const more = (context === undefined ? rest : rest.slice(0, -1)).filter((x) => x !== undefined);
     const fields: LogFields = { ...(context !== undefined && { context }), ...(more.length > 0 && { more }) };
-    if (message instanceof Error) this.logger[level](message.message, { ...fields, err: message });
-    else if (typeof message === 'object' && message !== null) this.logger[level](context ?? 'log', { ...(message as LogFields), ...fields });
-    else this.logger[level](String(message), fields);
+    // The value goes to the port untouched: reading, spreading or printing it here could throw or uncover a request.
+    const isFields = typeof message === 'object' && message !== null && !isError(message);
+    if (isFields) this.logger.child(message as LogFields)[level](context ?? 'log', fields);
+    else this.logger[level](message as string, fields);
   }
 }
 

@@ -1,13 +1,52 @@
 #!/usr/bin/env node
 // Reads log lines on stdin and checks each against the log line of engineering-contract. No dependencies.
 // Never prints a line or a value: only the line number, the key and what is wrong.
+// Values of environment variables with a secret name must not appear in a line either: run it with the service's variables.
 // usage: check-log-line.mjs [--service <name>] [--request-id <id>] [--forbid <text>]... [--min-lines <n>]
+import { realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const LEVELS = ['debug', 'info', 'warn', 'error'];
-const SECRET_KEY = /passw|passphrase|secret|token$|apikey|authorization|cookie|credential|privatekey|sessionid/;
-const PLACEHOLDER = /^(\[[^\]]*\]|\*+|redacted)?$/i;
+const PLACEHOLDER = /^(\[(redacted|omitted|truncated|circular|unreadable|binary \d+ bytes)\]|\*+|redacted)?$/i;
+
+// key-rules:start. The same text as in src/logging/redact.ts without types; the test compares them.
+// A key is judged by its words: X-Api-Key, api_key, apiKey and APIKey are all "api key".
+/** Found anywhere in a key, also in keys written without separators. */
+const SECRET_STEM = /passwo|passwd|passphrase|passcode|secret|token|apikey|accesskey|authorization|authheader|basicauth|cookie|credential|sessionid|sessionkey|signature|mnemonic|seedphrase|connectionstring|connstr|bearer|otpcode|mfacode|verificationcode|codeverifier/;
+/** Too short or too common to look for inside words: must be the last word, after CARRIER words are taken off. */
+const SECRET_WORD = /^(?:(?:pg|db|my|sql|smtp|user|root|admin)?(?:pass|passw|pwd|pw)|auth|auth[nz]|creds?|pin|[th]?otp|mfa|sid|cvv|cvc|ssn|jwt|dsn|psk|sig|[cx]srf|sess|session|refresh|verifier)$/;
+const CARRIER = /^(?:codes?|data|digest|hash|header|ids?|json|raw|string|text|values?)$/;
+/** The key says something about a secret: passwordChangedAt, cookieConsent, tokenCount. */
+const ABOUT = /^(?:age|at|consent|count|disabled|enabled|expiration|expired|expires|expiry|in|length|limit|name|policy|present|required|size|status|ttl|type|usage|used|valid|version)$/;
+/** Every "... key" is a secret, except names of things that are not. */
+const KEY = /.keys?$/;
+const PLAIN_KEY = /(?:^s|cache|composite|duplicate|feature|foreign|group|hash|idempotency|index|lookup|missing|natural|object|order|partition|primary|public|range|routing|row|sort|translation|unique|unknown|^don|^hoc|^hot|^joc|^mon|^tur|^whis)keys?$/;
+const SECRET_URL = /(?:amqp|database\w*|db|mongo|mongodb|mysql|postgres|postgresql|rabbitmq|redis)ur[il]$/;
+/** Parts of a request or process. Too much to check field by field, so nothing of them is written. */
+const WHOLE_PART = /^(?:raw|req|res|request|response)?(?:body|headers|trailers)$/;
+const OBJECT_PART = /^(?:argv|config|cookies|env|processenv|req|request|res|response|socket)$/;
+
+function wordsOf(key) {
+  const spaced = key.normalize('NFKD').replace(/\p{M}/gu, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2');
+  return spaced.toLowerCase().split(/[^a-z]+/).filter((w) => w !== '' && !/^secretar(?:y|ies|iat)$/.test(w));
+}
+
+/** 'secret', 'part' or 'plain'. */
+export function kindOf(key, value) {
+  if (value === undefined || value === null || typeof value === 'boolean') return 'plain';
+  if (key.length > 256) return 'secret';
+  const words = wordsOf(key);
+  const joined = words.join('');
+  if (ABOUT.test(words.at(-1) ?? '')) return 'plain';
+  while (words.length > 1 && CARRIER.test(words.at(-1) ?? '')) words.pop();
+  const last = words.at(-1) ?? '';
+  if (WHOLE_PART.test(last) || (typeof value === 'object' && OBJECT_PART.test(last))) return 'part';
+  if (typeof value === 'number' && /tokens$/.test(joined)) return 'plain'; // a count: maxTokens
+  if (SECRET_STEM.test(joined) || SECRET_WORD.test(last) || SECRET_URL.test(joined)) return 'secret';
+  return KEY.test(joined) && !PLAIN_KEY.test(joined) ? 'secret' : 'plain';
+}
+// key-rules:end
 
 /** Keys of the outermost object, with repeats: JSON.parse keeps only the last of two equal keys. */
 export function topLevelKeys(json) {
@@ -21,22 +60,32 @@ export function topLevelKeys(json) {
   return keys;
 }
 
+const isHidden = (v) => {
+  if (typeof v === 'object' && v !== null) return Object.values(v).every(isHidden);
+  return typeof v === 'string' ? PLACEHOLDER.test(v) : typeof v !== 'number';
+};
+
 function secretPaths(value, path = '') {
   if (typeof value !== 'object' || value === null) return [];
   return Object.entries(value).flatMap(([k, v]) => {
     const here = path ? `${path}.${k}` : k;
-    const secret = SECRET_KEY.test(k.toLowerCase().replace(/[^a-z0-9]/g, ''));
-    if (secret && typeof v === 'string') return PLACEHOLDER.test(v) ? [] : [here];
+    if (kindOf(k, v) !== 'plain') return isHidden(v) ? [] : [here];
     return secretPaths(v, here);
   });
 }
 
+/** Names and values of variables that hold secrets. Short values would match by chance. */
+export const secretsOf = (env) => Object.entries(env).filter(([name, v]) => v && v.length >= 8 && kindOf(name, v) === 'secret');
+
+const contains = (line, text) => line.includes(text) || line.includes(JSON.stringify(text).slice(1, -1));
+
 /** Returns a list of problems; empty means the line is right. */
-export function checkLine(line, { service, forbid = [] } = {}) {
+export function checkLine(line, { service, forbid = [], secrets = [] } = {}) {
   const problems = [];
   for (const [i, text] of forbid.entries()) {
-    if (line.includes(text) || line.includes(JSON.stringify(text).slice(1, -1))) problems.push(`contains forbidden text #${i + 1}`);
+    if (contains(line, text)) problems.push(`contains forbidden text #${i + 1}`);
   }
+  for (const [name, value] of secrets) if (contains(line, value)) problems.push(`contains the value of ${name}`);
   let o;
   try {
     o = JSON.parse(line);
@@ -80,7 +129,7 @@ function parseArgs(args) {
 async function main() {
   let options;
   try {
-    options = parseArgs(process.argv.slice(2));
+    options = { ...parseArgs(process.argv.slice(2)), secrets: secretsOf(process.env) };
   } catch (e) {
     console.error(`${e.message}\nusage: check-log-line.mjs [--service <name>] [--request-id <id>] [--forbid <text>]... [--min-lines <n>]`);
     return 2;
@@ -105,4 +154,5 @@ async function main() {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = await main();
+// Both sides resolved: with a symlinked path a plain comparison is false and the check would pass without running.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = await main();

@@ -2,6 +2,7 @@
 // Bun: import from 'bun:test'. Jest: import from '@jest/globals'.
 import { EventEmitter } from 'node:events';
 import { Writable } from 'node:stream';
+import { inspect } from 'node:util';
 
 import { context, INVALID_SPAN_CONTEXT, ROOT_CONTEXT, trace, TraceFlags, type Context, type ContextManager } from '@opentelemetry/api';
 import { describe, expect, test } from 'vitest';
@@ -65,11 +66,16 @@ const SECRET_FIELDS: [string, LogFields | (() => LogFields)][] = [
   ...['password', 'PASSWORD', 'userPassword', 'passwd', 'pwd', 'passphrase', 'authorization', 'Authorization', 'proxy-authorization', 'cookie', 'Cookie',
     'set-cookie', 'Set-Cookie', 'setCookie', 'token', 'access_token', 'refreshToken', 'id-token', 'secret', 'client_secret', 'clientSecret',
     'apiKey', 'api_key', 'API_KEY', 'api-key', 'X-Api-Key', 'private_key', 'AWS_SECRET_ACCESS_KEY', 'accessKeyId', 'sessionId', 'credentials', 'jwt', 'auth', 'authHeader', 'creds', 'passcode', 'otp', 'pin',
+    'basicAuth', 'basic_auth', 'x-auth', 'x-auth-key', 'authz', 'session', 'csrf', 'hmacKey', 'masterKey', 'MASTERKEY', 'sharedKey', 'sshKey', 'AccountKey', 'otpCode', 'mfaCode', 'mfa_code',
+    'code_verifier', 'codeVerifier', 'pw', 'DB_PW', 'PGPASS', 'mysqlPwd', 'refresh', 'ocp-apim-subscription-key', 'x-functions-key', 'DATABASE_URL', 'OAuth2Token', 'password2', 'cvv2', 'ｐａｓｓｗｏｒｄ',
   ].flatMap((key): [string, LogFields][] => [
     [`key ${key}`, { [key]: CANARY }],
     [`nested key ${key}`, { a: { b: [{ [key]: CANARY }] } }],
     [`key ${key} holding an object`, { [key]: { value: CANARY } }],
   ]),
+  ['request parts under longer names', { requestHeaders: { 'x-custom': CANARY }, requestBody: CANARY, response_body: CANARY, rawHeaders: [CANARY], resBody: { a: CANARY }, axiosConfig: { a: CANARY }, httpRequest: { a: CANARY } }],
+  ['a key too long to judge', { ['a'.repeat(5_000)]: CANARY }],
+  ['label objects with two labels', { list: [{ field: 'x', name: 'password', value: CANARY }] }],
   ['a secret in a number under a secret key', { password: { pin: [CANARY] } }],
   ['array of objects', { items: [{ password: CANARY }, [{ token: CANARY }]] }],
   ['raw header list', { list: ['Host', 'x', 'Authorization', CANARY, 'Cookie', CANARY] }],
@@ -126,6 +132,28 @@ const SECRET_TEXT: [string, string][] = [
   ['quoted value with the other quote', `{"password": "it's ${CANARY}"}`],
   ['escaped JSON', JSON.stringify(JSON.stringify({ apiKey: CANARY }))],
   ['single quotes', `{ clientSecret: 'a ${CANARY}' }`],
+  ...['Basic', 'BASIC', 'basic'].map((scheme): [string, string] => [scheme, `${scheme} ${btoa(`u:${CANARY}`)} ${scheme} ${btoa(CANARY)}`.replaceAll(btoa(CANARY), CANARY.replace(/\W/g, '') + '=')]),
+  ['Digest', `Digest username="a", realm="b", response="${CANARY}"`],
+  ['Digest header', `Authorization: Digest username="a", response="${CANARY}"\nnext`],
+  ['Digest header in JSON', JSON.stringify({ authorization: `Digest username="a", response="${CANARY}"` })],
+  ['list in JSON', `{"password":["${CANARY}"]}`],
+  ['list with brackets in its text', JSON.stringify({ password: [`]}a"b${CANARY}`, CANARY] })],
+  ['object in JSON', `{"token":{"id":"${CANARY}"}}`],
+  ['nested list in twice escaped JSON', JSON.stringify(JSON.stringify(JSON.stringify({ token: [{ a: [`"${CANARY}`] }] })))],
+  ...[{ password: [CANARY] }, { token: { a: { b: CANARY } } }, { apiKey: new Map([['a', CANARY]]) }, { secret: new Set([CANARY]) }, { token: new (class Foo { x = CANARY; })() },
+    { pwd: Object.assign(Object.create(null) as object, { a: CANARY }) }, { list: [['x', { 'x-api-key': [CANARY] }]] }, new Map([['password', CANARY]]),
+  ].map((value, i): [string, string] => [`util.inspect ${i}`, inspect(value, { depth: 9 })]),
+  ...['pass=', 'pin=', 'otp: ', 'sid=', 'AccountKey=', 'PGPASS=', 'pw=', 'mfa_code: ', 'session=', 'connect.sid=', 'x-auth: ', 'api key: ', 'access key = ', 'password    :    ', 'password == ', 'password := ', '"password" : ', 'password%3D', 'password%3a',
+  ].map((before): [string, string] => [`text ${before}`, `x ${before}${CANARY}`]),
+  ['value with a separator', `password=abc,${CANARY};${CANARY}(${CANARY})`],
+  ['cookie pair', `Server=x;Pwd=${CANARY};sid=${CANARY}; Path=/`],
+  ['URL password of 600', `postgres://u:${CANARY}${'a'.repeat(600)}@h/db`],
+  ['URL password that the limit cuts', `postgres://u:${CANARY}${'a'.repeat(20_000)}@h/db`],
+  ['URL user that is long', `postgres://${'u'.repeat(400)}:${CANARY}@h/db`],
+  ['URL password with ? and #', `redis://:a?b#${CANARY}@h/0`],
+  ['URL query without http', `postgres://h/db?password=${CANARY}`],
+  ['URL in a JSON field', JSON.stringify({ a: `postgres://u:${CANARY}@h/db` })],
+  ['query after an empty parameter', `/cb?flag&code=${CANARY}`],
   ['private key', `-----BEGIN PRIVATE KEY-----\n${CANARY}\n-----END PRIVATE KEY-----`],
 ];
 
@@ -151,6 +179,10 @@ describe.each(backends)('%s', (_name, backend) => {
     expect(line).toMatchObject({ service: 'orders', msg: 'hello info', orderId: 7 });
     expect(line['time']).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
     expect(Math.abs(Date.now() - Date.parse(String(line['time'])))).toBeLessThan(60_000);
+  });
+
+  test('stdout is the default', () => {
+    expect(() => createLogger({ service: 'orders' }, backend)).not.toThrow();
   });
 
   test('a newline stays inside one line', () => {
@@ -278,14 +310,48 @@ describe.each(backends)('%s', (_name, backend) => {
     expect(lines()).toHaveLength(18);
   });
 
+  test('many hostile strings in one call do not stall the process', () => {
+    const { log, lines } = setup();
+    for (const part of ['a://b:', 'a://b@', 'ab=', 'password="', 'password=[', 'password=\\', 'token:{"', '"key":', 'https://a?', 'Basic aaaa', ',a', ')', '%3D']) {
+      const started = performance.now();
+      log.info('x', { list: Array.from({ length: 1_000 }, () => part.repeat(3_000)) });
+      expect(performance.now() - started).toBeLessThan(400);
+    }
+    log.info('x', { set: new Set(Array.from({ length: 1_000_000 }, (_, i) => i)), keys: Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`${i}${'token'.repeat(20_000)}`, 1])) });
+    expect(lines()).toHaveLength(14);
+  });
+
+  test('numbers under a secret key are hidden, counts are not', () => {
+    const { log, lines } = setup();
+    log.info('token=482913 tokens=12', { token: 482913, resetToken: 482913, pin: 1234, maxTokens: 5 });
+    expect(lines()[0]).toMatchObject({ msg: 'token=[Redacted] tokens=12', token: '[Redacted]', resetToken: '[Redacted]', pin: '[Redacted]', maxTokens: 5 });
+  });
+
+  test('text around a secret is kept', () => {
+    const { log, lines } = setup();
+    log.info('login password=abc, retry 3', { a: '{"token":["x"],"user":"bob"}', b: '{ password: [ 1 ], user: \'bob\' }', c: 'a%26password%3Dx%26user%3Dbob' });
+    expect(lines()[0]).toMatchObject({ msg: 'login password=[Redacted], retry 3', a: '{"token":[Redacted],"user":"bob"}', b: "{ password: [Redacted], user: 'bob' }", c: 'a%26password%3D[Redacted]%26user%3Dbob' });
+  });
+
+  test('an error as message becomes err', () => {
+    const { log, lines } = setup();
+    log.error(Object.assign(new Error('boom'), { input: CANARY }) as unknown as string, { orderId: 7 });
+    expect(lines()[0]).toMatchObject({ msg: 'boom', orderId: 7, err: { name: 'Error', message: 'boom' } });
+    expect(JSON.stringify(lines())).not.toContain(CANARY);
+  });
+
   test('ordinary values survive', () => {
     const { log, lines } = setup();
     log.info('timeout after 5000 ms in step 12', {
       count: 3, ok: true, none: null, maxTokens: 200, list: ['a', 'b'], when: new Date(0), big: 12345678901234567890n,
+      authMethod: 'sso', cookieConsent: 'all', passwordChangedAt: '2026-01-02', tokenCount: 3, tokens: 12, secretary: 'Ann', hasPassword: true, primaryKey: 'id', cacheKey: 'a:1', s3Key: 'a/b', monkey: 'x',
+      bypass: 'no', session_count: 4, bodyLength: 10, note: 'Basic authentication failed, digest mismatch, maxTokens=200, retry: 3, time: 12:30, https://x.test:8080/a',
       url: new URL('https://x.test/a'), author: 'Ann', env: 'local', key: 'a/b.png', nan: Number.NaN, missing: undefined,
     });
     expect(lines()[0]).toMatchObject({
       msg: 'timeout after 5000 ms in step 12', count: 3, ok: true, none: null, maxTokens: 200, list: ['a', 'b'],
+      authMethod: 'sso', cookieConsent: 'all', passwordChangedAt: '2026-01-02', tokenCount: 3, tokens: 12, secretary: 'Ann', hasPassword: true, primaryKey: 'id', cacheKey: 'a:1', s3Key: 'a/b', monkey: 'x',
+      bypass: 'no', session_count: 4, bodyLength: 10, note: 'Basic authentication failed, digest mismatch, maxTokens=200, retry: 3, time: 12:30, https://x.test:8080/a',
       when: '1970-01-01T00:00:00.000Z', big: '12345678901234567890', url: 'https://x.test/a', author: 'Ann', env: 'local', key: 'a/b.png', nan: 'NaN',
     });
   });

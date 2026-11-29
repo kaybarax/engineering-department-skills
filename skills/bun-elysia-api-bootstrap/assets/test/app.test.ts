@@ -1,19 +1,23 @@
+import { rmSync, symlinkSync } from 'node:fs';
+
 import { describe, expect, test } from 'bun:test';
+
 import { createApp } from '../src/app.js';
 import { InvalidTokenError, VerifierUnavailableError, type TokenVerifier } from '../src/auth/token-verifier.js';
 import { loadEnv } from '../src/env.js';
+import { createLog, type Log } from '../src/log.js';
 import type { Check } from '../src/plugins/health.js';
 
-const base = { APP_ENV: 'test', AUTH_ISSUER: 'i', AUTH_AUDIENCE: 'a', AUTH_JWKS_URL: 'https://i/jwks' };
+const base = { APP_ENV: 'test', AUTH_ISSUER: 'i', AUTH_AUDIENCE: 'a', AUTH_JWKS_URL: 'https://i/jwks', OTEL_SERVICE_NAME: 'api' };
 const verifier: TokenVerifier = {
-  async verify(token) {
-    if (token === 'down') throw new VerifierUnavailableError();
-    if (token !== 'good') throw new InvalidTokenError();
-    return { subject: 'u1', roles: [], scopes: [] };
+  verify(token) {
+    if (token === 'down') return Promise.reject(new VerifierUnavailableError());
+    if (token !== 'good') return Promise.reject(new InvalidTokenError());
+    return Promise.resolve({ subject: 'u1', roles: [], scopes: [] });
   },
 };
-const build = (checks: Record<string, Check> = {}, env: Record<string, string> = {}) => {
-  const app = createApp({ env: loadEnv({ ...base, ...env }), verifier, checks, log: () => {} });
+const build = (checks: Record<string, Check> = {}, env: Record<string, string> = {}, log: Log = () => {}) => {
+  const app = createApp({ env: loadEnv({ ...base, ...env }), verifier, checks, log });
   return (path: string, init: RequestInit = {}) =>
     app.handle(new Request(`http://localhost${path}`, { ...init, headers: { authorization: 'Bearer good', 'content-type': 'application/json', ...(init.headers as Record<string, string>) } }));
 };
@@ -21,14 +25,14 @@ const errorOf = async (res: Response) => ((await res.json()) as { error: { code:
 
 describe('health', () => {
   test('live ignores dependencies; ready answers 503 and leaks no error text', async () => {
-    const call = build({ db: async () => { throw new Error('postgres://user:secret@host'); } });
+    const call = build({ db: () => Promise.reject(new Error('postgres://user:secret@host')) });
     expect((await call('/health/live', { headers: { authorization: '' } })).status).toBe(200);
     const res = await call('/health/ready');
     expect(res.status).toBe(503);
     expect(await res.text()).not.toContain('secret');
   });
   test('ready is 200 when every check answers', async () => {
-    expect((await build({ db: async () => 1 })('/health/ready')).status).toBe(200);
+    expect((await build({ db: () => Promise.resolve(1) })('/health/ready')).status).toBe(200);
   });
   test('a hanging dependency counts as down', async () => {
     const started = performance.now();
@@ -87,4 +91,50 @@ test('startup fails on missing or bad variables, without printing values', () =>
   expect(() => loadEnv({ ...base, PORT: 'secret-value' })).toThrow(/PORT/);
   expect(() => loadEnv({ ...base, PORT: 'secret-value' })).not.toThrow(/secret-value/);
   expect(loadEnv({ ...base }).PORT).toBe(3002);
+});
+
+describe('log line', () => {
+  const lines: Record<string, unknown>[] = [];
+  const collect = createLog('api', 'info', (line) => void lines.push(JSON.parse(line) as Record<string, unknown>));
+  const contract = (line: Record<string, unknown> | undefined, level: string) => {
+    expect(line).toMatchObject({ level, service: 'api', msg: expect.any(String) as string });
+    expect(String(line?.['time'])).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+  };
+  test('a request and an unexpected error carry the contract keys and the request ID', async () => {
+    lines.length = 0;
+    const app = createApp({ env: loadEnv(base), verifier: { verify: () => Promise.reject(new TypeError('x')) }, checks: {}, log: collect }).listen({ port: 0, hostname: '127.0.0.1' });
+    const get = (path: string) => fetch(`http://127.0.0.1:${app.server?.port}${path}`, { headers: { authorization: 'Bearer good', 'x-request-id': 'req-12345678' } });
+    await get('/health/live');
+    await get('/api/v1/me');
+    await Bun.sleep(50); // the request line is written after the response
+    await app.server?.stop(true);
+    expect(lines.map((l) => l['msg'])).toEqual(['request', 'unhandled error', 'request']);
+    contract(lines[0], 'info');
+    contract(lines[1], 'error');
+    for (const line of lines) expect(line['requestId']).toBe('req-12345678');
+  });
+  test('fields cannot forge the contract keys; LOG_LEVEL drops lower lines', () => {
+    lines.length = 0;
+    collect({ msg: 'x', time: 1, service: 'evil', level: 'toString' });
+    collect({ msg: 'y', level: 'debug' });
+    expect(lines).toHaveLength(1);
+    contract(lines[0], 'info');
+    expect(() => loadEnv({ ...base, LOG_LEVEL: 'verbose' })).toThrow('LOG_LEVEL');
+    expect(() => loadEnv({ ...base, OTEL_SERVICE_NAME: '' })).toThrow('OTEL_SERVICE_NAME');
+  });
+});
+
+test('--print-keys lists the variables, also through a symlink', async () => {
+  const file = `${import.meta.dir}/../src/env.ts`;
+  const link = `${import.meta.dir}/../src/env-link-${process.pid}.ts`;
+  symlinkSync(file, link);
+  try {
+    for (const path of [file, link]) {
+      const out = await new Response(Bun.spawn(['bun', path, '--print-keys']).stdout).text();
+      expect(out.trim().split('\n')).toContain('OTEL_SERVICE_NAME');
+      expect(out).toMatch(/^[A-Z_\n]+$/);
+    }
+  } finally {
+    rmSync(link);
+  }
 });

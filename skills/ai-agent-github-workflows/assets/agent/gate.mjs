@@ -2,8 +2,8 @@
 // Decide whether an event may start the agent. Default deny; any error denies.
 // Writes only values validated here to $GITHUB_OUTPUT, and the prompt to $INPUT_DIR/task.md.
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { AGENT_BRANCH, SHA, limit, makeApi, visible } from './lib.mjs';
 
 const deny = (reason) => ({ allow: false, reason });
@@ -91,7 +91,7 @@ async function collect(d, event, api) {
   return out;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const env = process.env;
   const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   const api = makeApi({ token: env.GH_TOKEN, repo: env.GITHUB_REPOSITORY, base: env.GITHUB_API_URL });

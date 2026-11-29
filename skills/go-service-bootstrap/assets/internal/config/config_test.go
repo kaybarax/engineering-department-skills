@@ -6,7 +6,7 @@ import (
 )
 
 func env(over map[string]string) func(string) string {
-	base := map[string]string{"APP_ENV": "test", "AUTH_ISSUER": "i", "AUTH_AUDIENCE": "a", "AUTH_JWKS_URL": "https://i/jwks"}
+	base := map[string]string{"APP_ENV": "test", "AUTH_ISSUER": "i", "AUTH_AUDIENCE": "a", "AUTH_JWKS_URL": "https://i/jwks", "OTEL_SERVICE_NAME": "api"}
 	return func(name string) string {
 		if v, ok := over[name]; ok {
 			return v
@@ -21,7 +21,7 @@ func TestLoad(t *testing.T) {
 		t.Fatalf("%+v %v", cfg, err)
 	}
 	for name, value := range map[string]string{
-		"APP_ENV": "secret-value", "PORT": "secret-value", "AUTH_ISSUER": "", "LOG_LEVEL": "secret-value", "CORS_ALLOWED_ORIGINS": "*",
+		"APP_ENV": "secret-value", "PORT": "secret-value", "AUTH_ISSUER": "", "OTEL_SERVICE_NAME": "", "LOG_LEVEL": "secret-value", "CORS_ALLOWED_ORIGINS": "*",
 	} {
 		_, err := Load(env(map[string]string{name: value}))
 		if err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "secret-value") {

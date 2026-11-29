@@ -93,6 +93,7 @@ const SELF_CONTAINED = [
   'cypress-web-e2e/scripts/cypress-run.test.mjs',
   'maestro-mobile-e2e/scripts/check-flows.test.mjs',
   'structured-logging-pino-winston/scripts/check-log-line.test.mjs',
+  'structured-logging-pino-winston/scripts/find-log-calls.test.mjs',
 ];
 test('skill tests pass: schema-validation-zod-joi/scripts/find-unvalidated-input.test.sh', () => {
   const r = spawnSync('bash', [join(REPO, 'skills/schema-validation-zod-joi/scripts/find-unvalidated-input.test.sh')], { encoding: 'utf8' });

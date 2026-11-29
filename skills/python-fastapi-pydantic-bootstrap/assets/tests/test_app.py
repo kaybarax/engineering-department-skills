@@ -33,6 +33,7 @@ class Echo(BaseModel):
 def settings(**over: Any) -> Settings:
     base: dict[str, Any] = {
         "app_env": "test", "auth_issuer": "i", "auth_audience": "a", "auth_jwks_url": "https://i/jwks",
+        "otel_service_name": "api",
     }  # fmt: skip
     return Settings(_env_file=None, **(base | over))
 

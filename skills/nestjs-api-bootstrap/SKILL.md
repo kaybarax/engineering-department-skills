@@ -85,6 +85,7 @@ Checked with NestJS 12 (ESM packages, Vitest and oxlint by default, TypeScript 6
    ORM clients wrap this pool (`drizzle(pool)`); do not create a second one, so leave out `client.ts` and `client.int.test.mjs` of `postgresql-migrations-orm`. MongoDB: same shape with `MONGODB_URI` and `MONGODB_DATABASE`.
 6. Build one domain slice (controller, service, repository interface, DTOs), test first. DTOs carry validators; never return database entities.
 7. `node src/config/env.ts --print-keys` feeds `check-env-example.sh` (`env-secrets-management`); list `OTEL_SERVICE_NAME` and `OTEL_EXPORTER_OTLP_ENDPOINT`, which the SDK reads itself, in `scripts/env-external-keys.txt`. Tracing: follow `opentelemetry-jaeger-tracing`. `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL without `/v1/traces`. The SDK must load before the app (`node --import`), not from an import inside `main.ts`.
+   Logs: Nest's default lines are not JSON and its JSON option writes other keys than the contract line. Follow `structured-logging-pino-winston` (NestJS step); it changes `main.ts` only, and `new Logger(Name)` in these files stays.
 8. Image: `deployable-service-contract`. Set `HOST=0.0.0.0` in the container.
 9. Add `scripts/verify.d/20-<name>.sh` running `pnpm typecheck && pnpm lint && pnpm build && pnpm test`.
 
