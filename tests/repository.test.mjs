@@ -44,6 +44,16 @@ test('Playwright and Cypress ship the same test identity provider', () => {
   assert.ok(read('cypress-web-e2e').equals(read('playwright-web-e2e')));
 });
 
+test('no extended-regex git grep uses \\b, which some Git builds never match', () => {
+  const bad = [];
+  for (const s of skills) for (const f of listFiles(join(REPO, 'skills', s)).filter((x) => /\.(md|sh|mjs|ya?ml)$/.test(x))) {
+    readFileSync(join(REPO, 'skills', s, f), 'utf8').split('\n').forEach((l, i) => {
+      if (/(git grep|^\s*src) (?:-\S+ )*-[a-zA-Z]*E/.test(l) && /\\[bB]/.test(l.replace(/#.*$/, ''))) bad.push(`${s}/${f}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(bad.filter((x) => !x.startsWith('vitest-jest-unit-integration-testing/')), []);
+});
+
 test('14: process skills hold no command in a two-word variable, which zsh does not split', () => {
   const all = loadSkills(REPO);
   const scope = skills.filter((s) => all.get(s).data.metadata?.kind === 'process' || /^engineering-(contract|department)/.test(s));
