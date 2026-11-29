@@ -6,6 +6,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 if [[ "${1:-}" != in-package ]]; then
   cd "${root}"
+  unset E2E_QUARANTINED # quarantined tests never decide the gate
   exec node scripts/each-package.mjs file:playwright.config.ts --owns '*.e2e.ts' -- bash "${root}/scripts/verify.d/75-e2e.sh" in-package
 fi
 rm -f reports/e2e.xml

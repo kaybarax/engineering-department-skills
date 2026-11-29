@@ -1,7 +1,7 @@
 import { defineConfig } from 'cypress';
 
-// Target: CYPRESS_BASE_URL if set (preview, staging), otherwise the app that scripts/cypress-run.mjs starts.
-const baseUrl = process.env.CYPRESS_BASE_URL || `http://127.0.0.1:${process.env.PORT ?? 3000}`;
+// Target: E2E_BASE_URL or CYPRESS_BASE_URL if set (preview, staging), otherwise the app that scripts/cypress-run.mjs starts.
+const baseUrl = process.env.E2E_BASE_URL || process.env.CYPRESS_BASE_URL || `http://127.0.0.1:${process.env.PORT ?? 3000}`;
 const quarantineOnly = process.env.E2E_QUARANTINED === '1';
 
 export default defineConfig({
@@ -19,6 +19,8 @@ export default defineConfig({
     E2E_TEST_USER_EMAIL: process.env.E2E_TEST_USER_EMAIL,
     E2E_TEST_USER_PASSWORD: process.env.E2E_TEST_USER_PASSWORD,
   },
+  // Public, for cypress/support/commands.ts. /api/v1/auth/* answers where the callback is: on the app's origin, or where AUTH_REDIRECT_URI says.
+  expose: { AUTH_ORIGIN: new URL(process.env.AUTH_REDIRECT_URI || baseUrl).origin },
   e2e: {
     baseUrl,
     // Quarantined specs run only on their own, never as part of the gate (see flaky-test-management).

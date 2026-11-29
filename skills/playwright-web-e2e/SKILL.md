@@ -89,7 +89,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 - A UI change breaks a test: fix the page object if the locator moved; change an assertion only if the requirement changed, and say which.
 - Debug with the trace: `npx playwright show-trace test-results/<test>/trace.zip`.
-- Smoke after a deploy: `PLAYWRIGHT_BASE_URL=https://… npx playwright test --grep @smoke`.
+- Smoke after a deploy: `E2E_BASE_URL=https://… npx playwright test --grep @smoke`.
 
 ### Approval Stops
 
@@ -98,7 +98,7 @@ Wait for a yes before: running non-smoke tests against a shared or production UR
 ## Owned Files & Environment Contract
 
 - **Owned:** `playwright.config.ts`, `e2e/**`, `Dockerfile.playwright`, `scripts/verify.d/75-e2e.sh`.
-- **`.env.example` block:** `PLAYWRIGHT_BASE_URL=`, `E2E_TEST_USER_EMAIL=`, `E2E_TEST_USER_PASSWORD=` (both only for an external target, otherwise generated), `E2E_SERVER_COMMAND=` (default `node --run start`). Optional for `oidc.sh`: `E2E_OIDC_PORT`, `E2E_OIDC_NAME`, `E2E_OIDC_AUDIENCE`, `E2E_OIDC_ROLES`, `E2E_OIDC_TENANT`.
+- **`.env.example` block:** `E2E_BASE_URL=` (`PLAYWRIGHT_BASE_URL` still works; both set to different values is refused), `E2E_TEST_USER_EMAIL=`, `E2E_TEST_USER_PASSWORD=` (both only for an external target, otherwise generated), `E2E_SERVER_COMMAND=` (default `node --run start`), `E2E_READY_PATH=` (default `/health/ready`). Optional for `oidc.sh`: `E2E_OIDC_PORT`, `E2E_OIDC_NAME`, `E2E_OIDC_AUDIENCE`, `E2E_OIDC_ROLES`, `E2E_OIDC_TENANT`.
 
 ## Verification & Smoke Tests
 
@@ -115,7 +115,7 @@ Break the page on purpose (rename the heading), show the smoke test fail, undo.
 
 - **`Executable doesn't exist` in Docker:** image tag and `@playwright/test` version differ.
 - **Chromium crashes in Docker:** run with `--init --ipc=host`.
-- **`webServer` times out:** `/health/ready` is not 200; check the server log and dependencies.
+- **`webServer` times out:** `/health/ready` is not 200; check the server log and dependencies. `E2E_READY_PATH` names another path; choose one that a single-page fallback does not answer.
 - **Sign-in fails with `invalid redirect_uri`:** the app's address is not `http://127.0.0.1:$PORT`, set `PUBLIC_BASE_URL`; or the callback is on another origin, set `AUTH_REDIRECT_URI`.
 - **Passes alone, fails together:** shared data or account. Give each test its own.
 - **Rollback:** revert the owned paths from the restore point. A flaky test stays blocking until it is fixed, or quarantined with approval through `flaky-test-management`; never use `test.fixme()` or more retries to get green.

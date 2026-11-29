@@ -32,11 +32,11 @@ Checked 2026-11-29: Cypress 16.4.0 (MIT), Playwright 1.65.1 (Apache-2.0).
 
 - **Cypress Cloud** is a separate service. `--record` with a key sends results, screenshots and videos there. Free: 500 test results a month. Team from 67 USD, Business from 267 USD a month, both billed yearly, extra results charged on top ([pricing](https://www.cypress.io/pricing)).
 - **`cy.prompt`** needs a Cloud account or record key, counts against a monthly allowance (free: 100 runs), works in Chrome and Edge only, and sends page data to an AI model ([docs](https://docs.cypress.io/api/commands/prompt)). Which provider: not stated.
-- Without Cloud everything in this skill works. `scripts/cypress-run.mjs` refuses `--record` and removes `CYPRESS_RECORD_KEY` from the environment of Cypress.
+- Without Cloud everything in this skill works. `scripts/cypress-run.mjs` accepts neither `--record` nor `--key` and removes `CYPRESS_RECORD_KEY` from the environment of Cypress.
 
 ## Side by side, and moving
 
-Cypress keeps `cypress/e2e/**/*.cy.ts`, Playwright keeps `e2e/**/*.e2e.ts`; neither reads the other's files. Each has its own `verify.d` script, suite name (`e2e-cypress`, `e2e`) and baseline entry. They share the app's start command, port, `/health/ready`, `/login`, `e2e/oidc.sh` and the test user variables. Run one gate after the other: both start the app on `PORT`.
+Cypress keeps `cypress/e2e/**/*.cy.ts`, Playwright keeps `e2e/**/*.e2e.ts`; neither reads the other's files. Each has its own `verify.d` script, suite name (`e2e-cypress`, `e2e`) and baseline entry. They share the app's start command, port, `/health/ready`, `/login`, `AUTH_REDIRECT_URI`, `E2E_BASE_URL`, `e2e/oidc.sh` and the test user variables. Playwright treats an HTML answer of the ready path as ready; `cypress-run.mjs` does not. Run one gate after the other: both start the app on `PORT`.
 
 For each journey, after a yes for the whole move:
 
