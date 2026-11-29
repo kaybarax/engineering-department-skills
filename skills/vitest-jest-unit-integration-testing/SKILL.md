@@ -12,7 +12,7 @@ metadata:
 
 ## Purpose & When to Use
 
-Set up or extend unit and integration tests whose result can be trusted, and install gates that reject weak tests. **Vitest is the default, Jest is kept where a project already uses it.** Contracts between services: `contract-testing`. Browser journeys: `playwright-web-e2e`, or `cypress-web-e2e` where a project uses Cypress; the integrity scan here also reads `*.cy.*` files, `cypress/support/` and `cypress.config.*`. Unstable tests: `flaky-test-management`. Python and Go: `python-quality-testing`, `go-quality-testing`.
+Set up or extend unit and integration tests whose result can be trusted, and install gates that reject weak tests. **Vitest is the default, Jest is kept where a project already uses it.** Contracts between services: `contract-testing`. Browser journeys: `playwright-web-e2e`, or `cypress-web-e2e` where a project uses Cypress; the integrity scan here also reads `*.cy.*` files, specs under a custom `specPattern`, `cypress.config.*`, the support file wherever it is, and what these import. Unstable tests: `flaky-test-management`. Python and Go: `python-quality-testing`, `go-quality-testing`.
 
 ## Architecture & Design Pattern Mandate
 
@@ -66,8 +66,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 1. **Install.** Add as dev dependencies: `vitest @vitest/coverage-v8 @babel/parser`, plus `@testcontainers/postgresql` or the module for your datastore (Jest: `jest jest-junit @babel/parser` and the TypeScript transform the project uses).
 2. **Copy** [vitest.config.ts](assets/vitest.config.ts) or [jest.config.mjs](assets/jest.config.mjs) and add the package scripts given in its header comment. It replaces a `vitest.config.ts` from a service scaffold (for example `nestjs-api-bootstrap`); carry over that file's plugins. `*.test.*` runs as unit, `*.int.test.*` as integration, in `src/` and `test/`. `test:merged` is for projects whose controllers or adapters are reached only by integration tests: coverage is then judged on both suites together. Moving an existing `unit` coverage baseline to `merged` needs `approvedDecreases` entries with `"to": null`. For `tsconfig` path aliases set Vite's `resolve.tsconfigPaths: true` (Vite 8+), Jest `moduleNameMapper`.
-3. **Copy the gates** into `scripts/`: [test-integrity.mjs](scripts/test-integrity.mjs), [check-tests.mjs](scripts/check-tests.mjs), [selftest.mjs](scripts/selftest.mjs); and [assets/verify.d/](assets/verify.d/) into `scripts/verify.d/`. With skills installed in the project, also copy the two installed-skills scripts (`repository-hygiene` step 2), otherwise the skills' own tests are scanned. Copy `scripts/verify.sh` and `each-package.mjs` (`assets/` of `engineering-contract`) to `scripts/` if missing. Ignore `reports/` and `coverage/` in Git.
+3. **Copy the gates** into `scripts/`: [test-integrity.mjs](scripts/test-integrity.mjs), [check-tests.mjs](scripts/check-tests.mjs), [selftest.mjs](scripts/selftest.mjs); and [20-test-integrity.sh](assets/verify.d/20-test-integrity.sh) and [40-unit-tests.sh](assets/verify.d/40-unit-tests.sh) into `scripts/verify.d/`. Copy [70-integration-tests.sh](assets/verify.d/70-integration-tests.sh) together with the first integration suite; before that it fails, because no package has `test:integration`. With skills installed in the project, also copy the two installed-skills scripts (`repository-hygiene` step 2), otherwise the skills' own tests are scanned. Copy `scripts/verify.sh` and `each-package.mjs` (`assets/` of `engineering-contract`) to `scripts/` if missing. Ignore `reports/` and `coverage/` in Git.
 4. **Prove the gates** before trusting them: `node scripts/selftest.mjs` (several services: `node ../../scripts/selftest.mjs` in one of them) must end with `0 wrong`.
+   **Bun service:** the same gates. Package scripts: `"test:unit": "bun test --path-ignore-patterns='**/*.int.test.*' --path-ignore-patterns='**/*.quarantined.*' --coverage --coverage-reporter=lcov --coverage-dir=coverage --reporter=junit --reporter-outfile=reports/unit.xml"` and, with an integration suite, `"test:integration": "bun test .int.test. --reporter=junit --reporter-outfile=reports/integration.xml"`. Bun writes lcov, without branches, and leaves out files that no test loads; `check-tests.mjs` counts those under `src/` as uncovered. Create `reports/` before a run by hand; Bun does not.
 5. **Write tests first** (`test-first-development`): write one test, run it, show it failing for the expected reason, write the code, show it passing. For a bug fix, the test must fail on the unfixed code.
 6. **Integration harness.** Copy [assert-test-target.ts](assets/integration/assert-test-target.ts) and [global-setup.ts](assets/integration/global-setup.ts) to `test/integration/`; set the datastore image to production's major version. Call `assertTestTarget` before every reset, seed, truncate or migration. It refuses unless `APP_ENV` is `local`/`test`, every host is loopback or in `DESTRUCTIVE_ALLOWED_HOSTS`, and the database is named `*_test`. After changing it, run [its test](assets/integration/assert-test-target.test.mjs) from the skill folder.
 7. **Isolation.** One schema or database per worker, or a transaction rolled back per test. If files share a database, set `fileParallelism: false` (Vitest) or `--runInBand`/`--maxWorkers=1` (Jest). `maxConcurrency` does not help: it only limits `test.concurrent` inside one file.
@@ -79,11 +80,15 @@ These apply to every step below. Full version: `agent-working-agreement`.
    ```bash
    git ls-files | grep -E '(vitest|jest)[^/]*config|\.(test|spec)\.' | head -50
    node -p "JSON.stringify(require('./package.json').scripts, null, 2)"
-   git grep -nE '\.(only|skip|todo|fails)\(|\b(xit|xdescribe|fit)\(|passWithNoTests|\|\| true' -- '*.ts' '*.tsx' '*.js' package.json .github
+   git grep -nE '\.(only|skip|todo|fails)\(|(^|[^A-Za-z0-9_.])(xit|xdescribe|fit)\(|passWithNoTests|\|\| true' -- '*.ts' '*.tsx' '*.js' package.json .github
    ```
 2. Run the existing suite; record counts, failures and time. Report existing failures; do not hide them.
-3. Run `node <skill>/scripts/test-integrity.mjs --root .` and show the list. **Stop:** agree the order of fixing. Fix the tests; do not add exclusions. Install `20-test-integrity.sh` when the list is empty.
-4. Add a JUnit reporter and write the baseline at today's level, even if low. Raise it with each change.
+3. Scan, without writing to the project. The two installed-skills scripts keep installed skills out of the list; `<skills>` is the folder that holds the skills. Show the list.
+   ```bash
+   d=$(mktemp -d) && cp <skills>/vitest-jest-unit-integration-testing/scripts/test-integrity.mjs <skills>/repository-hygiene/scripts/list-installed-skills.mjs <skills>/completion-verification/scripts/installed-skills.mjs "$d" && node "$d/test-integrity.mjs" --root .
+   ```
+   **Stop:** agree the order of fixing. Fix the tests; do not add exclusions. Install `20-test-integrity.sh` when the list is empty.
+4. Add a JUnit reporter and write the baseline at today's level of counts and coverage, even if low. Raise it with each change. **A baseline needs a suite without failed or skipped tests**; `--write` refuses any other. Until then do not install `40-unit-tests.sh` (or the `70-` script): with the user's yes, record the failing tests with `manifest.mjs record known-failures --run "node --run test:unit" --junit reports/unit.xml ...` (`engineering-contract`, `references/manifest.md`), which names them, may only shrink and needs an approval. Then fix each one, quarantine it or remove it (`flaky-test-management`, approval), and install the gate.
 5. Installed earlier? Delete the old `scripts/verify.d/50-integration-tests.sh` and move `TEST_DATASTORE_HOSTS` entries to `DESTRUCTIVE_ALLOWED_HOSTS`. Keep existing file names. New files use `*.test.*` and `*.int.test.*`. Renaming needs approval.
 6. Moving a package from Jest to Vitest (needs approval): follow [jest-to-vitest.md](references/jest-to-vitest.md), with test names and counts compared before and after.
 
@@ -120,9 +125,10 @@ Also break the code under test on purpose (flip a condition), show a test go red
 
 ## Common Failure Modes & Rollback
 
+- **`weak-script`:** the script or gate loses the exit code of the run (`| tee` without `set -o pipefail`, `|| echo`, `; echo`), or overrides the checked config. Write `set -o pipefail`, `|| exit 1`, `|| code=$?` with a later `exit "$code"`, or use `&&`.
 - **`zero tests ran` / `no report`:** include pattern or project name is wrong, or the runner crashed. Never add `passWithNoTests`.
-- **Integrity false positive:** rewrite the test plainly (inline body, no conditional assertions). If the rule itself is wrong, report it with the example. In `*.cy.*` files `.should()` counts only on a chain that starts with `cy`: put page-object checks in helpers named `expect...`, or write the chain in the test.
+- **Integrity false positive:** rewrite the test plainly (inline body, no conditional assertions). If the rule itself is wrong, report it with the example. In Cypress specs `.should()` counts only on a chain that starts with `cy`: put page-object checks in helpers named `expect...`, or write the chain in the test.
 - **Jest does not exit:** close pools, servers and telemetry in teardown; diagnose with `jest --detectOpenHandles --runInBand`. Do not use `--forceExit`.
 - **`Could not find a working container runtime`:** set `DOCKER_HOST` from `docker context inspect`; with Colima also `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
-- **What the gates cannot see:** a wrong expected value, or an over-mocked test. Those need review and the deliberate-break check.
+- **What the gates cannot see:** a wrong expected value, an over-mocked test, and the list in [test-quality.md](references/test-quality.md). Those need review and the deliberate-break check.
 - **Rollback:** revert only the owned paths above, from the restore point taken at the start. Failing tests stay in the blocking run; quarantine goes through `flaky-test-management` with approval.

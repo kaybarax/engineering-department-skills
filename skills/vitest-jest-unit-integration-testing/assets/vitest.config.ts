@@ -13,14 +13,14 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov', 'json-summary'],
       // Without include, files no test imports are left out and the percentage looks better than it is.
-      include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.test.*', 'src/**/*.d.ts'],
+      include: ['src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
+      exclude: ['src/**/*.test.*', 'src/**/*.d.{ts,mts,cts}'],
     },
     projects: [
       {
         test: {
           name: 'unit',
-          include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'],
+          include: ['src/**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}', 'test/**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
           exclude: [...configDefaults.exclude, '**/*.int.test.*', '**/*.quarantined.*'],
           restoreMocks: true,
           unstubEnvs: true,
@@ -32,7 +32,7 @@ export default defineConfig({
         test: {
           name: 'integration',
           // test/contract/ has its own config and gate (contract-testing).
-          include: ['src/**/*.int.test.{ts,tsx}', 'test/**/*.int.test.{ts,tsx}'],
+          include: ['src/**/*.int.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}', 'test/**/*.int.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
           exclude: [...configDefaults.exclude, '**/*.quarantined.*', 'test/contract/**'],
           globalSetup: ['test/integration/global-setup.ts'],
           restoreMocks: true,
@@ -47,7 +47,7 @@ export default defineConfig({
       },
       {
         // Never part of a gate. Run by hand or on a schedule: vitest run --project quarantine (see flaky-test-management).
-        test: { name: 'quarantine', include: ['**/*.quarantined.*test.ts', '**/*.quarantined.*test.tsx'] },
+        test: { name: 'quarantine', include: ['**/*.quarantined.*test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'] },
       },
     ],
   },
