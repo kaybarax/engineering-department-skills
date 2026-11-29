@@ -62,6 +62,7 @@ if (!parse) {
 if (installed.size) console.log(`${installed.size} file(s) of unmodified installed skills not scanned`);
 const TEST_FILE = /(\.(test|spec|e2e|cy)|\.setup)\.[cm]?[jt]sx?$/;
 const CYPRESS_FILE = /\.cy\.[cm]?[jt]sx?$/;
+const CYPRESS_SUPPORT = /(^|\/)cypress\/support\/.*\.[cm]?[jt]sx?$/;
 const CONFIG_FILE = /(^|\/)(vitest|vite|jest|playwright|cypress)\.[\w.-]*?(config|workspace)?\.?[cm]?[jt]s$/;
 const testFiles = files.filter((f) => TEST_FILE.test(f));
 const problems = [];
@@ -124,6 +125,13 @@ const isChaiProperty = (n) => {
 };
 const noRetries = (v, cypress) => (v?.type === 'NumericLiteral' && v.value === 0)
   || (cypress && v?.type === 'ObjectExpression' && v.properties.length > 0 && v.properties.every((p) => noRetries(p.value)));
+// Cypress.config('retries', 2) or Cypress.config({ retries: 2 }): the last word over cypress.config.*
+function cypressRetries(c, call) {
+  if (c.root !== 'Cypress' || c.members.length !== 1 || c.members[0] !== 'config') return false;
+  const [first, second] = call.arguments.map(unwrap);
+  if (first?.type === 'StringLiteral') return first.value === 'retries' && call.arguments.length > 1 && !noRetries(second, true);
+  return first?.type === 'ObjectExpression' && first.properties.some((p) => (p.key?.name ?? p.key?.value) === 'retries' && !noRetries(p.value, true));
+}
 const FOCUSED_NAMES = new Set(['fit', 'fdescribe']);
 const WEB_FIRST = /^to(BeAttached|BeChecked|BeDisabled|BeEditable|BeEmpty|BeEnabled|BeFocused|BeHidden|BeInViewport|BeVisible|ContainText|HaveAccessible\w+|HaveAttribute|HaveClass|HaveCount|HaveCSS|HaveId|HaveJSProperty|HaveRole|HaveScreenshot|HaveText|HaveTitle|HaveURL|HaveValues?|MatchAriaSnapshot|Pass|BeOK)$/;
 
@@ -202,6 +210,7 @@ function checkTestFile(file) {
     if (DISABLED_NAMES.has(r)) report(file, n, 'disabled-test', `${r}()`);
     if (isCy) {
       const last = members.at(-1);
+      if (cypressRetries(c, n)) report(file, n, 'retry', `${src(n)} hides flakiness`);
       if (CYPRESS_DISABLED_NAMES.has(r)) report(file, n, 'disabled-test', `${r}()`);
       if (contexts.has(r) && last === 'skip') report(file, n, 'disabled-test', src(n));
       if (contexts.has(r) && last === 'retries' && !noRetries(n.arguments[0], isCy)) report(file, n, 'retry', `${src(n)} hides flakiness`);
@@ -319,6 +328,36 @@ function checkTestFile(file) {
   if (testCount === 0) report(file, null, 'empty-test-file', 'no runnable test found');
 }
 
+// Support files run before every spec, so one line here changes all of them. They hold no tests: only the overrides are checked.
+function checkCypressSupport(file) {
+  const parsed = parseFile(file);
+  if (!parsed) return;
+  const src = (n) => parsed.code.slice(n.start, n.end).slice(0, 80);
+  const blocks = new Set(['it', 'test', 'specify', 'describe', 'context', 'suite']);
+  const contexts = new Set(['this']);
+  visit(parsed.ast.program, (n) => {
+    if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && unwrap(n.init)?.type === 'ThisExpression') contexts.add(n.id.name);
+  });
+  visit(parsed.ast.program, (n) => {
+    if (n.type === 'MemberExpression') {
+      const c = chain(n);
+      if (c && blocks.has(c.root) && c.members.length === 1) {
+        if (c.members[0] === 'only') report(file, n, 'focused-test', src(n));
+        if (c.members[0] === 'skip') report(file, n, 'disabled-test', src(n));
+      }
+    }
+    if (n.type !== 'CallExpression') return;
+    const c = chain(n.callee);
+    if (!c) return;
+    if (FOCUSED_NAMES.has(c.root) && c.members.length === 0) report(file, n, 'focused-test', src(n));
+    if ((DISABLED_NAMES.has(c.root) || CYPRESS_DISABLED_NAMES.has(c.root)) && c.members.length === 0) report(file, n, 'disabled-test', src(n));
+    if (contexts.has(c.root) && c.members.at(-1) === 'skip') report(file, n, 'disabled-test', src(n));
+    if (cypressRetries(c, n) || (contexts.has(c.root) && c.members.at(-1) === 'retries' && !noRetries(n.arguments[0], true))) {
+      report(file, n, 'retry', `${src(n)} hides flakiness`);
+    }
+  });
+}
+
 function checkConfig(file) {
   const parsed = parseFile(file);
   if (!parsed) return;
@@ -339,7 +378,7 @@ function checkConfig(file) {
   if (retries && (isCy || !failOnFlaky)) report(file, retries, 'retry', 'retries without failOnFlakyTests hide flakiness');
 }
 
-const SCRIPT_BYPASS = /--passWithNoTests|--pass-with-no-tests|--allowOnly(?!=false)|--retr(y|ies)[= ]?[1-9]|--dangerouslyIgnoreUnhandledErrors|\|\|\s*(true|exit 0|:)(\s|$)|;\s*(true|exit 0)\s*$/;
+const SCRIPT_BYPASS = /--passWithNoTests|--pass-with-no-tests|--allowOnly(?!=false)|--retr(y|ies)[= ]?[1-9]|CYPRESS_RETRIES=["']?(\{[^}]*)?[1-9]|(--config[= ]|\bcy(press)?\b[^|;&]*\s-c[= ]?)[^|;&]*?\bretries\\?["']?\s*[=:]\s*(\{[^}]*)?[1-9]|--dangerouslyIgnoreUnhandledErrors|\|\|\s*(true|exit 0|:)(\s|$)|;\s*(true|exit 0)\s*$/;
 for (const f of files.filter((x) => path.basename(x) === 'package.json')) {
   let pkg;
   try { pkg = JSON.parse(readFileSync(path.join(root, f), 'utf8')); } catch (e) {
@@ -347,7 +386,7 @@ for (const f of files.filter((x) => path.basename(x) === 'package.json')) {
     continue;
   }
   for (const [name, cmd] of Object.entries(pkg.scripts ?? {})) {
-    if (/test|e2e|verify|coverage|\bci\b/.test(`${name} ${cmd}`) && SCRIPT_BYPASS.test(cmd)) {
+    if (/test|e2e|verify|coverage|cypress[- ]run|\bci\b/.test(`${name} ${cmd}`) && SCRIPT_BYPASS.test(cmd)) {
       problems.push(`${f}:1 weak-script: "${name}": ${cmd}`);
     }
   }
@@ -359,6 +398,7 @@ for (const f of files.filter((x) => /(^|\/)scripts\/verify\.d\/[^/]+\.sh$/.test(
   });
 }
 testFiles.forEach(checkTestFile);
+files.filter((f) => CYPRESS_SUPPORT.test(f) && !TEST_FILE.test(f)).forEach(checkCypressSupport);
 files.filter((f) => CONFIG_FILE.test(f) && !TEST_FILE.test(f)).forEach(checkConfig);
 
 if (testFiles.length === 0) problems.push('no-test-files: nothing matched *.test.*, *.spec.*, *.e2e.* or *.cy.*');

@@ -142,6 +142,7 @@ curl -s -H 'x-request-id: smoke-0001' localhost:4000/api/v1/x | jq -e '.error.re
 
 - **Anonymous visitors share one rate limit**: `TRUSTED_PROXY_HOPS` differs from the real number of proxies, or the backend-for-frontend does not set it.
 - **403 `ORIGIN_NOT_ALLOWED` on refresh or logout**: the app's origin is missing from `CORS_ALLOWED_ORIGINS`.
+- **A browser app cannot read a response header**: add it to `exposeHeaders` in `app.ts`. The gateway answers CORS alone and drops upstream `access-control-*` headers.
 - **`content-encoding` errors in clients**: keep `decompress: false`; otherwise Bun unpacks the body but the header stays.
 - **Gateway not ready because one minor backend is down**: every routed backend counts as required; take it out of `GATEWAY_ROUTES` or give it its own gateway.
 - **Rollback**: restore the owned paths from the restore point, or point the edge at the primary backend, which still verifies tokens.

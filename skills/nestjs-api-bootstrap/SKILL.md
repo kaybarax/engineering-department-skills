@@ -102,7 +102,7 @@ Checked with NestJS 12 (ESM packages, Vitest and oxlint by default, TypeScript 6
 5. Shared `JWT_SECRET`: migrate with the two-verifier steps in `identity-provider-auth-contract`.
 6. Upgrading Nest majors is its own task: `nest upgrade --dry-run` first.
 
-Day to day: a new route needs a DTO, a 401 test, a validation test and a happy path. A new required dependency needs a readiness check.
+Day to day: a new route needs a DTO, a 401 test, a validation test and a happy path. Params and queries get a DTO class too: `ParseIntPipe` and its relatives answer 400 without `details.fields`, and `@Param('id') id: number` turns `abc` into `NaN`. Every DTO property that holds an object needs `@ValidateNested()` and `@Type()`, otherwise unknown fields inside it pass. A new required dependency needs a readiness check.
 
 ## Owned Files & Environment Contract
 

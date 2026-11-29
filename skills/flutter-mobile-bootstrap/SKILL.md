@@ -38,7 +38,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 ## Handoff Contract
 - **Consumes**: the Dart package from `design-tokens-pipeline` (`flutter/`), gateway contract, `identity-provider-auth-contract`.
 - **Produces**: app, validated configuration, secure token store, refreshing HTTP client, themed app, accessibility tests.
-- **Next Recommended Skills**: `accessibility-testing`, `internationalization`, `mobile-release-signing`, `github-actions-ci-cd`.
+- **Next Recommended Skills**: `accessibility-testing`, `maestro-mobile-e2e`, `internationalization`, `mobile-release-signing`, `github-actions-ci-cd`.
 
 ## Prerequisites & Latest-Version Check
 - `flutter --version` and `flutter doctor -v` must work. Pin the version (`toolchain-version-pinning`).

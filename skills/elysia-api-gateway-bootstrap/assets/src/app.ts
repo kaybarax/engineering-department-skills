@@ -122,7 +122,8 @@ export function createApp({ config, verifier, authHandler, fetcher = fetch, limi
   }
 
   return new Elysia()
-    .use(cors({ origin: config.corsOrigins, credentials: true }))
+    // The library's default exposes the names of the request headers instead, so a browser could not read these.
+    .use(cors({ origin: config.corsOrigins, credentials: true, exposeHeaders: ['x-request-id', 'idempotent-replayed', 'retry-after'] }))
     .onAfterHandle(({ set }) => {
       set.headers['x-content-type-options'] = 'nosniff';
       set.headers['referrer-policy'] = 'no-referrer';

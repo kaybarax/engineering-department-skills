@@ -5,6 +5,8 @@ import { catchError, finalize, map, type Observable, of, shareReplay, switchMap,
 import { APP_CONFIG } from '../config/app-config';
 import { AUTH_PATHS, type LogoutResult, type Me, safeReturnPath } from './auth-contract';
 
+const isUnauthorized = (error: unknown) => error instanceof HttpErrorResponse && error.status === 401;
+
 @Injectable({ providedIn: 'root' })
 export class SessionService {
   private readonly api = inject(APP_CONFIG).apiBaseUrl;
@@ -15,24 +17,26 @@ export class SessionService {
   private readonly state = signal<Me | null>(null);
   readonly user = this.state.asReadonly();
 
-  /** The access cookie lives for minutes, the session for days: one refresh before giving up. */
+  /**
+   * True: signed in. False: signed out. Error: not known now (provider down, origin refused, no network); the session is
+   * kept. The access cookie lives for minutes, the session for days: one refresh before giving up.
+   */
   load(): Observable<boolean> {
     return this.me().pipe(
       catchError((error: unknown) => {
-        if (!(error instanceof HttpErrorResponse) || error.status !== 401) return throwError(() => error);
+        if (!isUnauthorized(error)) return throwError(() => error);
         return this.refresh().pipe(switchMap((ok) => (ok ? this.me() : of(null))));
       }),
-      catchError(() => of(null)),
       tap((user) => this.state.set(user)),
       map((user) => user !== null),
     );
   }
 
-  /** Parallel 401s share one refresh. */
+  /** Parallel 401s share one refresh. Only 401 says that the session is over. */
   refresh(): Observable<boolean> {
     this.refreshing ??= this.http.post(this.api + AUTH_PATHS.refresh, null, { withCredentials: true }).pipe(
       map(() => true),
-      catchError(() => of(false)),
+      catchError((error: unknown) => (isUnauthorized(error) ? of(false) : throwError(() => error))),
       finalize(() => (this.refreshing = undefined)),
       shareReplay(1),
     );

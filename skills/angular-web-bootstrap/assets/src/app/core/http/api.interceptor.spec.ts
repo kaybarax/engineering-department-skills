@@ -56,6 +56,14 @@ describe('apiInterceptor', () => {
     expect(error).toMatchObject({ status: 401, code: 'TOKEN_EXPIRED', requestId: 'r1' });
   });
 
+  it('reports the provider, not a signed-out user, when the refresh answers 503', () => {
+    let error: unknown;
+    http.get(`${api}/api/v1/a`).subscribe({ error: (e: unknown) => (error = e) });
+    backend.expectOne(`${api}/api/v1/a`).flush(null, { status: 401, statusText: 'x' });
+    backend.expectOne(`${api}/api/v1/auth/refresh`).flush(null, { status: 503, statusText: 'x' });
+    expect(error).toMatchObject({ status: 503 });
+  });
+
   it('rejects a configuration whose API URL is not an origin', () => {
     expect(() => parseAppConfig({ appEnv: 'test', apiBaseUrl: `${api}/path` })).toThrow();
   });

@@ -12,7 +12,7 @@ metadata:
 
 ## Purpose & When to Use
 
-Set up or extend unit and integration tests whose result can be trusted, and install gates that reject weak tests. **Vitest is the default, Jest is kept where a project already uses it.** Contracts between services: `contract-testing`. Browser journeys: `playwright-web-e2e`, or `cypress-web-e2e` where a project uses Cypress; the integrity scan here also reads `*.cy.*` files and `cypress.config.*`. Unstable tests: `flaky-test-management`. Python and Go: `python-quality-testing`, `go-quality-testing`.
+Set up or extend unit and integration tests whose result can be trusted, and install gates that reject weak tests. **Vitest is the default, Jest is kept where a project already uses it.** Contracts between services: `contract-testing`. Browser journeys: `playwright-web-e2e`, or `cypress-web-e2e` where a project uses Cypress; the integrity scan here also reads `*.cy.*` files, `cypress/support/` and `cypress.config.*`. Unstable tests: `flaky-test-management`. Python and Go: `python-quality-testing`, `go-quality-testing`.
 
 ## Architecture & Design Pattern Mandate
 
