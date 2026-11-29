@@ -117,7 +117,7 @@ describe.each(libraries)('parse with $name', ({ schema }) => {
 
   it('rejects deep nesting without exhausting the stack', () => {
     const deep: unknown = JSON.parse(`${'['.repeat(5000)}${']'.repeat(5000)}`);
-    expect(failure(schema, { ...valid(), tags: deep }).fields).toEqual([{ path: '', message: 'is nested too deeply' }]);
+    expect(failure(schema, { ...valid(), tags: deep }).fields).toEqual([{ path: '', message: 'is nested too deeply (limit 64)' }]);
   });
 });
 
@@ -199,30 +199,43 @@ describe('parse with any library', () => {
   const root = (message: string) => [{ path: '', message }];
 
   it.each<[string, unknown]>([
-    ['a wide list', Array(10_001).fill(1)],
+    ['a wide list', Array(20_001).fill(1)],
     ['a list with a huge length', Object.assign([], { length: 4_000_000_000 })],
-    ['a wide object', Object.fromEntries(Array.from({ length: 10_001 }, (_, i) => [`k${i}`, 1]))],
-    ['many small lists', Array.from({ length: 2000 }, () => Array<number>(5).fill(1))],
-    ['nested wide lists', JSON.parse(`${'['.repeat(60)}${Array(10_000).fill('[]').join()}${']'.repeat(60)}`)],
+    ['a wide object', Object.fromEntries(Array.from({ length: 20_001 }, (_, i) => [`k${i}`, 1]))],
+    ['many small lists', Array.from({ length: 4000 }, () => Array<number>(5).fill(1))],
+    ['nested wide lists', JSON.parse(`${'['.repeat(60)}${Array(20_000).fill('[]').join()}${']'.repeat(60)}`)],
   ])('refuses too many values: %s', (_name, input) => {
-    expect(failure(open, input).fields).toEqual(root('has too many values'));
+    expect(failure(open, input).fields).toEqual(root('has too many values (limit 20000)'));
   });
 
   it('lets one call accept more values', async () => {
-    const input = Array(20_000).fill(1);
-    expect(parse(open, input, { maxValues: 20_000 })).toBe(input);
-    await expect(parseAsync(open, input, { maxValues: 20_000 })).resolves.toBe(input);
-    expect(() => parse(open, input, { maxValues: 19_999 })).toThrow(ValidationError);
+    const input = Array(40_000).fill(1);
+    expect(parse(open, input, { maxValues: 40_000 })).toBe(input);
+    await expect(parseAsync(open, input, { maxValues: 40_000 })).resolves.toBe(input);
+    const fields = root('has too many values (limit 39999)');
+    expect(() => parse(open, input, { maxValues: 39_999 })).toThrow(expect.objectContaining({ fields }) as Error);
+    await expect(parseAsync(open, input, { maxValues: 39_999 })).rejects.toMatchObject({ fields });
+  });
+
+  it.each([Number.NaN, -1, '9'])('does not run without a usable limit: %s', (maxValues) => {
+    expect(() => parse(open, {}, { maxValues: maxValues as number })).toThrow(TypeError);
+  });
+
+  it.each<[string, unknown]>([
+    ['1,400 rows of 7 fields', Array.from({ length: 1400 }, (_, i) => ({ a: i, b: 'x', c: true, d: null, e: 1, f: 2, g: 3 }))],
+    ['a polygon of 4,000 points', { type: 'Feature', geometry: { type: 'Polygon', coordinates: [Array.from({ length: 4000 }, (_, i) => [i, i])] } }],
+  ])('accepts an ordinary large payload: %s', (_name, input) => {
+    expect(parse(open, input)).toBe(input);
   });
 
   it('counts a shared object once and accepts the limit itself', () => {
-    const shared = Array(5000).fill(1);
+    const shared = Array(9000).fill(1);
     expect(parse(open, [shared, shared, shared])).toEqual([shared, shared, shared]);
-    expect(parse(open, Array(10_000).fill(0))).toHaveLength(10_000);
+    expect(parse(open, Array(20_000).fill(0))).toHaveLength(20_000);
   });
 
   it('refuses names that are too long, alone or together', () => {
-    const message = 'has a name that is too long';
+    const message = 'has names that are too long (limit 1000)';
     expect(failure(open, { ['k'.repeat(1001)]: 1 }).fields).toEqual(root(message));
     expect(failure(open, { ['k'.repeat(400)]: { ['k'.repeat(400)]: [{ ['k'.repeat(400)]: 1 }] } }).fields).toEqual(root(message));
     expect(parse(open, { ['k'.repeat(900)]: 1, ['m'.repeat(900)]: 1 })).toBeDefined();

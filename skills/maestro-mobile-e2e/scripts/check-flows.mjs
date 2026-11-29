@@ -290,6 +290,21 @@ const SECRET_NAME = /\bpass(phrase|code|key)?\b|password|passwd|pwd|secret|token
 const SECRET_VALUE = /\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY|\b(AKIA|ASIA)[A-Z0-9]{16}\b|\bgh[pousr]_\w{30,}|\bsk_live_\w{10,}/;
 const words = (text) => text.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_\-.]/g, ' ');
 const isSecretName = (text) => SECRET_NAME.test(words(text));
+/** TOKEN_URL and PASSWORD_FIELD say where a secret is. An address must be one, without a user or a secret in it. */
+const placeOf = (name) => / (?:(url|uri|endpoint)|field|id|label|selector|placeholder)$/i.exec(words(name));
+function isPlaceOfSecret(name, value) {
+  const kind = placeOf(name);
+  if (!kind) return false;
+  return !kind[1] || (/^([a-z][\w+.-]*:\/\/|\/|\$\{\s*\w[\w.]*\s*\}[/?]?)\S*$/i.test(value) && !/\/\/[^/\s]*@/.test(value)
+    && ![...value.matchAll(/[?&#;]([\w.-]+)=(?!\$\{)/g)].some((m) => isSecretName(m[1])));
+}
+const isLiteralSecret = (name, value) => isSecretName(name) && !isPlaceOfSecret(name, value);
+// Texts and ids that have a secret name and are no field: "Reset password", "Send tokens", "Pin chat", "Boarding pass". Whole texts only.
+const SECRET_NOUN = '(?:pass(?:phrase|code|key|word)?|pwd|pin|otp|secret|token|api ?key|credential|(?:pin|security|access|one ?time) ?code|one ?time password)s?';
+const NOT_A_FIELD = new RegExp(`^(?:(?:reset|change|update|send|buy|sell|swap|receive|transfer|stake|claim|copy|generate|revoke|delete|remove|save|share|manage|request|resend|get|recover) (?:(?:my|your|the|an?|new) )?${SECRET_NOUN}(?: (?:button|btn|link|now))?`
+  + `|(?:continue|proceed|sign ?in|log ?in|unlock) (?:with|without|using) (?:(?:my|your|the|an?) )?${SECRET_NOUN}(?: (?:button|btn|link))?`
+  + '|(?:un)?pin (?:(?:this|the|a) )?(?:chat|message|post|tab|note|conversation|thread|channel|comment|item|location|project|board)(?: (?:button|btn|link))?'
+  + '|(?:boarding|season|day|week|month|monthly|annual|travel|guest|event|ski|bus|train|gift|lounge|parking|battle) pass(?:es)?|tokens|passwords)$', 'i');
 const isVariable = (value) => /^\$\{\s*[A-Za-z_][\w.]*\s*\}$/.test(value.trim()); // a fallback such as ${A || "text"} is a literal
 /** A value that is written in the file and could be a secret. */
 const isLiteral = (node) => node?.type === 'text' && !/^\s*(true|false|null|~)?\s*$/i.test(node.value) && !isVariable(node.value);
@@ -414,15 +429,20 @@ function check(file, where, source, bad) {
 
   // Secrets: in values whose key has a secret name, in scripts, and typed or pasted into a field with a secret name.
   for (const part of [header, body]) {
-    for (const { key, value, line } of pairs(part)) if (isSecretName(key) && isLiteral(value)) bad(`line ${line}: literal secret in ${key}; use a \${VARIABLE}`);
+    for (const { key, value, line } of pairs(part)) if (isLiteral(value) && isLiteralSecret(key, value.value.trim())) bad(`line ${line}: literal secret in ${key}; use a \${VARIABLE}`);
     for (const node of texts(part)) {
       if (SECRET_VALUE.test(node.value)) bad(`line ${node.line}: literal secret`);
-      for (const m of node.value.includes('${') ? node.value.matchAll(/([\w.]+)\s*=\s*["'`][^"'`]/g) : []) if (isSecretName(m[1])) bad(`line ${node.line}: literal secret in a script`);
+      for (const m of node.value.includes('${') ? node.value.matchAll(/([\w.]+)\s*=\s*["'`]([^"'`]+)/g) : []) if (isSecretName(m[1]) && !(m[2].includes('://') && isPlaceOfSecret(m[1], m[2]))) bad(`line ${node.line}: literal secret in a script`);
       if (/\bwhile\s*\([\s\S]*\bDate\b/.test(node.value)) bad(`line ${node.line}: busy wait; use extendedWaitUntil`);
     }
   }
   let secret = false; // is the cursor in a field with a secret name?
   let typed = false;
+  // ${PASSWORD_FIELD} typed into a secret field: then its value, perhaps in another file, is the secret.
+  const isTyped = (node) => {
+    const variable = /^\$\{\s*([\w.]+)\s*\}$/.exec(node?.value?.trim() ?? '')?.[1];
+    return isLiteral(node) || (variable !== undefined && isSecretName(variable) && placeOf(variable) !== null);
+  };
   let clipboard;
   for (const c of all) {
     const value = c.value?.type === 'map' ? child(c.value, 'text') : c.value;
@@ -431,13 +451,19 @@ function check(file, where, source, bad) {
       const target = texts(c.value?.type === 'map' ? { type: 'map', entries: c.value.entries.filter((e) => !['above', 'leftOf'].includes(e.key)) } : c.value).map((t) => words(t.value)).join('\n');
       const isField = /\b(field|input|edit|text ?box)\b/i.test(target);
       if (!isField && /\b(show|hide|toggle|reveal)\b/i.test(target)) continue; // the cursor stays where it was
+      const own = c.value?.type === 'map' ? c.value.entries : [{ key: 'text', value: c.value }];
+      const others = own.filter((e) => !(/^(text|id)$/.test(e.key) && e.value?.type === 'text' && NOT_A_FIELD.test(words(e.value.value).trim()))).flatMap((e) => (['above', 'leftOf'].includes(e.key) ? [] : texts(e.value)));
+      if (isSecretName(target) && !others.some((t) => isSecretName(t.value))) { // a button; the cursor may stay where it was
+        if (typed) secret = false;
+        continue;
+      }
       secret = isSecretName(target) && (isField || !/\b(forgot(ten)?|lost)\b|\?\s*$/im.test(target));
       typed = false;
     } else if (/^(launchApp|stopApp|killApp|openLink|back)$/.test(c.name)) secret = false;
     else if (c.name === 'setClipboard') clipboard = value;
     else if (c.name === 'inputText' || c.name === 'pasteText') {
       const text = c.name === 'inputText' ? value : clipboard;
-      if (secret && (c.name === 'inputText' ? isLiteral(text) || /^(true|false)$/i.test(text?.value ?? '') : isLiteral(text))) bad(`line ${c.line}: literal secret: text typed after selecting a secret field must be a \${VARIABLE}`);
+      if (secret && (c.name === 'inputText' ? isTyped(text) || /^(true|false)$/i.test(text?.value ?? '') : isTyped(text))) bad(`line ${c.line}: literal secret: text typed after selecting a secret field must be a \${VARIABLE}`);
       typed = true;
     } else if (c.name === 'pressKey' && typed && /^(tab|enter)$/i.test((c.value?.type === 'map' ? child(c.value, 'key') : c.value)?.value?.trim() ?? '')) secret = false;
   }

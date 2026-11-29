@@ -212,6 +212,27 @@ check nest-request 1 'UNVALIDATED' <<<'create(@Req() req: Request) { return save
 check nest-pipe 0 'OK:' <<<'create(@Body(new ParsePipe(userSchema)) body: User) {}'
 check next-search 1 'UNVALIDATED' <<<"const q = request.nextUrl.searchParams.get('q');"
 check second-on-line 1 'route.ts:1' <<<"app.post('/b', (ctx) => save(ctx.body, ctx.query), { body: t.Object({}) });"
+check regex-after-if 1 'route.ts:2' <<'TS'
+if (x) /`/.test(s);
+save(req.body);
+TS
+check regex-after-if-comment 1 'route.ts:2' <<'TS'
+if (f(a, (b))) /[/*]'/.exec(s);
+save(req.body);
+TS
+check regex-after-while 1 'route.ts:1' <<<'while (x) /"/.exec(s); save(req.body); "'
+check regex-after-for 1 'route.ts:3' <<'TS'
+for (const a of list)
+  /`/.test(a);
+save(req.body);
+TS
+check regex-after-for-await 1 'route.ts:2' <<'TS'
+for await (const a of list) /`/.test(a);
+save(req.body);
+TS
+check division-after-call 0 'OK:' <<<'const a = f(x) / 2; log("/ req.body");'
+check division-after-condition-in-call 1 'route.ts:1' <<<'if (f(x) / 2) save(req.body, g(y) / 3);'
+check method-named-if 1 'route.ts:1' <<<'a.if(x) / 2; save(req.body, b / 3);'
 check never-ends 1 'never ends' <<'TS'
 const q = `a;
 save(req.body);
@@ -223,5 +244,23 @@ mkdir "${work}/empty"
 code=0
 bash "${script}" "${work}/empty" >/dev/null 2>&1 || code=$?
 if [[ "${code}" != 2 ]]; then echo "WRONG no source files: exit ${code}"; wrong=$((wrong + 1)); fi
+# Long lines: minified files are left out, a long line elsewhere is named and the lines after it are read.
+wide="${work}/wide/src"
+mkdir -p "${wide}"
+awk 'BEGIN { for (i = 0; i < 14000; i++) printf "function f%d(a){return a(\"x\")/2};", i; print ""; print "save(req.body);" }' >"${wide}/bundle.js"
+cp "${wide}/bundle.js" "${wide}/lib.min.js"
+start="${SECONDS}"
+code=0
+out="$(bash "${script}" "${wide}" 2>&1)" || code=$?
+took=$((SECONDS - start))
+if [[ "${code}" != 1 || "${out}" != *'SKIPPED'*'bundle.js:1'*'bundle.js:2'* || "${out}" == *min.js* || "${took}" -gt 20 ]]; then
+  echo "WRONG long line: exit ${code}, ${took} s; output: ${out}"
+  wrong=$((wrong + 1))
+fi
+rm "${wide}/lib.min.js"
+awk 'BEGIN { for (i = 0; i < 400; i++) printf "g(\"%d\", `a`); ", i; print "save(req.body);" }' >"${wide}/bundle.js"
+code=0
+out="$(bash "${script}" "${wide}" 2>&1)" || code=$?
+if [[ "${code}" != 1 || "${out}" != *'UNVALIDATED'*'bundle.js:1'* ]]; then echo "WRONG line below the limit: exit ${code}; output: ${out}"; wrong=$((wrong + 1)); fi
 echo "${wrong} wrong"
 [[ "${wrong}" == 0 ]]

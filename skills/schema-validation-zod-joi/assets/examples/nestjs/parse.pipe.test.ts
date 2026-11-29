@@ -1,16 +1,29 @@
 import { Body, Controller, Module, Post, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { ErrorFilter } from '../../../src/common/error.filter.js';
 import { ParsePipe } from '../../../src/common/parse.pipe.js';
 import { type User, userSchema } from '../zod/user.schema.js';
 
+const openSchema: StandardSchemaV1<unknown, unknown[]> = { '~standard': { version: 1, vendor: 'other', validate: (value) => ({ value: value as unknown[] }) } };
+
 @Controller('users')
 class UsersController {
   @Post()
   create(@Body(new ParsePipe(userSchema)) body: User): { email: string } {
     return { email: body.email };
+  }
+
+  @Post('import')
+  import(@Body(new ParsePipe(openSchema, { maxValues: 25_000 })) body: unknown[]): { rows: number } {
+    return { rows: body.length };
+  }
+
+  @Post('small')
+  small(@Body(new ParsePipe(openSchema, { maxValues: 2 })) body: unknown[]): { rows: number } {
+    return { rows: body.length };
   }
 }
 
@@ -33,7 +46,7 @@ describe('ParsePipe behind the global ValidationPipe and the error filter', () =
   });
   afterAll(() => close());
 
-  const post = (body: string) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-request-id': 'request-1' }, body });
+  const post = (body: string, at = '') => fetch(`${url}${at}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-request-id': 'request-1' }, body });
 
   it('passes the parsed value to the handler', async () => {
     const res = await post(JSON.stringify(user));
@@ -49,6 +62,14 @@ describe('ParsePipe behind the global ValidationPipe and the error filter', () =
     expect(JSON.parse(text)).toMatchObject({
       error: { code: 'VALIDATION_FAILED', message: 'Request is not valid', requestId: 'request-1', details: { fields: expect.arrayContaining([{ path: 'isAdmin', message: 'is not allowed' }]) as unknown } },
     });
+  });
+
+  it('takes a limit per route, and says which limit was hit', async () => {
+    const rows = JSON.stringify(Array(25_000).fill(1));
+    await expect((await post(rows, '/import')).json()).resolves.toEqual({ rows: 25_000 });
+    const res = await post('[1,2,3]', '/small');
+    expect(res.status).toBe(422);
+    await expect(res.json()).resolves.toMatchObject({ error: { details: { fields: [{ path: '', message: 'has too many values (limit 2)' }] } } });
   });
 
   it('rejects __proto__ in the raw body', async () => {

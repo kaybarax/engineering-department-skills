@@ -2,8 +2,9 @@
 // Reads log lines on stdin and checks each against the log line of engineering-contract. No dependencies.
 // Never prints a line or a value: only the line number, the key and what is wrong.
 // Values of environment variables with a secret name must not appear in a line either: run it with the service's variables.
+// Not searched for: variables of the shell, paths, values below 8 characters and (named on stderr) one plain word. Use --forbid.
 // usage: check-log-line.mjs [--service <name>] [--request-id <id>] [--forbid <text>]... [--min-lines <n>]
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
@@ -74,8 +75,16 @@ function secretPaths(value, path = '') {
   });
 }
 
+/** Set by the shell, the terminal or the desktop, whatever service is run. */
+const AMBIENT = /^(?:OLD)?PWD$|SESSION_?ID$|^DESKTOP_SESSION$/i;
+/** A secret may start with a slash too, so a path also has to exist, have a file extension or be named one. */
+const isPath = (name, v) => /^(?:~|\.{1,2})?\/|^[a-z]:\\/i.test(v) && (/(?:file|path|dir)$/i.test(name) || /\.[a-z]{1,5}$/i.test(v) || existsSync(v));
+/** One ordinary word, such as the development password `postgres`: it is in lines that are right. */
+const isWord = (v) => v.length < 12 && /^(?:[A-Z]?[a-z]+|[A-Z]+)$/.test(v);
+
+const candidates = (env) => Object.entries(env).filter(([name, v]) => v && v.length >= 8 && kindOf(name, v) === 'secret' && !AMBIENT.test(name) && !isPath(name, v));
 /** Names and values of variables that hold secrets. Short values would match by chance. */
-export const secretsOf = (env) => Object.entries(env).filter(([name, v]) => v && v.length >= 8 && kindOf(name, v) === 'secret');
+export const secretsOf = (env) => candidates(env).filter(([, v]) => !isWord(v));
 
 const contains = (line, text) => line.includes(text) || line.includes(JSON.stringify(text).slice(1, -1));
 
@@ -134,6 +143,8 @@ async function main() {
     console.error(`${e.message}\nusage: check-log-line.mjs [--service <name>] [--request-id <id>] [--forbid <text>]... [--min-lines <n>]`);
     return 2;
   }
+  const words = candidates(process.env).filter(([, v]) => isWord(v)).map(([name]) => name);
+  if (words.length > 0) console.error(`not searched for, the value is one plain word: ${words.join(', ')}. Use --forbid`);
   let lines = 0;
   let bad = 0;
   let seen = options.requestId === undefined;

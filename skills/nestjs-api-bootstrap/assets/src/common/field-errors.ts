@@ -45,14 +45,23 @@ const isNumeric = (value: unknown): boolean =>
 
 /** Comes before every other pipe: ValidationPipe drops `__proto__` silently and answers 500 to a deeply nested body. */
 export class HostileKeysPipe implements PipeTransform {
+  private readonly maxValues: number;
+
+  /** Raise `maxValues` only together with the body size limit, and measure the memory. */
+  constructor({ maxValues = MAX_VALUES }: { maxValues?: number } = {}) {
+    if (!Number.isSafeInteger(maxValues) || maxValues < 1) throw new RangeError('maxValues must be a positive whole number');
+    this.maxValues = maxValues;
+  }
+
   transform(value: unknown, { type }: ArgumentMetadata): unknown {
-    if (type === 'body') rejectHostileInput(value);
+    if (type === 'body') rejectHostileInput(value, this.maxValues);
     return value;
   }
 }
 
 /** Recursion goes MAX_DEPTH deep at most, and the one path array is shared. */
-function rejectHostileInput(input: unknown): void {
+function rejectHostileInput(input: unknown, maxValues: number): void {
+  const tooMany = `has more than ${String(maxValues)} values`;
   const path: string[] = [];
   let values = 0;
   const reject = (message: string, at: readonly string[] = []): never => {
@@ -62,10 +71,10 @@ function rejectHostileInput(input: unknown): void {
     if (!isPlain(value)) return;
     if (path.length > MAX_DEPTH) reject('is nested too deeply');
     // Before the keys are listed: they would be a second copy of a long list.
-    if (Array.isArray(value) && values + value.length > MAX_VALUES) reject('has too many values');
+    if (Array.isArray(value) && values + value.length > maxValues) reject(tooMany);
     const keys = Object.keys(value);
     values += keys.length;
-    if (values > MAX_VALUES) reject('has too many values');
+    if (values > maxValues) reject(tooMany);
     for (const key of keys) {
       const child = value[key];
       if (key === '__proto__' || (key === 'constructor' && isPlain(child) && Object.hasOwn(child, 'prototype'))) {
