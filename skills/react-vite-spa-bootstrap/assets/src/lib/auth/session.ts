@@ -8,6 +8,8 @@ export interface Session {
   readonly subscribe: (listener: () => void) => () => void;
   /** The user, or null when nobody is signed in. Throws when that cannot be found out now. */
   readonly load: () => Promise<Me | null>;
+  /** Asks again who is signed in: all tabs share the cookies. Throws, and keeps the user, when that cannot be found out now. */
+  readonly revalidate: () => Promise<void>;
   /** True: new cookies. False: the session ended. Throws when the provider is down; the session is kept. */
   readonly refresh: () => Promise<boolean>;
   /** Number of refreshes so far, to recognise a 401 that was sent before the last one. */
@@ -23,6 +25,12 @@ function isMe(value: unknown): value is Me {
   return typeof me['sub'] === 'string' && Array.isArray(me['roles']);
 }
 
+/** The provider's logout page or a path of this site. `javascript:` and the like would run in this page. */
+function logoutTarget(url: unknown): string {
+  const allowed = typeof url === 'string' && url !== '' && /^https?:$/.test(URL.parse(url, 'http://site.invalid')?.protocol ?? '');
+  return allowed ? url : '/login';
+}
+
 /** Cookie session of the login module at the gateway. This code never sees a token. */
 export function createSession(
   transport: Transport,
@@ -30,14 +38,17 @@ export function createSession(
   navigate: (url: string) => void = (url) => window.location.assign(url),
 ): Session {
   let current: Me | null = null;
+  /** Counts changes of `current`, so a late answer cannot bring back a user who has gone. */
+  let changes = 0;
   let refreshes = 0;
   let refreshing: Promise<boolean> | undefined;
   let loading: Promise<Me | null> | undefined;
   const listeners = new Set<() => void>();
 
   function set(user: Me | null): void {
-    if (user === current) return;
+    if (JSON.stringify(user) === JSON.stringify(current)) return;
     current = user;
+    changes += 1;
     for (const listener of listeners) listener();
   }
 
@@ -71,9 +82,17 @@ export function createSession(
 
   /** The access cookie lives for minutes, the session for days: one refresh before giving up. */
   async function runLoad(): Promise<Me | null> {
+    const before = changes;
     const user = (await me()) ?? ((await refresh()) ? await me() : null);
-    set(user);
-    return user;
+    if (before === changes) set(user);
+    return current;
+  }
+
+  function ask(): Promise<Me | null> {
+    loading ??= runLoad().finally(() => {
+      loading = undefined;
+    });
+    return loading;
   }
 
   return {
@@ -83,11 +102,11 @@ export function createSession(
       return () => listeners.delete(listener);
     },
     load() {
-      if (current) return Promise.resolve(current);
-      loading ??= runLoad().finally(() => {
-        loading = undefined;
-      });
-      return loading;
+      return current ? Promise.resolve(current) : ask();
+    },
+    async revalidate() {
+      // `changes` is 0 for a visitor who never signed in here.
+      if (changes > 0) await ask();
     },
     refresh,
     refreshCount: () => refreshes,
@@ -96,7 +115,7 @@ export function createSession(
       const reply = await transport(AUTH_PATHS.logout, { method: 'POST' });
       if (!reply.ok) throw toApiError(reply);
       set(null);
-      navigate((reply.json as LogoutResult | undefined)?.logout_url ?? '/login');
+      navigate(logoutTarget((reply.json as LogoutResult | undefined)?.logout_url));
     },
   };
 }

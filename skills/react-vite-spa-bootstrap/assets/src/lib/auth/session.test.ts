@@ -93,6 +93,74 @@ describe('refresh', () => {
   });
 });
 
+describe('revalidate', () => {
+  const other = { ...user, sub: 'u2' };
+
+  it('notices that another tab signed in as someone else', async () => {
+    const { session } = setup({ me: [[200, user], [200, other]] });
+    await session.load();
+    const listener = vi.fn();
+    session.subscribe(listener);
+    await Promise.all([session.revalidate(), session.revalidate()]);
+    expect(session.user()).toEqual(other);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('notices that another tab signed out', async () => {
+    const { session } = setup({ me: [[200, user], 401], refresh: [401] });
+    await session.load();
+    await session.revalidate();
+    expect(session.user()).toBeNull();
+  });
+
+  it('notices changed roles and another tenant, and says nothing when nothing changed', async () => {
+    const { session } = setup({ me: [[200, user], [200, { ...user }], [200, { ...user, roles: [] }], [200, { ...user, tenant_id: 't2' }]] });
+    await session.load();
+    const listener = vi.fn();
+    session.subscribe(listener);
+    await session.revalidate();
+    expect(listener).not.toHaveBeenCalled();
+    await session.revalidate();
+    expect(session.user()?.roles).toEqual([]);
+    await session.revalidate();
+    expect(session.user()?.tenant_id).toBe('t2');
+  });
+
+  it('keeps the user when the answer is unknown', async () => {
+    const { session } = setup({ me: [[200, user], 503] });
+    await session.load();
+    await expect(session.revalidate()).rejects.toMatchObject({ status: 503 });
+    expect(session.user()).toEqual(user);
+  });
+
+  it('asks nothing for a visitor who never signed in here', async () => {
+    const { session, calls } = setup({ me: [401], refresh: [401] });
+    await session.revalidate();
+    expect(calls).toEqual([]);
+  });
+
+  it('does not bring back a user who signed out while the answer was on its way', async () => {
+    let answer: (reply: Response) => void = () => {};
+    let asked = 0;
+    const fetcher: typeof fetch = (input) => {
+      const { pathname } = new URL(input instanceof Request ? input.url : input);
+      if (pathname.endsWith('/logout')) return Promise.resolve(new Response('{"logout_url":null}'));
+      asked += 1;
+      if (asked === 1) return Promise.resolve(new Response(JSON.stringify(user)));
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    };
+    const session = createSession(createTransport(origin, fetcher), origin, () => {});
+    await session.load();
+    const late = session.revalidate();
+    await session.signOut();
+    answer(new Response(JSON.stringify(user)));
+    await late;
+    expect(session.user()).toBeNull();
+  });
+});
+
 describe('sign-in and sign-out', () => {
   it('never sends the user to another site after login', () => {
     const { session } = setup({});
@@ -115,6 +183,30 @@ describe('sign-in and sign-out', () => {
     const { session, navigate } = setup({ logout: [[200, { logout_url: null }]] });
     await session.signOut();
     expect(navigate).toHaveBeenCalledWith('/login');
+  });
+
+  it.each([
+    'javascript:alert(1)',
+    ' JavaScript:alert(1)',
+    'java\tscript:alert(1)',
+    'data:text/html,x',
+    'blob:https://app.example/1',
+    'vbscript:x',
+    'intent://x',
+    '',
+    42,
+    ['https://idp.example'],
+    'https://',
+  ])('does not navigate to the logout URL %j', async (logout_url) => {
+    const { session, navigate } = setup({ logout: [[200, { logout_url }]] });
+    await session.signOut();
+    expect(navigate.mock.calls).toEqual([['/login']]);
+  });
+
+  it.each(['https://idp.example/end?x=1', 'http://127.0.0.1:3018/end', '/signed-out'])('navigates to the logout URL %s', async (logout_url) => {
+    const { session, navigate } = setup({ logout: [[200, { logout_url }]] });
+    await session.signOut();
+    expect(navigate).toHaveBeenCalledWith(logout_url);
   });
 
   it('stays signed in when the logout failed', async () => {
