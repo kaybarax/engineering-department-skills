@@ -55,6 +55,48 @@ try {
   expectRun('e2e hard sleep', 'test-integrity.mjs', [], project('sleep', e2e("test('x', async ({ page }) => { await page.waitForTimeout(1); await expect(page).toHaveURL('/'); });")), 1, 'hard-sleep');
   expectRun('e2e unawaited', 'test-integrity.mjs', [], project('unawaited', e2e("test('x', async ({ page }) => { expect(page).toHaveURL('/'); });")), 1, 'unawaited-assertion');
   expectRun('e2e fixme', 'test-integrity.mjs', [], project('fixme', e2e("test('x', async ({ page }) => { test.fixme(); await expect(page).toHaveURL('/'); });")), 1, 'disabled-test');
+  // Cypress: *.cy.* files. The good file must pass whole; every other body must fail with its rule, once per body.
+  const cyFiles = (b, ext = 'ts') => ({ 'package.json': '{}', [`cypress/e2e/a.cy.${ext}`]: b });
+  const cyGood = [
+    "it('should', () => { cy.visit('/'); cy.get('#a').should('be.visible').and('contain', 'A'); });",
+    "specify('and', () => { cy.contains('A').and('have.length', 1); });",
+    "it('call', () => { cy.request('/api').then((r) => { expect(r.status).to.equal(200); }); });",
+    "it('property', () => { cy.get('#a').then(($a) => { expect($a).to.be.visible; }); });",
+    "it('callback', () => { cy.get('li').should(($l) => { expect($l).to.have.length(3); }); });",
+    "it('assert', () => { cy.request('/api').then((r) => { assert.equal(r.status, 200); }); });",
+    "it('alias', () => { cy.wait('@save').its('response.statusCode').should('eq', 200); });",
+    "it('within', () => { cy.get('form').within(() => { cy.get('button').should('be.enabled'); }); });",
+    "it('wrap', () => { cy.wrap(add(1, 2)).should('equal', 3); });",
+    "it('no retries', { retries: { runMode: 0, openMode: 0 } }, () => { cy.get('#a').should('exist'); });",
+    "it('retries 0', function () { this.retries(0); cy.get('#a').should('not.have.class', 'x'); });",
+  ].join('\n');
+  for (const ext of ['ts', 'tsx', 'js', 'jsx']) {
+    const body = `context('page', () => {\n${cyGood}\n});\n`;
+    expectRun(`cypress good ${ext} passes`, 'test-integrity.mjs', [], project(`cy-good-${ext}`, cyFiles(body, ext)), 0, 'OK: 1 test file');
+  }
+  const ok = "cy.get('#a').should('exist');";
+  const cyCases = {
+    'focused-test': [`it.only('x', () => { ${ok} });`, `describe.only('x', () => { it('y', () => { ${ok} }); });`, `context.only('x', () => { it('y', () => { ${ok} }); });`, `specify.only('x', () => { ${ok} });`],
+    'disabled-test': [`it.skip('x', () => { ${ok} });`, `xit('x', () => { ${ok} });`, `xdescribe('x', () => { it('y', () => { ${ok} }); });`, `context.skip('x', () => { it('y', () => { ${ok} }); });`, `specify.skip('x', () => { ${ok} });`, `xcontext('x', () => { it('y', () => { ${ok} }); });`, `xspecify('x', () => { ${ok} });`, `it('x', function () { this.skip(); ${ok} });`, `it('x', function () { const self = this; self.skip(); ${ok} });`, `before(function () { if (Cypress.env('CI')) this['skip'](); });\nit('x', () => { ${ok} });`, "specify('x');"],
+    'no-assertion': ["it('x', () => { cy.visit('/'); cy.get('#a').click(); });", "specify('x', () => { cy.contains('A'); });", "it('x', () => { // cy.get('#a').should('exist');\n cy.visit('/'); });", "it('x', () => { /* expect(a).to.equal(1); */ cy.visit('/'); });", "it('x', () => { cy.log(\"cy.get('#a').should('exist')\"); });", "it('x', () => { cy.log(`expect(a).to.equal(1) ${\"cy.get('#a').and('exist')\"}`); });", "it('x', () => { cy.get('#a').should; });", "it('x', () => { cy.get('#a').should(); });", "it('x', () => { cy.get('#a').should(() => {}); });", "it('x', () => { menu.items().should('exist'); });", "it('x', () => { cy.get('#a').then(($a) => { expect($a).to.be; }); });", "it('x', () => { cy.get('#a').then(($a) => { expect($a).to.equal; }); });"],
+    'conditional-assertion': [`it('x', () => { if (Cypress.env('A')) { ${ok} } });`, "it('x', () => { cy.get('body').then((b) => { if (b.length) { expect(b).to.be.visible; } }); });"],
+    tautology: ["it('x', () => { expect(true).to.equal(true); });", "it('x', () => { expect(true).to.be.true; });", "it('x', () => { expect(a.b).to.eq(a.b); });", "it('x', () => { assert.isTrue(true); });", "it('x', () => { cy.wrap(true).should('be.true'); });"],
+    'hard-sleep': [`it('x', () => { cy.wait(500); ${ok} });`, `it('x', () => { cy.get('#a').wait(500).should('exist'); });`, `it('x', () => { cy.wait(2 * 1_000); ${ok} });`, `const pause = () => cy.wait(0);\nit('x', () => { pause(); ${ok} });`],
+    retry: [`it('x', { retries: { runMode: 2, openMode: 0 } }, () => { ${ok} });`, `it('x', function () { this.retries(2); ${ok} });`],
+    'commented-out-test': [`// specify('old', () => {});\nit('x', () => { ${ok} });`, `/* context.only('old', () => {}); */\nit('x', () => { ${ok} });`],
+    'empty-test-file': ["before(() => { cy.visit('/'); });"],
+  };
+  for (const [rule, bodies] of Object.entries(cyCases)) {
+    bodies.forEach((b, i) => expectRun(`cypress ${rule} ${i + 1}`, 'test-integrity.mjs', [], project(`cy-${rule}-${i}`, cyFiles(b)), 1, ` ${rule}:`));
+  }
+  // The Cypress rules stay in *.cy.* files: the same words mean something else elsewhere.
+  expectRun('cypress rules do not reach other files', 'test-integrity.mjs', [], project('cy-scope', { 'package.json': '{}', 'src/a.test.ts': `${imp}it('x', () => { cy.wait(500); specify.only('y'); xcontext('z'); expect(a).toBe(1); });` }), 0, 'OK: 1 test file');
+  expectRun('cypress should is no assertion elsewhere', 'test-integrity.mjs', [], project('cy-scope2', { 'package.json': '{}', 'src/a.test.ts': `${imp}it('x', () => { ${ok} });` }), 1, ' no-assertion:');
+  const cyCfg = (body) => ({ ...cyFiles(`it('x', () => { ${ok} });`), 'cypress.config.ts': body });
+  expectRun('cypress config retries', 'test-integrity.mjs', [], project('cyretry1', cyCfg('export default defineConfig({ retries: 2, e2e: {} });')), 1, ' retry:');
+  expectRun('cypress config retries per mode', 'test-integrity.mjs', [], project('cyretry2', cyCfg('export default defineConfig({ e2e: { retries: { runMode: 2, openMode: 0 } } });')), 1, ' retry:');
+  expectRun('cypress config has no failOnFlakyTests', 'test-integrity.mjs', [], project('cyretry3', cyCfg('export default { retries: 1, failOnFlakyTests: true };')), 1, ' retry:');
+  expectRun('cypress config without retries passes', 'test-integrity.mjs', [], project('cyretry4', cyCfg('export default defineConfig({ retries: { runMode: 0, openMode: 0 }, e2e: {} });')), 0, 'OK');
   const cfg = (name, body) => ({ 'package.json': '{}', 'src/a.test.ts': good, [name]: body });
   expectRun('config passWithNoTests', 'test-integrity.mjs', [], project('pwnt', cfg('vitest.config.ts', 'export default { test: { passWithNoTests: true } };')), 1, 'weak-config');
   expectRun('config retries', 'test-integrity.mjs', [], project('retries', cfg('playwright.config.ts', 'export default { retries: process.env.CI ? 2 : 0 };')), 1, 'retry');
