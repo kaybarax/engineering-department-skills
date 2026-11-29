@@ -68,6 +68,11 @@ npm view prettier version; npm view prettier-plugin-tailwindcss version; npm vie
    node scripts/list-installed-skills.mjs --copies | while IFS= read -r f; do grep -qxF -- "$f" .prettierignore || printf '%s\n' "$f" >> .prettierignore; done
    ```
    A copy that was already formatted is not listed: copy it again from the skill first. Once the project edits a copy on purpose it is project code: remove its line.
+   Approved documents: `.prettierignore` names the paths that the skills use. For any other document recorded in the manifest, also before the first `--write` and after each `record ... --document`:
+   ```bash
+   jq -r '.stages[].evidence[]? | select(.kind == "document") | "/" + .path' engineering-manifest.json | while IFS= read -r f; do grep -qxF -- "$f" .prettierignore || printf '%s\n' "$f" >> .prettierignore; done
+   ```
+   An existing `.prettierignore` gets these lines added; show the diff.
 3. Plugins: list in `"plugins"`; `prettier-plugin-tailwindcss` must be last. Solidity needs an `overrides` entry for `*.sol`.
 4. Add missing keys: `"format": "prettier --write ."`, `"format:check": "prettier --check ."`.
 5. `eslint-config-prettier` goes last in `eslint.config.mjs`.
@@ -106,5 +111,6 @@ npx eslint-config-prettier src/<real-file>.ts
 - **Line endings flip between systems:** `.gitattributes` is missing. Run `repository-hygiene`.
 - **Tailwind classes not sorted:** plugin not last, or not a direct dependency.
 - **Integrity check fails on copied scripts:** they were formatted. Copy them again and add their lines (step 2).
+- **`changed since it was recorded; get approval again`** after a format: a document was reformatted. Restore its bytes (`git restore --source=<commit that was approved> -- <that file>`), add its line (step 2), and do not record a new approval.
 - **Generated files reformatted:** add them to `.prettierignore`.
 - **Rollback:** restore only the owned files. A whole-repository format is undone with `git revert <that commit>`, after approval.
