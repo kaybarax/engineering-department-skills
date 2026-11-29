@@ -1,109 +1,108 @@
 ---
 name: repo-decomposition-assistant
-description: >-
-  Audit a monolith or overlapping multi-app repository and produce a phased
-  decomposition plan into bounded contexts, data ownership rules, contract
-  boundaries, and deployable services without flag-day rewrites.
+description: "Use when a monolith or tangled repository needs a split plan: shared databases, overlapping APIs, unclear ownership. Produces an evidence-based, phased plan; does not move code."
+license: Apache-2.0
+metadata:
+  department: engineering-foundations
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns engineering-docs-adr-runbooks
 ---
 
 # Repo Decomposition Assistant
 
 ## Purpose & When to Use
 
-Use this skill when an existing codebase has grown tangled—multiple APIs sharing one database, background workers mutating domain tables directly, blurred client/server libraries, or operational drift across deployment configs—and you need an evidence-based, incremental plan to decompose it into cleanly owned modules or independent services.
-
-Do **not** use this skill to prematurely split a small greenfield project into microservices; start with a well-bounded Modular Monolith or a minimal service map first.
+Audit a tangled codebase and write a phased plan with service boundaries and data owners. Not for splitting a small new project: start with a modular monolith.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before producing the decomposition plan or refactoring code, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before writing the plan.
 
-- **Default Architecture:** **Modular Monolith → Incremental Microservices** (Domain-Driven Design bounded contexts, Database-per-Service ownership, API Gateway / Edge composition).
-- **Primary Design Patterns:**
-  - **Strangler Fig** — incrementally route traffic and migrate writes to new owners behind a gateway without big-bang rewrites.
-  - **Anti-Corruption Layer (ACL)** — isolate legacy schemas, third-party protocols, or overlapping APIs during cutover.
-  - **Outbox / Event-Driven Projection** — replace direct cross-service database writes with versioned, idempotent domain events.
-  - **Ports & Adapters (Hexagonal)** — decouple domain rules from persistence, queues, and external RPCs before network extraction.
+- **Modular monolith first, services second**, **Strangler Fig** for cut-over, **anti-corruption layer** for old schemas, **outbox** instead of cross-service writes. Trade-off: slower than a rewrite, reversible at each step.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:** Supports both **standalone polyrepo** (extracting bounded contexts into independent repos with own `Dockerfile`, migrations, and CI) and **monorepo** (enforcing module boundaries first, then extracting deployables). Default recommendation: establish ownership and contracts *before* adding network hops.
-- **Execution Mode:** Primarily **brownfield** (read-only evidence audit first, followed by phased non-destructive migration). For **greenfield**, produces an initial bounded-context service map and data-ownership matrix so coupling never takes root.
+- **Standalone or monorepo target.** **Brownfield (primary):** read-only audit, then a plan. **Greenfield:** a first service map.
 
 ## Handoff Contract
 
-- **Consumes:** Existing repository tree, `package.json`/build manifests, database schemas/migrations, Docker/IaC configs, and optional `engineering-manifest.json`.
-- **Produces:**
-  - `docs/architecture/decomposition-assessment.md` (evidence inventory, coupling/drift findings, target bounded-context service map, data-ownership matrix, phased migration roadmap, required decisions).
-  - Optional `docs/architecture/service-catalog.yaml` and `contracts/` layout skeleton.
-- **Next Recommended Skills:** `engineering-docs-adr-runbooks`, `polyrepo-service-orchestration`, `workspace-taxonomy-refactor`, `api-gateway-elysia-bun`, `openapi-contract-governance`.
+- **Consumes:** repository, schemas, deployment configuration, access logs if available.
+- **Produces:** `docs/architecture/decomposition-assessment.md`; entries appended to `docs/service-catalog.yaml`; ADRs.
+- **Next:** `engineering-docs-adr-runbooks`, `openapi-asyncapi-contracts`, `database-migration-safety`, `polyrepo-service-orchestration`.
 
 ## Prerequisites & Latest-Version Check
 
-- Read access to the target repository, CI workflows, Compose/IaC files, and database migration directories.
-- No runtime installation required for the audit phase. If recommending new tooling (e.g., OpenAPI diff tools, dependency-cruiser, ArchUnit), verify the **latest stable versions** via web search or package registry before pinning them in docs or scripts.
+Read access. Installs nothing. If proposing a tool such as `dependency-cruiser`, check its current version and configuration format first.
 
 ## Inputs to Confirm
 
-1. **Primary pain point:** Overlapping APIs, shared DB writes, slow deploys, scaling bottleneck, or self-hosted cloud migration?
-2. **Target topology:** Independent polyrepo services (default) or modular monorepo?
-3. **Canonical runtime & datastore:** Which API runtime and primary database are authoritative for the next 6–12 months?
-4. **First deployment target:** Single hardened VPS/droplet with Compose, managed containers, or Kubernetes?
+1. The pain: deploy speed, scaling, ownership, incidents? Ask for an example of each.
+2. Constraints: team size, downtime allowed, deadlines. 3. Target topology. 4. Which datastore is authoritative?
 
 ## Step-by-Step Procedure
 
-### Path A: Brownfield (Primary — Evidence-First Audit & Phased Plan)
+### Greenfield Path
 
-1. **Read-Only Repository Discovery:**
-   - Inventory all runnable entrypoints (APIs, gateways, workers, frontends, smart contracts), shared packages, DB migration paths, Dockerfiles, Compose files, and IaC modules.
-   - Classify each component as: *already service-like*, *tightly coupled/duplicated*, or *operational drift* (missing Dockerfile, port mismatches, stale docs/workflows).
-2. **Map Data & Contract Coupling:**
-   - Identify shared tables/collections written by >1 process (e.g., worker writing directly to API collections, dual API runtimes mutating one DB).
-   - Identify shared libraries leaking server domain models, ORM schemas, or secrets into clients.
-3. **Define Target Bounded Contexts & Boundary Rules:**
-   - Produce a **Service Map Table** (`Service | Owns | Public/Internal Contract | Persistence | First Extraction Trigger`).
-   - Enforce core rules:
-     1. Each service owns its write model, migrations, indexes, and cache key namespace.
-     2. Shared packages hold only transport DTOs, generated clients, telemetry primitives, and pure utilities—never another service's repository or ORM model.
-     3. The gateway owns public compatibility, auth policy, rate limiting, and composition—never domain DB access.
-     4. Long-running/flaky workloads (indexers, ingestion, notifications, chain RPCs) communicate via idempotent async events with checkpoints and DLQs.
-     5. Every request carries Request ID + W3C Trace Context; every event carries `eventId`, `correlationId`, `causationId`, `occurredAt`, `producer`, `schemaVersion`.
-4. **Author the Phased Migration Roadmap (0 → N):**
-   - **Phase 0 (Establish Truth):** Freeze contract fixtures, pick one canonical writer per domain, create service catalog & data-ownership matrix, unify local dev behind the gateway.
-   - **Phase 1 (Gateway-First Edge):** Route clients through one public gateway; make internal APIs private; standardize `/health/live`, `/health/ready`, `/metrics`, and error envelopes.
-   - **Phase 2 (In-Process Modularization):** Split code ownership, migrations, and cache prefixes per bounded context; replace direct worker DB writes with authenticated commands/events.
-   - **Phase 3+ (Targeted Extraction):** Extract highest-isolation workloads first (e.g., ingestion/external integrations, then identity/auth with JWKS) using Strangler Fig cutover flags and reconciliation counts.
-5. **Document Required Decisions:** List unresolved architectural decisions (canonical runtime, queue tech, DB isolation, key management) with concrete recommendations and trade-offs.
+1. List capabilities and the data each owns. Default shape: gateway, one modular API, one worker, one datastore.
+2. Write the service map and ownership table; record boundaries as ADRs.
 
-### Path B: Greenfield (Initial Bounded-Context Blueprint)
+### Brownfield Path
 
-1. Define the minimal initial production shape (e.g., Edge Gateway + 1 Modular API + 1 Worker + Datastore + Observability).
-2. Create the Service Map, Data Ownership Matrix, and `contracts/<domain>/v1/` skeleton before writing feature code.
-3. Record initial boundaries as ADRs via `engineering-docs-adr-runbooks`.
+1. Inventory (read-only):
+   ```bash
+   bash <skill-dir>/scripts/inventory.sh > /tmp/inventory.txt; git status --short
+   ```
+   With skills installed in the project, the two installed-skills scripts (`repository-hygiene` step 2) keep them out of the result. These are text matches. Open each file you rely on; a claim in the assessment cites `path:line`.
+2. Ownership table: every table or collection, its writers, its readers. More than one writing process is a finding.
+3. Coupling: imports across apps, shared ORM models, shared secrets, files that change together.
+4. Service map: `Service | Owns | Contract | Persistence | First extraction trigger | Evidence`. A service without its own data or a measured reason stays a module.
+5. Boundary rules:
+   - each service owns its writes, migrations and cache keys
+   - shared packages hold transport types and pure utilities only
+   - the gateway never reads a domain database
+   - requests carry request ID and trace context; events carry `eventId`, `correlationId`, `causationId`, `occurredAt`, `producer`, `schemaVersion`
+6. Phases, each with entry condition, exit measurement and undo:
+   - **0 Truth:** contract fixtures, one writer per domain, characterisation tests
+   - **1 Edge:** one gateway; shared health, error and metrics shape (`engineering-contract`)
+   - **2 Modules:** split ownership inside the process; replace direct writes with commands or events
+   - **3 Extraction:** one service, shadow reads, reconciliation counts, cut-over flag, then remove the old path
+7. List decisions with options, recommendation and cost. **Stop: the plan needs the user's yes before any code, schema or routing change.** Each later phase gets its own yes; data moves also need a verified backup and reconciliation.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:**
-  - `docs/architecture/decomposition-assessment.md`
-  - `docs/architecture/service-catalog.yaml` (optional)
-  - `contracts/README.md` (optional boundary contract conventions)
-- **Environment contract:** No new runtime env vars; audit flags any conflicting port/URL/secret names across services and standardizes them.
+`docs/architecture/decomposition-assessment.md`. Catalogue entries are appended to the file `engineering-docs-adr-runbooks` owns. No environment variables.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Verify assessment doc exists and links resolve
-test -f docs/architecture/decomposition-assessment.md
-# Confirm no source files were mutated during read-only audit
-git status --short
-# Optional: check circular/boundary imports if dependency-cruiser is configured
-npx --yes dependency-cruiser --version
+f=docs/architecture/decomposition-assessment.md
+node <engineering-docs-adr-runbooks-dir>/scripts/check-doc-links.mjs "$f"
+# at least one path:line is cited, and each exists (a missing file, or one shorter than the line, fails)
+cited="$(grep -oE '[A-Za-z0-9_./-]+\.[a-z]+:[0-9]+' "$f" | sort -u)"
+broken="$(while IFS=: read -r p n; do { [ -f "$p" ] && [ "$(awk 'END{print NR}' "$p")" -ge "$n" ]; } || echo "BROKEN $p:$n"; done <<<"$cited")"
+echo "$broken"; [ -n "$cited" ] && [ -z "$broken" ]
+changed="$(git status --short -- . ':!docs')" && { echo "$changed"; [ -z "$changed" ]; }   # the audit changed only docs/
 ```
+
+Each line must exit 0.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** Extracting services before fixing shared-database writes, creating a distributed monolith.
-  - **Mitigation:** Enforce Phase 2 (schema/migration ownership + event/API boundaries) before any network split.
-- **Failure Mode:** Operating two API implementations as equal writers against one DB.
-  - **Mitigation:** Declare one canonical authority in Phase 0; demote the other to read-only shadow or retire it behind the gateway.
-- **Rollback:** Assessment artifacts are purely additive Markdown/YAML docs; revert cleanly via `git checkout -- docs/architecture/` or remove the untracked files.
+- **Distributed monolith:** extraction before fixing shared writes. Finish phase 2 first.
+- **Two equal writers:** choose one authority in phase 0.
+- **Plan from names, not code:** a finding without `path:line` is an assumption; label it.
+- **Rollback:** delete the assessment file and the catalogue entries this skill added.

@@ -1,0 +1,9 @@
+{
+  "base": "main",
+  "integrator": "lead",
+  "shared": ["package.json", "pnpm-lock.yaml", ".env.example", "engineering-manifest.json"],
+  "lanes": [
+    { "id": "api", "owner": "agent-a", "files": ["services/api/"], "verify": "pnpm --filter api test" },
+    { "id": "web", "owner": "agent-b", "files": ["apps/web/"], "verify": "pnpm --filter web test" }
+  ]
+}

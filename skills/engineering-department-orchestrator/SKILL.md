@@ -1,89 +1,155 @@
 ---
 name: engineering-department-orchestrator
-description: >-
-  Entry-point orchestrator for Engineering Department Skills. Use to bootstrap a
-  new greenfield project end-to-end OR audit and incrementally modernize an
-  existing brownfield codebase across standalone microservices/VPS cloud or
-  monorepo topologies, coordinating specialist skills via engineering-manifest.json.
+description: "Use when starting a whole new project or product, taking over or modernizing an existing codebase, or unsure which engineering skill applies: runs gated stages from requirements to release and routes to the right skills."
+license: Apache-2.0
+metadata:
+  department: engineering-foundations
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns requirements-intake-and-spec implementation-planning test-first-development completion-verification everyday-change-workflow
 ---
 
 # Engineering Department Orchestrator
 
-This is the **Layer 1** entry-point skill for **Engineering Department Skills**. It turns a collection of decoupled specialist skills into a cohesive, end-to-end engineering department—while keeping every underlying skill 100% independent.
+## Purpose & When to Use
+
+Runs a project through gated stages and picks skills from [references/routing.md](references/routing.md). Use for a new project, for adopting these skills on an existing one, or to resume either. Ordinary work on a project already set up goes to `everyday-change-workflow`. One known need: use that skill directly.
+
+It owns the order and the gates, not the technical content. Every skill stays usable alone.
 
 ## Architecture & Design Pattern Mandate
 
-Before planning or scaffolding anything, consult `software-engineering-architecture-patterns`:
-- Select the system-level architecture (e.g., Modular Monolith, Microservices + API Gateway/BFF, Event-Driven, Strangler Fig for brownfield) and component-level design patterns.
-- Explicitly explain to the user **which architecture and design patterns are being applied and why** before generating code.
+Apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) at its decision sizes. This skill itself is a **process manager** over a persisted state (the manifest): alternatives were a fixed script (cannot resume or skip) and free choice by the agent (no gates). Adding or removing a skill changes one row in the routing table.
 
-## Supported Modes & Topologies
+<!-- working-rules:start -->
+## Working Rules
 
-- **Lifecycle Modes**:
-  - `greenfield` — New project from scratch (empty directory or new workspace).
-  - `brownfield` — Existing codebase(s); performs a read-only audit first and proposes a safe, incremental, PR-sized adoption plan.
-- **Topologies**:
-  - `standalone` (default) — Independent, self-standing repositories/services ready to deploy and orchestrate on any VPS or cloud.
-  - `monorepo` (optional) — Single pnpm/Turborepo workspace composing the same decoupled skills.
-- **Cloud Targets**: Provider-agnostic by default (any VPS/bare-metal, AWS, GCP, Azure, DigitalOcean, Hetzner, Cloudflare, Kubernetes, Vercel, EAS).
+These apply to every step below. Full version: `agent-working-agreement`.
 
-## Shared Contract: `engineering-manifest.json`
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
-The orchestrator creates (greenfield) or reverse-engineers (brownfield) a lightweight `engineering-manifest.json` at the project root so every specialist skill shares the same source of truth:
+## Topology & Execution Mode
 
-```json
-{
-  "project": "acme-platform",
-  "mode": "greenfield",
-  "topology": "standalone",
-  "cloudTarget": "self-managed-vps",
-  "architecture": {
-    "systemStyle": "API Gateway + Modular Services",
-    "rationale": "Keeps client contracts stable while allowing independent service deployment."
-  },
-  "designSystem": {
-    "tokensPath": "design-tokens/dist",
-    "platforms": ["web", "mobile"]
-  },
-  "services": [],
-  "skillsApplied": []
-}
+- **Lifecycle:** `greenfield` (nothing worth keeping) or `brownfield` (code, data or users exist). Unsure: brownfield.
+- **Topology:** `standalone` (default), `polyrepo` (several standalone services run together), `monorepo` (requested or already present).
+- **Cloud:** chosen from requirements and budget in the architecture stage; nothing is provider-specific before that.
+
+## Handoff Contract
+
+- **Consumes:** the user's goal; an existing project or empty folder; `engineering-manifest.json` if present.
+- **Produces:** approved spec, approved decisions, plan, manifest with stage status and evidence, a working product.
+- **Next Recommended Skills:** whatever `next` and the routing table name; afterwards `everyday-change-workflow`.
+
+## Prerequisites & Latest-Version Check
+
+Node 18 or newer for the manifest tool (`node --version`), Git. Each specialist skill checks its own versions. Commands below use this function (a function also works in zsh, a variable with two words does not):
+
+```bash
+manifest() { node "<engineering-contract>/scripts/manifest.mjs" "$@"; }
 ```
 
-## Procedure
+A named skill is not installed: say which, then decide by risk. Large work, or anything touching data, sign-in, payments, security, infrastructure, a public contract or production: give the install command (`install-skills.sh --target <project> --skill <name>`) and wait. Otherwise go on under `agent-working-agreement` and report that the skill was not followed. Never improvise its content or pretend to follow it. Before `walking-slice` and before `increments`, list every routed skill that is missing, with one install command for all of them.
 
-### Path A: Greenfield Intake & Orchestration
-1. **Confirm Scope** (keep questions short):
-   - Project name and domain?
-   - Topology: `standalone` (independent services / own VPS or cloud) or `monorepo`?
-   - Which layers do you want now? (Design system/tokens, Web, Mobile, Backend APIs, API Gateway, Databases/Workers, Blockchain, Cloud/Terraform/VPS, Observability, QA/CI)
-   - Preferred cloud/deployment target (provider-agnostic VPS, AWS, GCP, Azure, Kubernetes, etc.)?
-2. **Initialize Manifest & Architecture**:
-   - Write `engineering-manifest.json`.
-   - Apply `software-engineering-architecture-patterns` and state the chosen architecture + patterns + rationale.
-3. **Execute Specialist Skills in Dependency Order** (skipping any layer not requested):
-   1. **Topology & Quality**: optional `turborepo-monorepo-bootstrap` or `polyrepo-service-orchestration`, plus `typescript-strict-config`, `eslint-typescript-setup`, `prettier-formatting-setup`, `husky-security-hooks`.
-   2. **Design System**: `design-tokens-pipeline` (palette → Style Dictionary artifacts) → `ui-web-component-library` / `ui-mobile-component-library` (Storybook + visual regression).
-   3. **Data & Backends**: `mongodb-migrations-seeding` / `redis-caching-layer` → `nestjs-api-bootstrap` / `bun-elysia-api-bootstrap` → `elysia-api-gateway-bootstrap` (+ optional `gateway-graphql-mobile-bff`).
-   4. **Clients**: `nextjs-web-bootstrap` / `angular-web-bootstrap` / `react-native-expo-bootstrap` / `flutter-mobile-bootstrap` (consuming design tokens & gateway contracts).
-   5. **Async & Blockchain (Optional)**: `blockchain-ingestion-worker`, per-network smart contracts (`smart-contract-*`), and modern blockchain capabilities (`blockchain-*`).
-   6. **Infrastructure, Observability & QA**: `docker-compose-local-stack`, `terraform-terragrunt-iac` / `self-managed-vps-cloud` / `kubernetes-deployment`, `opentelemetry-jaeger-tracing`, `prometheus-metrics-alerting`, `playwright-web-e2e`, `github-actions-ci-cd`.
-4. **Update `engineering-manifest.json`** after each stage with produced ports, artifact paths, and contracts.
+## Inputs to Confirm
 
-### Path B: Brownfield Audit & Incremental Adoption
-1. **Read-Only Discovery**:
-   - Inspect existing repos/folders, package managers, runtime versions, databases, linters, hooks, CI workflows, Dockerfiles, and IaC.
-   - Do **not** modify any files during discovery.
-2. **Reverse-Engineer `engineering-manifest.json`**:
-   - Record what already exists, including current conventions and constraints.
-3. **Produce a Gap & Adoption Plan**:
-   - Categorize recommended skills into safe, PR-sized increments:
-     - *Zero-risk guardrails first*: `husky-security-hooks`, `eslint-typescript-setup`, `opentelemetry-jaeger-tracing`.
-     - *Additive capabilities*: `design-tokens-pipeline`, `terraform-terragrunt-iac`, `self-managed-vps-cloud`, `playwright-web-e2e`.
-     - *Strangler modernizations*: `elysia-api-gateway-bootstrap` in front of legacy APIs, or `repo-decomposition-assistant`.
-4. **Confirm & Execute One Increment at a Time**:
-   - Run existing tests/build as a baseline before each skill, execute the skill in `brownfield` mode, and re-verify zero regressions.
+Only what decides the path: goal, new or existing, where the code lives, who approves, whether you may commit. All product questions belong to `requirements-intake-and-spec`; do not ask them twice.
 
-## Verification
-- `engineering-manifest.json` is valid JSON and accurately reflects active services, ports, and artifact paths.
-- Every invoked specialist skill passed its own verification and disclosed its architecture + design pattern rationale.
+## Step-by-Step Procedure
+
+**First, always:** `manifest next`. A manifest exists: resume at the stage it names, after re-running that stage's last evidence command. Trust the result, not the recorded status. No manifest: choose a path.
+
+**The gate, after every stage.** A stage is finished only when
+1. its exit condition holds and its evidence was captured: `manifest record stage <id> --run "<command>" --summary "<result>" --status passed` (or `--document <file>` for documents);
+2. required approval is recorded in the user's own words (`--approved-by`, `--approval`) and names the stage or document; ask "Do you approve <document> for <stage>?", and do not reuse an approval given for something else;
+3. you reported: done, evidence, not verified, next stage, cost or risk ahead.
+
+`record` refuses otherwise. Do not edit the manifest by hand to get past it. Red stays red: fix the cause, or set `--status blocked --reason`, and ask. Skipping a stage needs the user's words and a reason.
+
+### Greenfield Path
+
+`manifest init --project <name> --lifecycle greenfield --topology <t>` creates these stages.
+
+| Stage | Do | Exit condition |
+|---|---|---|
+| `requirements` | `requirements-intake-and-spec`: users, data, auth, non-functional targets, budget, scope | `check-spec.mjs` exits 0; **user approves the spec** |
+| `architecture` | `software-engineering-architecture-patterns`, `threat-modeling`; decisions for data, auth, deploy unit, stack, cloud with monthly cost; ADRs | each `must` is served by a decision; **user approves** |
+| `plan` | `implementation-planning`; list the skills chosen from the routing table and those left out, with reasons | `check-plan.mjs` exits 0 |
+| `walking-slice` | the thinnest real path: one user action through client, API and data, deployed locally or to a preview | below |
+| `breadth` | one stage per capability | every capability stage passed |
+| `hardening` | security, accessibility, backup with a restore drill, load against the targets, alerts with runbooks | each quality target in the spec has a measured result |
+| `release` | deployment skill, `release-versioning-publishing`, `dns-domain-cutover` if needed | **user approves target and cost**; running digest equals the verified one; smoke test; rollback tried |
+
+**No code before `architecture` passed. No second capability before `walking-slice` passed.**
+
+**Walking slice, in this order:**
+1. `repository-hygiene`, `toolchain-version-pinning`; topology skill only if not standalone.
+2. `scripts/verify.sh` from `engineering-contract` with one check in `scripts/verify.d/`, and `github-actions-ci-cd` running it. Prove the gate: make it fail once, locally and in CI, then fix.
+3. Formatting, lint, types and unit runner for the languages used.
+4. One failing end-to-end test for the first `must` (`test-first-development`).
+5. The smallest service, data model with its first migration, real sign-in if the requirement needs it, and client, until that test passes. Health paths, env contract, container (`deployable-service-contract`), local stack (`docker-compose-local-stack`).
+6. Exit: a fresh clone passes `bash scripts/verify.sh`; the end-to-end test passes; CI is green on that commit (`gh run view <id> --exit-status`, if a remote exists and pushing was approved; otherwise report CI as not verified). Show it to the user and ask what changes before breadth.
+
+**Breadth:** for each capability
+```bash
+manifest record stage <capability> --title "<title>" --depends-on walking-slice --required-by breadth --skills <a,b> --owner <who> --files <paths>
+```
+then plan tasks, build test-first (applying `software-engineering-principles`), verify, review (`code-review-workflow`), record. Order by risk and user value. Each capability leaves the whole verify green.
+
+### Brownfield Path
+
+`manifest init --project <name> --lifecycle brownfield` **after** discovery: discovery writes nothing to the project.
+
+| Stage | Do | Exit condition |
+|---|---|---|
+| `discovery` | `bash <skill-dir>/scripts/discover.sh <project> > <scratch>/discovery.md`, then the manual reads and report format in [references/brownfield-discovery.md](references/brownfield-discovery.md) | report complete, unknowns listed; user agrees where to store it |
+| `baseline` | run the project's own install, build, lint, test; record command, exit code, counts, time, existing failures; save the user's uncommitted work (`worktree-snapshot.mjs save`, `everyday-change-workflow`); note production state read-only | baseline file exists; failures are named, not fixed; tests the user lets fail for now are in `manifest record known-failures` |
+| `adoption-plan` | gaps ranked by risk reduced per effort; PR-sized increments; what will not be touched | **user approves the list and order** |
+| `increments` | one stage per increment, `--depends-on adoption-plan --required-by increments` | baseline re-run and compared each time |
+| `final-check` | full comparison with the baseline, documents and manifest true | `completion-verification` passes |
+
+Record existing ports, paths, env names and runners as they are. The manifest describes the project; the project is not changed to match defaults.
+
+**No change is risk-free.** Usual order, each with its effect stated before approval:
+1. Read-only or documentation: manifest, catalogue, ADRs of decisions already made.
+2. Safety net: backup verified by a restore, characterisation tests for the parts to be changed, secret scan report.
+3. CI running existing checks as they are; new checks report first and block later, after the backlog is agreed. Hooks block commits, lint adoption surfaces a backlog, tracing changes start-up: each is its own increment.
+4. Critical fixes found. Security fixes move to the front.
+5. Additive capabilities. 6. Strangler changes with comparison and a removal date.
+
+### Several Agents
+
+Only from `breadth` or `increments` on, with `multi-agent-coordination`. Requirements, architecture, plan and walking slice have one owner.
+
+| Can run at once, after contracts are merged | Must be one after another |
+|---|---|
+| separate services; web, mobile and admin clients; independent capabilities; documentation; observability dashboards; contract workspaces | migrations on one database; lockfile and root manifest; CI and `scripts/verify.d` numbering; `.env.example`; auth contract; edge; release |
+
+Each stage records `--owner` and `--files`; `check-lanes.mjs` enforces them. The integrator alone writes the manifest.
+
+## Owned Files & Environment Contract
+
+None in the project except `docs/discovery/` on brownfield. The manifest belongs to `engineering-contract`, specs and plans to their skills. No environment variables.
+
+## Verification & Smoke Tests
+
+```bash
+manifest validate engineering-manifest.json   # invalid state or false "passed": exit 1
+manifest next                                 # must print COMPLETE at the end
+bash scripts/verify.sh
+```
+
+Before saying a stage or the project is complete, use `completion-verification`.
+
+## Common Failure Modes & Rollback
+
+- **Scaffolding before approval:** stop, show what exists, ask whether to keep or remove it.
+- **Scope grows:** change the spec, get approval, re-plan; do not absorb it.
+- **Lost session:** `manifest next`, `git status`, plan `Status` lines; re-run the last evidence. Disagreement: the repository is right, correct the manifest through `record`.
+- **Stale or wrong manifest:** `validate`, then `discover.sh`, then correct entries. Restore an older copy only with `git show <commit>:engineering-manifest.json` after showing the difference.
+- **Failed stage:** revert that stage's own commits or files (`files` on the stage), reopen it with `--status in-progress`. Data: follow `database-migration-safety`; state what cannot be undone.

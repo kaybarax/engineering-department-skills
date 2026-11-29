@@ -1,0 +1,27 @@
+# >>> repository-hygiene
+# secrets and local settings
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+# dependencies and build output
+node_modules/
+dist/
+build/
+.next/
+.turbo/
+coverage/
+reports/
+playwright/.auth/
+*.tsbuildinfo
+.eslintcache
+__pycache__/
+.venv/
+*.log
+# operating system and editors
+.DS_Store
+Thumbs.db
+.idea/
+# <<< repository-hygiene

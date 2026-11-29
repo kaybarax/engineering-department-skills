@@ -1,128 +1,131 @@
 ---
 name: software-engineering-architecture-patterns
-description: >-
-  Cross-cutting software engineering architecture and design patterns guide.
-  MANDATORY companion skill for all skills in this repository: consult it before
-  designing, bootstrapping, or modifying any service, app, package, contract, or
-  infrastructure so the most apt architecture and design patterns are applied and
-  explicitly explained to the user.
+description: "Use when choosing or judging an architecture, design pattern, boundary, integration or technology: sizes the decision, compares alternatives, tests it against later change and records an ADR when it matters."
+license: Apache-2.0
+metadata:
+  department: engineering-foundations
+  requires: agent-working-agreement engineering-contract software-engineering-principles
 ---
 
 # Software Engineering Architecture & Design Patterns
 
-This is the foundational, cross-cutting skill for **Engineering Department Skills**. Every other skill in this repository links here so that every artifact produced—whether a NestJS API, Bun/Elysia gateway, Next.js or React Native app, smart contract, ingestion worker, or Terraform module—follows deliberate, well-justified software engineering principles rather than ad-hoc code.
+## Purpose & When to Use
 
-## Mandatory Disclosure Protocol
+How every skill here makes design decisions. It is loaded often, so it holds the method only; the catalogue of styles and patterns is in [references/catalog.md](references/catalog.md), read when a decision needs it. Code-level quality (SOLID, KISS, DRY, YAGNI, coupling and the rest) is in `software-engineering-principles`; apply it inside the chosen design.
 
-Whenever you invoke **any** skill in this repository to create, build, or modify code, you MUST:
+Where another skill says to state the architecture and patterns, do it **at the size given below**. A lint rule needs no architecture statement.
 
-1. **Choose the Architecture** that best fits the component's role, scale, and boundaries.
-2. **Choose the Design Pattern(s)** that best solve the concrete structural, creational, behavioral, or distributed-systems problem.
-3. **State Your Choices Explicitly** in your response to the user using a concise block:
-   - **Architecture**: `<Pattern Name>` — why it fits this component and what boundary it protects.
-   - **Design Patterns**: `<Pattern(s)>` — what problem each solves here and any notable trade-off.
+## Architecture & Design Pattern Mandate
 
----
+### 1. Size the decision
 
-## Part 1: Software Architecture Styles
+| Size | Examples | Do |
+|---|---|---|
+| **None** | formatting, lint and compiler config, copying a file this repository ships, a fix inside an existing design | nothing to disclose |
+| **Local** | structure inside one module, easy to reverse in a day | one line: choice and reason |
+| **Significant** | new dependency or service, boundary, data store or schema style, sync or async, integration with an outside system, anything several skills must follow | the decision block below, before code |
+| **Hard to reverse** | public contract, data ownership, auth model, runtime, cloud, splitting or merging services, smart contract upgradeability | decision block, **explicit user approval**, ADR |
 
-Select the architectural style that matches the component's scope and operational constraints:
+Unsure between two: take the larger. A default already recorded in `engineering-contract`, the manifest or an ADR is not decided again; follow it.
 
-| Architecture | Best Used For | Key Boundaries & Rules |
-| --- | --- | --- |
-| **Modular Monolith** | Default starting point for backend APIs (`nestjs-api`, `bun-elysia-api`) | Domain modules (`auth`, `todo`, `payments`) own their schemas, repositories, and services; no cross-module DB reach-in. |
-| **Hexagonal (Ports & Adapters)** | Services with swappable external I/O (DBs, caches, RPCs, payment/KYC providers) | Core domain depends only on interfaces (ports); DB/HTTP/blockchain clients live in outer adapters. |
-| **Clean / Onion Architecture** | Complex business domains with strict inward dependency direction | Entities -> Use Cases -> Interface Adapters -> Frameworks/Drivers. Inner layers never import outer layers. |
-| **Layered (N-Tier)** | Simple CRUD apps or small utilities where extra indirection adds no value | Presentation/Controller -> Application/Service -> Data Access/Repository. Keep business logic out of controllers. |
-| **API Gateway / BFF (Backend for Frontend)** | Routing and protocol translation (`elysia-api-gateway`, mobile GraphQL BFF) | Owns public routing, auth verification, rate limits, composition, and telemetry; never owns domain DB tables. |
-| **Event-Driven / Pub-Sub** | Async side effects, ingestion workers, notifications, audit logs | Producers emit versioned immutable events (`eventId`, `correlationId`, `occurredAt`); consumers are idempotent with DLQs. |
-| **Microservices** | Extracted only when independent scaling, security boundary, or deploy cadence justifies network ops | Strict database-per-service ownership, versioned contracts (OpenAPI/AsyncAPI), circuit breakers, distributed tracing. |
-| **Strangler Fig** | Incremental migration (e.g., NestJS -> Bun/Elysia or monolith -> extracted service) | Route traffic through the gateway with canary weights, shadow reads, and contract parity tests before cutover. |
-| **CQRS (Command Query Responsibility Segregation)** | Read-heavy dashboards, blockchain indexers/projections, audit views | Separate write commands (validated domain state) from optimized read projections updated asynchronously. |
-| **Feature-Sliced / Component-Driven UI** | Web (`nextjs-web`, `angular-web`) and Mobile (`react-native-expo`, `flutter-mobile`) frontends | Co-locate feature UI, state, and API hooks; keep shared primitives pure inside design-system packages. |
+### 2. Decide
 
----
+1. **Requirement:** name the requirement or constraint that forces a choice. None: take the simplest thing that works and stop.
+2. **Read what exists** and the conventions already in the project. Consistency wins over novelty unless the user approves a migration.
+3. **At least two real alternatives**, one of them the simplest or "do nothing". An option nobody would choose does not count.
+4. **Best fit, not habit.** Prefer proven technology the team can run (`software-engineering-principles`, Decisions). Adapter, microservices, event bus, CQRS and repository layers are options, not defaults. Say what problem each solves *here*.
+5. **Change test:** pick three ordinary later changes (a CI rule added or made conditional, a provider replaced, a field or check added or removed). Does any break this or need manual repair elsewhere? Then the design is wrong; change it.
+6. **Plug-and-play test** for outside tools and for our own interfaces:
+   - The tool attaches at one small, stable point and can be removed without touching the core.
+   - A comparable tool could replace it with few changes.
+   - The project did not rewrite its internals for it. Much glue means the interface is wrong: stop and reconsider before writing more. If we own the tool, fix the tool.
+7. **Failure:** what happens when each dependency is slow, down, duplicated or wrong?
+8. **Cost:** what it adds to run, learn and pay for. If unproven, test the riskiest assumption with a small spike first.
 
-## Part 2: Core Engineering Principles
+### 3. Disclose (Significant and above)
 
-Apply these invariants across every layer:
+```text
+Decision: <what>                    Size: <significant | hard to reverse>
+Requirement: <id or constraint>
+Chosen: <option> because <fit to the requirement>
+Alternatives: <option> - rejected because <reason>; <option> - rejected because <reason>
+Trade-off accepted: <cost>
+Change test: <three changes> -> <result of each>
+Undo: <how, or why it cannot be undone>
+Evidence: <doc link, spike result or measurement>; assumptions: <list>
+```
 
-- **SOLID**:
-  - **S**ingle Responsibility — One reason to change per module/class/function.
-  - **O**pen/Closed — Extend behavior via composition, plugins, or strategies rather than modifying core branches.
-  - **L**iskov Substitution — Implementations of an interface (e.g., chain adapters, cache stores) honor the same contract and failure semantics.
-  - **I**nterface Segregation — Prefer small, role-specific interfaces over bloated god-interfaces.
-  - **D**ependency Inversion — High-level domain policies depend on abstractions, injected at composition root.
-- **DRY vs. WET (Rule of Three)**: Extract shared abstractions only when duplication represents the *same* business concept, not accidental similarity across bounded contexts.
-- **KISS & YAGNI**: Pick the simplest pattern that satisfies current requirements and preserves clean seams for future extraction.
-- **Composition over Inheritance**: Favor small composable functions, hooks, mixins, or middleware pipelines over deep class hierarchies.
-- **Fail Fast & Explicit Contracts**: Validate all external inputs at the boundary (DTOs, TypeBox/Zod schemas, env schemas) and return typed, consistent error envelopes.
+### 4. Record
 
----
+Significant: `manifest.mjs record decision <id> --title "..." --alternatives "a;b" --status accepted`. Hard to reverse: also an ADR through `engineering-docs-adr-runbooks`, linked with `--adr docs/adr/NNNN-<slug>.md`, and approval on the stage. Never edit an accepted ADR; supersede it.
 
-## Part 3: Design Patterns Catalog
+<!-- working-rules:start -->
+## Working Rules
 
-### Creational Patterns
-- **Factory / Abstract Factory** — Instantiate runtime- or network-specific implementations behind a common interface (e.g., `BlockchainServiceFactory.create(network)` for Polygon, Base, Solana, Polkadot).
-- **Builder** — Construct complex immutable configurations, queries, or transactions step-by-step (e.g., OpenAPI routes, smart-wallet UserOperations, Terraform module inputs).
-- **Dependency Injection (DI)** — Wire concrete adapters (Mongo, Redis, logger, clock) into services for testability and decoupling.
-- **Singleton (Scoped)** — Share stateless connection pools or telemetry providers (Mongo client, Redis pool, OTEL tracer) without global mutable state.
+These apply to every step below. Full version: `agent-working-agreement`.
 
-### Structural Patterns
-- **Adapter** — Translate third-party SDKs, RPC providers, or legacy APIs into internal domain interfaces.
-- **Facade** — Expose a simple, unified entry point over complex subsystems (e.g., `@todo/services` SDK or a gateway aggregation endpoint).
-- **Proxy / Middleware / Decorator** — Wrap cross-cutting concerns cleanly: auth guards, rate limiting, caching, logging, tracing, retries, and request validation.
-- **Repository** — Encapsulate persistence queries and ORM/ODM details behind domain-oriented collections.
-- **Anti-Corruption Layer (ACL)** — Protect your domain model from leaking external/on-chain/legacy schemas.
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
-### Behavioral Patterns
-- **Strategy** — Swap algorithms at runtime (e.g., auth verification strategy, canary routing strategy, fee estimation, cache eviction).
-- **Chain of Responsibility** — Ordered middleware pipelines (CORS -> Request ID -> Auth -> Rate Limit -> Route Handler -> Error Envelope).
-- **Observer / Event Emitter** — Decouple domain state changes from side effects (metrics, cache invalidation, audit events).
-- **Command** — Encapsulate actions with metadata for queuing, idempotency, retries, or undo (e.g., ingestion jobs, payment intents).
-- **State Machine** — Model explicit lifecycle transitions (e.g., payment `pending -> confirmed -> settled | failed | refunded`, cross-chain bridge status) to prevent invalid states.
-- **Template Method** — Define an invariant workflow skeleton (e.g., migration runner, contract deploy pipeline) while letting subclasses/adapters supply chain-specific steps.
+## Topology & Execution Mode
 
-### Distributed Systems & Cloud Resilience Patterns
-- **Transactional Outbox** — Persist domain state and outgoing event in the same DB transaction so events are never lost between DB commit and broker publish.
-- **Idempotency Key** — Deduplicate retried writes, webhooks, payments, and blockchain event ingestion safely.
-- **Circuit Breaker & Exponential Backoff with Jitter** — Prevent cascading failures when upstream APIs or blockchain RPCs degrade.
-- **Bulkhead & Rate Limiting** — Isolate resource pools and protect downstreams from noisy neighbors or abuse.
-- **Checkpoint & Dead-Letter Queue (DLQ)** — Track worker progress durably and quarantine poison messages without halting the pipeline.
-- **Health Check (Liveness vs. Readiness)** — Separate process liveness (`/health/live`) from dependency readiness (`/health/ready`).
+Standalone services by default; monorepo when requested or already present. The method is the same for both, and for greenfield and brownfield.
 
-### Frontend & Mobile Patterns
-- **Container / Presentational (or Server / Client Components in Next.js)** — Separate data fetching and side effects from pure, testable UI components.
-- **Compound Components & Headless UI** — Build flexible, accessible design-system components without prop explosion.
-- **Optimistic UI with Rollback** — Keep interactions snappy while safely reverting on server failure.
-- **Normalized Client Cache / BFF Query Co-location** — Prevent over-fetching on mobile (GraphQL) and stale state across screens.
+## Handoff Contract
 
-### Smart Contract & Web3 Patterns
-- **Checks-Effects-Interactions (CEI)** — Guard against reentrancy by validating inputs, updating state, and only then making external calls.
-- **Pull over Push Payments** — Let recipients withdraw funds rather than pushing transfers inside loops.
-- **Access Control (RBAC / Ownable2Step / Multisig + Timelock)** — Separate operational roles from upgrade/treasury authority.
-- **Emergency Stop (Pausable)** — Allow rapid containment of critical exploits with clear unpause governance.
-- **Upgradeability Discipline (Immutable by default; UUPS/Transparent Proxy only when justified)** — Prefer immutable contracts unless governance explicitly requires upgrades.
+- **Consumes:** approved spec (`requirements-intake-and-spec`), manifest, existing ADRs, code.
+- **Produces:** decision block, manifest decision entries, ADRs. No code.
+- **Next Recommended Skills:** `engineering-docs-adr-runbooks`, `threat-modeling`, `implementation-planning`.
 
----
+## Prerequisites & Latest-Version Check
 
-## Quick Decision Matrix (By Skill Category)
+Any claim about what a technology supports, costs or limits comes from its current documentation, with the link in the decision block.
 
-| Domain / Skill Family | Default Architecture | Go-To Design Patterns |
-| --- | --- | --- |
-| **Backend APIs** (NestJS, Bun/Elysia) | Modular Monolith + Hexagonal adapters | DI, Repository, Strategy, Chain of Responsibility, State Machine |
-| **API Gateway / BFF** (Elysia) | API Gateway / BFF + Strangler Fig | Proxy, Chain of Responsibility, Circuit Breaker, Facade |
-| **Web / Mobile Frontends** (Next.js, Angular, RN, Flutter) | Feature-Sliced + Component-Driven | Server/Client split, Compound Components, Adapter (API SDK), Optimistic UI |
-| **Ingestion / Async Workers** | Event-Driven + CQRS | Idempotency Key, Checkpoint + DLQ, Retry/Backoff, Outbox |
-| **Smart Contracts** (EVM, Solana, Polkadot) | Minimal On-Chain Core + Off-Chain Indexer | CEI, Pull Payments, RBAC/Timelock, Pausable, Factory |
-| **Infrastructure & CI/CD** (Terraform, Docker, K8s, GHA) | Immutable Infrastructure + Least Privilege | Modular Composition, Blue/Green or Canary, Health Probes |
+## Inputs to Confirm
 
----
+Quality targets, budget, team skills, forbidden or required technology, what may never break. Missing for a hard-to-reverse decision: ask, do not assume.
 
-## Verification Checklist
+## Step-by-Step Procedure
 
-Before finishing any implementation task, verify:
-- [ ] Architecture style is named and justified for the component's scope.
-- [ ] Design pattern(s) used are named, justified, and reflected cleanly in the file/module layout.
-- [ ] No unnecessary over-engineering (YAGNI respected; abstractions earn their keep).
-- [ ] Boundaries (data ownership, env/secrets, error envelopes, types) are enforced.
+### Greenfield Path
+1. Start from the approved requirements. Draw the system boundary: users, outside systems, data owners.
+2. Default to a modular monolith with one database. Split only for an independent scaling, security, ownership or release need that a requirement names.
+3. Decide in order: data ownership, trust boundaries and auth, sync or async, deploy unit, then technology.
+4. Show the decision blocks and get approval before scaffolding. **Stop here until the user says yes.**
+
+### Brownfield Path
+1. Describe the architecture that exists, from imports, schema and traffic, not from the README:
+   ```bash
+   git log --since=1.year --name-only --format= | grep . | sort | uniq -c | sort -rn | head -20   # where change happens
+   git grep -nE "createConnection|new Pool|MongoClient|DATABASE_URL|MONGODB_URI" -- ':!*.md'        # who touches which data
+   git grep -lE "fetch\(|axios|http\.Get|httpx|requests\." -- ':!*test*' | head -40                 # outside calls
+   ls docs/adr 2>/dev/null
+   ```
+2. Name the specific pain with evidence (failures, change cost, load). No evidence: leave it.
+3. Prefer a seam and one increment (strangler, branch by abstraction, expand and contract) over a rewrite. Keep the old path until the new one is proved by comparison.
+
+## Owned Files & Environment Contract
+
+None. ADRs belong to `engineering-docs-adr-runbooks`, the manifest to `engineering-contract`.
+
+## Verification & Smoke Tests
+
+```bash
+node <engineering-contract>/scripts/manifest.mjs validate engineering-manifest.json
+```
+
+Where a boundary can be checked by a tool (import rules, schema grants, contract diff), add that check to `scripts/verify.d/` and show it failing once on a deliberate violation. Otherwise the reviewer repeats the change test with one change of their own (`code-review-workflow`).
+
+## Common Failure Modes & Rollback
+
+- **Ritual disclosure:** a pattern named with no problem behind it. Delete the statement or the pattern.
+- **Alternatives invented afterwards:** the decision was already made. Say so and review it honestly.
+- **Layers with one implementation and no test or swap need:** remove them.
+- **Wrong decision found later:** supersede the ADR, use its Undo line, migrate in increments. Data decisions: see `database-migration-safety`.

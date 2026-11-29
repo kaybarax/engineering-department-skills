@@ -1,0 +1,12 @@
+# One entry per deployable. Values come from engineering-manifest.json; unknown values are null, never guessed.
+services:
+  - name: example-api
+    owner: null
+    repo: null
+    runtime: null
+    port: null
+    health: { live: /health/live, ready: /health/ready, metrics: /metrics }
+    datastores: []
+    contracts: []
+    deployTarget: null
+    runbooks: []

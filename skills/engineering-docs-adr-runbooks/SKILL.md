@@ -1,104 +1,101 @@
 ---
 name: engineering-docs-adr-runbooks
-description: >-
-  Create and maintain structured engineering documentation including
-  Architecture Decision Records (ADRs), service catalogs, Mermaid architecture
-  diagrams, and operational incident/deploy runbooks.
+description: "Use when writing or repairing engineering docs: architecture decision records (ADR/MADR), runbooks, service catalogue, Mermaid diagrams, stale documentation or broken links."
+license: Apache-2.0
+metadata:
+  department: engineering-foundations
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
 # Engineering Docs, ADRs & Runbooks
 
 ## Purpose & When to Use
 
-Use this skill whenever a service, platform, or repository needs durable architectural memory and operational readiness: recording irreversible/high-impact decisions (ADRs), maintaining a machine-readable service catalog, visualizing system boundaries with Mermaid diagrams, or authoring deploy/rollback/backup/incident runbooks.
+Decision records, runbooks people can trust under pressure, a service catalogue and diagrams, all versioned with the code.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before authoring docs or templates, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
 
-- **Default Architecture:** **Docs-as-Code** co-located with source control (versioned alongside code changes in PRs, reviewed via the same CI gates).
-- **Primary Design Patterns:**
-  - **MADR (Markdown Architectural Decision Records)** — immutable decision log capturing Context, Decision Drivers, Considered Options, Decision Outcome, and Consequences/Trade-offs.
-  - **C4 Model (Context, Container, Component)** via Mermaid — progressive-disclosure diagrams that stay in sync with code.
-  - **Template Method** — standardized runbook sections (Trigger, Triage, Mitigation, Rollback, Verification, Escalation) so on-call engineers execute under pressure without guesswork.
+- **Docs as code**, **MADR 4** decision records, **C4** levels in Mermaid. Trade-off: documents need owners or they rot.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** `docs/` inside the service repo (`docs/adr/`, `docs/runbooks/`, `docs/architecture.md`, `service-catalog.yaml`).
-  - **Monorepo (optional):** Root `docs/` for cross-service ADRs and platform catalog, plus per-app `apps/<service>/docs/runbooks/` for service-specific operations.
-- **Execution Mode:**
-  - **Greenfield:** Scaffolds `docs/` hierarchy, `ADR-0001`, architecture diagram, service catalog, and baseline deploy/rollback/backup runbooks.
-  - **Brownfield:** Audits existing `README.md` and `docs/` for drift (stale ports, dead links, missing runbooks), preserves existing ADR numbering, and adds missing artifacts non-destructively.
+- **Standalone:** `docs/`. **Monorepo:** root `docs/` plus `apps/<service>/docs/runbooks/`.
+- **Greenfield:** templates plus what is already true. **Brownfield:** correct drift, keep ADR numbers.
 
 ## Handoff Contract
 
-- **Consumes:** `engineering-manifest.json` (optional), `docs/architecture/decomposition-assessment.md` (optional), service `package.json`/`Dockerfile`/IaC manifests.
-- **Produces:**
-  - `docs/adr/0000-template.md` and numbered `docs/adr/NNNN-<slug>.md`
-  - `docs/architecture/system-overview.md` (with Mermaid C4/sequence diagrams)
-  - `docs/service-catalog.yaml` (owner, runtime, port, health endpoints, datastores, contracts, runbook links)
-  - `docs/runbooks/{deploy-rollback,backup-restore,secret-rotation,incident-triage}.md`
-- **Next Recommended Skills:** `repo-decomposition-assistant`, `polyrepo-service-orchestration`, `ci-github-actions-pipeline`, `observability-otel-prometheus`.
+- **Consumes:** `engineering-manifest.json`, code, configuration, real command output.
+- **Produces:** `docs/adr/NNNN-<slug>.md`, `docs/runbooks/*.md`, `docs/service-catalog.yaml`, `docs/architecture/system-overview.md`, `scripts/check-doc-links.mjs`, `scripts/verify.d/50-docs.sh`.
+- **Next:** `incident-response-postmortem`, `repo-decomposition-assistant`, `prometheus-metrics-alerting`.
 
 ## Prerequisites & Latest-Version Check
 
-- Git repository initialized.
-- Optional lint tooling: check latest stable versions of `markdownlint-cli2` and `lychee` (link checker) before adding CI doc checks.
+Templates follow MADR 4 (`adr/madr`, `template/adr-template.md`): the field is `decision-makers`; older files say `deciders`. Node is needed for the link check only.
 
 ## Inputs to Confirm
 
-1. **Scope:** Single standalone service or multi-service platform/monorepo?
-2. **Initial ADRs needed:** Which decisions should be captured immediately (e.g., runtime choice, datastore, auth/JWKS, deployment target)?
-3. **Operational SLA / Runbook focus:** Which runbooks are critical now (deploy/rollback, DB backup/restore, secret rotation, incident triage)?
+1. Which decisions were really made, and by whom? Never invent a reason or an alternative that nobody considered.
+2. Which runbooks matter now? 3. Where may commands be rehearsed (local, staging)?
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Create Documentation Structure:**
+1. Copy [adr-template.md](assets/adr-template.md) to `docs/adr/0000-template.md`, [runbook-template.md](assets/runbook-template.md) to `docs/runbooks/_template.md`, [service-catalog.yaml](assets/service-catalog.yaml) to `docs/`, [check-doc-links.mjs](scripts/check-doc-links.mjs) to `scripts/`, [verify.d/50-docs.sh](assets/verify.d/50-docs.sh) to `scripts/verify.d/`.
+2. ADRs: one decision each, starting as `proposed`. Only a named person moves it to `accepted`.
+3. Catalogue: copy values from the manifest; unknown is `null`.
+4. **Runbook rule: document only commands verified in this repository.** Each command cites its source file and is either rehearsed (date, environment) or marked **NOT VERIFIED**. No generic steps such as "roll back to the previous tag" unless that script exists here; if it does not, write "no rollback procedure exists" and report the gap.
+5. Rehearse read-only steps now. **Stop for a yes** before rehearsing anything that changes data, traffic or access, and never in production.
+6. Diagrams: quote Mermaid labels that contain punctuation. Draw only components found in code or configuration.
+7. Link the documents from `README.md`.
+
+### Brownfield Path
+
+1. Discover drift:
    ```bash
-   mkdir -p docs/adr docs/architecture docs/runbooks
+   git ls-files '*.md' | xargs -n1 -I{} git log -1 --format='%as {}' -- {} | sort | head -30
+   node <skill-dir>/scripts/check-doc-links.mjs docs README.md
+   git grep -nE ':[0-9]{4,5}\b|/health[a-z/]*' -- '*.md'     # compare with code and the manifest
+   git grep -nhoE '(scripts/[A-Za-z0-9_./-]+|(npm|pnpm|yarn|bun) run [a-z:_-]+)' -- '*.md' | sort -u   # each must exist
    ```
-2. **Add MADR Template (`docs/adr/0000-template.md`):**
-   - Include YAML/metadata header: `Status` (`Proposed | Accepted | Deprecated | Superseded by ADR-XXXX`), `Date`, `Deciders`.
-   - Sections: *Context & Problem Statement*, *Decision Drivers*, *Considered Options*, *Decision Outcome*, *Positive & Negative Consequences*, *Architecture/Design Patterns Applied*.
-3. **Author `docs/service-catalog.yaml`:**
-   - Capture `name`, `owner`, `repo`, `runtime`, `port`, `health: { live, ready, metrics }`, `datastores`, `contracts`, `deploy_target`, and `runbooks`.
-4. **Author `docs/architecture/system-overview.md`:**
-   - Include a Mermaid `flowchart LR` (System Context & Containers) and a Mermaid `sequenceDiagram` for the primary request/event flow. Quote any node labels containing parentheses or brackets.
-5. **Author Operational Runbooks (`docs/runbooks/`):**
-   - `deploy-rollback.md`: image tag promotion, migration execution, health smoke checks, instant previous-tag rollback.
-   - `backup-restore.md`: automated snapshot verification, off-host encrypted backup location, periodic restore drill steps.
-   - `secret-rotation.md`: zero-downtime dual-key rotation (JWT/JWKS, DB credentials, API keys).
-   - `incident-triage.md`: alert-to-dashboard links, log/trace correlation by `request_id`/`trace_id`, severity escalation.
-6. **Link from Root `README.md`:** Add a concise *Documentation Index* table pointing to ADRs, architecture, catalog, and runbooks.
-
-### Path B: Brownfield
-
-1. **Read-Only Audit:** Scan existing `docs/`, `README.md`, Compose/K8s/Terraform files, and API routes. List stale ports, deprecated endpoints, unrecorded major decisions, and missing runbooks.
-2. **Preserve History:** Never renumber or rewrite accepted ADRs; supersede outdated ADRs with a new numbered ADR (`Superseded by ADR-000X`).
-3. **Incremental Backfill:** Reconcile `docs/service-catalog.yaml` against actual running ports/health endpoints, add missing runbooks, and fix broken internal links.
+2. Show the list of wrong statements before editing.
+3. Never renumber or rewrite an accepted ADR. Supersede it with a new one and set `superseded by ADR-NNNN`.
+4. Backfilled ADRs say so and cite commits or people.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `docs/adr/*`, `docs/architecture/*`, `docs/runbooks/*`, `docs/service-catalog.yaml`.
-- **Environment contract:** None. Never commit real secrets, tokens, or private IPs into runbooks or diagrams—use placeholder variables (e.g., `${API_BASE_URL}`, `<PROD_HOST>`).
+`docs/adr/`, `docs/runbooks/`, `docs/architecture/system-overview.md`, `docs/service-catalog.yaml` (other skills append), the two scripts. No secrets, tokens, private addresses or personal phone numbers in documents.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Verify required documentation structure exists
-ls -la docs/adr docs/architecture docs/runbooks docs/service-catalog.yaml
-
-# Optional: lint Markdown and verify links
-npx --yes markdownlint-cli2 "docs/**/*.md"
+node scripts/check-doc-links.mjs docs README.md
+node -e 'const f=process.argv.slice(1).filter(p=>!/superseded|accepted|proposed|rejected|deprecated/.test(require("fs").readFileSync(p,"utf8").match(/^status:.*$/m)?.[0]??""));if(f.length){console.error("no valid status:",f);process.exit(1)}' docs/adr/[0-9]*.md
+# every runbook command block is followed by a Verified or NOT VERIFIED line
+( bad=0; for f in docs/runbooks/[!_]*.md; do [ "$(grep -c '```bash' "$f")" -le "$(grep -cE 'Verified: [0-9]{4}|NOT VERIFIED' "$f")" ] || { echo "FAIL unmarked commands: $f"; bad=1; }; done; exit "$bad" )
+npx --yes @mermaid-js/mermaid-cli@<verify: latest stable> -i docs/architecture/system-overview.md -o /tmp/overview.md
 ```
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** Documentation drifts immediately after initial authoring.
-  - **Mitigation:** Add a PR checklist item requiring ADR/catalog updates for any port, contract, or datastore change.
-- **Failure Mode:** Mermaid syntax errors from unquoted special characters (`()`, `[]`) or HTML tags.
-  - **Mitigation:** Always quote Mermaid node labels containing punctuation and render-check in GitHub/IDE preview.
-- **Rollback:** Documentation files are isolated under `docs/`; revert via `git checkout -- docs/` or delete newly added files.
+- **Confident, wrong runbook:** commands were written from memory. Mark them NOT VERIFIED or remove them.
+- **Docs drift:** update the catalogue and runbooks in the same change as a port, contract or datastore.
+- **Rollback:** restore only the documents this skill changed; delete only those it created.
