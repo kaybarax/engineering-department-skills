@@ -1,8 +1,10 @@
 {
-  "version": "1.0.0",
+  "generatedBy": "scripts/build-catalog.mjs",
+  "version": "0.1.0",
   "repository": "engineering-department-skills",
   "departments": [
     "engineering-foundations",
+    "engineering-process",
     "workspace-topologies",
     "node-ts-code-quality",
     "backend-apis-gateway",
@@ -17,559 +19,1885 @@
     "qa-testing-cicd",
     "ai-agent-platform-services"
   ],
+  "bundles": [
+    {
+      "name": "aws-service",
+      "description": "One service on AWS: image, infrastructure as code, deployment, secrets, cost alerts, monitoring and incident response."
+    },
+    {
+      "name": "brownfield-adoption",
+      "description": "Adopt an existing project safely: orchestrator, discovery and baseline, test-first, debugging, review, hygiene, pinned toolchain, secrets, CI, migration safety and docs. Uses about half of the listing budget; add stack skills one by one."
+    },
+    {
+      "name": "core-process",
+      "description": "Process skills for any project: orchestrator, spec, plan, test-first, debugging, review, completion checks and multi-agent work."
+    },
+    {
+      "name": "evm-contracts",
+      "description": "Solidity contracts on EVM networks: shared EVM practice, Base and Polygon deployment, threat model and supply-chain checks."
+    },
+    {
+      "name": "go-service",
+      "description": "Standalone Go service: scaffold, quality and tests, SQL migrations, image, CI and tracing."
+    },
+    {
+      "name": "minimal-fullstack-monorepo",
+      "description": "Turborepo monorepo full-stack: Next.js web, Elysia gateway, NestJS API with MongoDB, quality tooling and local Compose stack."
+    },
+    {
+      "name": "minimal-fullstack-standalone",
+      "description": "Standalone full-stack: Next.js web, one NestJS API with PostgreSQL, hygiene, lint, format, types, unit and end-to-end tests, threat model, ADRs, local Compose stack and CI. No monorepo. With core-process it uses most of the listing budget."
+    },
+    {
+      "name": "mobile-app",
+      "description": "Expo mobile app: scaffold, components, signing, EAS builds, accessibility, translations and error monitoring."
+    },
+    {
+      "name": "node-ts-quality",
+      "description": "Linting, formatting, strict TypeScript, unit tests and Git hooks for any Node.js or TypeScript project."
+    },
+    {
+      "name": "python-service",
+      "description": "Standalone FastAPI service: scaffold, quality and tests, SQL migrations, image, CI and error monitoring."
+    },
+    {
+      "name": "vps-microservice-cloud",
+      "description": "Independent services on your own VPS: edge, infrastructure as code, secrets, backups, metrics, logs and DNS cutover."
+    }
+  ],
   "skills": [
+    {
+      "name": "agent-working-agreement",
+      "department": "engineering-foundations",
+      "description": "Use when starting any engineering task as an agent: rules on evidence, looking things up, approval before risky actions, test integrity and rollback.",
+      "path": "skills/agent-working-agreement/SKILL.md",
+      "kind": "standard",
+      "requires": [],
+      "bundles": [],
+      "lastVerified": null
+    },
+    {
+      "name": "engineering-contract",
+      "department": "engineering-foundations",
+      "description": "Use when choosing or checking a port, health path, env variable, auth claim, error shape, CI gate or shared file, or when reading or updating engineering-manifest.json.",
+      "path": "skills/engineering-contract/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement"
+      ],
+      "bundles": [],
+      "lastVerified": null
+    },
     {
       "name": "engineering-department-orchestrator",
       "department": "engineering-foundations",
-      "source": "core",
-      "status": "implemented",
-      "summary": "Layer-1 entry-point orchestrator for greenfield and brownfield projects across standalone microservices/VPS cloud or monorepo topologies"
-    },
-    {
-      "name": "software-engineering-architecture-patterns",
-      "department": "engineering-foundations",
-      "source": "core",
-      "status": "implemented",
-      "summary": "Cross-cutting software architecture and design patterns catalog; linked by all skills to select, apply, and explain the apt pattern and architecture"
-    },
-    {
-      "name": "repo-decomposition-assistant",
-      "department": "engineering-foundations",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "Splitting or extracting modules into standalone repositories and independent microservices"
+      "description": "Use when starting a whole new project or product, taking over or modernizing an existing codebase, or unsure which engineering skill applies: runs gated stages from requirements to release and routes to the right skills.",
+      "path": "skills/engineering-department-orchestrator/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "requirements-intake-and-spec",
+        "implementation-planning",
+        "test-first-development",
+        "completion-verification",
+        "everyday-change-workflow"
+      ],
+      "bundles": [
+        "brownfield-adoption",
+        "core-process"
+      ],
+      "lastVerified": null
     },
     {
       "name": "engineering-docs-adr-runbooks",
       "department": "engineering-foundations",
-      "source": "roadmap+core",
-      "status": "implemented",
-      "summary": "Architecture Decision Records (ADRs), service catalogs, Mermaid diagrams, and operational runbooks"
+      "description": "Use when writing or repairing engineering docs: architecture decision records (ADR/MADR), runbooks, service catalogue, Mermaid diagrams, stale documentation or broken links.",
+      "path": "skills/engineering-docs-adr-runbooks/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "brownfield-adoption",
+        "minimal-fullstack-standalone"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "package-manager-migration",
+      "department": "engineering-foundations",
+      "description": "Use when switching a JavaScript project between npm, Yarn, pnpm or Bun, or when several lockfiles exist: keeps resolved versions, updates CI and Docker, proves nothing changed.",
+      "path": "skills/package-manager-migration/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": null
+    },
+    {
+      "name": "repo-decomposition-assistant",
+      "department": "engineering-foundations",
+      "description": "Use when a monolith or tangled repository needs a split plan: shared databases, overlapping APIs, unclear ownership. Produces an evidence-based, phased plan; does not move code.",
+      "path": "skills/repo-decomposition-assistant/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "engineering-docs-adr-runbooks"
+      ],
+      "bundles": [],
+      "lastVerified": null
+    },
+    {
+      "name": "repository-hygiene",
+      "department": "engineering-foundations",
+      "description": "Use when starting a repository or cleaning one up: .gitignore, .gitattributes, .editorconfig, README, licence, committed .env or node_modules, line-ending churn, huge files.",
+      "path": "skills/repository-hygiene/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "completion-verification"
+      ],
+      "bundles": [
+        "brownfield-adoption",
+        "minimal-fullstack-standalone",
+        "node-ts-quality"
+      ],
+      "lastVerified": null
+    },
+    {
+      "name": "software-engineering-architecture-patterns",
+      "department": "engineering-foundations",
+      "description": "Use when choosing or judging an architecture, design pattern, boundary, integration or technology: sizes the decision, compares alternatives, tests it against later change and records an ADR when it matters.",
+      "path": "skills/software-engineering-architecture-patterns/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-principles"
+      ],
+      "bundles": [],
+      "lastVerified": null
+    },
+    {
+      "name": "software-engineering-principles",
+      "department": "engineering-foundations",
+      "description": "Use when writing, refactoring or reviewing code and judging its quality: SOLID, KISS, DRY, YAGNI, coupling, complexity, staff-level trade-offs, reliability, code smells and which principle wins in a conflict.",
+      "path": "skills/software-engineering-principles/SKILL.md",
+      "kind": "process",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "toolchain-version-pinning",
+      "department": "engineering-foundations",
+      "description": "Use when Node, pnpm, Python or Go versions differ between laptops, CI and Docker, or when pinning or upgrading a runtime: one source of truth and a drift check.",
+      "path": "skills/toolchain-version-pinning/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "repository-hygiene"
+      ],
+      "bundles": [
+        "brownfield-adoption",
+        "minimal-fullstack-standalone",
+        "node-ts-quality"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "code-review-workflow",
+      "department": "engineering-process",
+      "description": "Use when asked to review a diff, branch or pull request, before merging, or when responding to review comments: checks requirements, correctness, security, tests and contract, and reports findings with evidence.",
+      "path": "skills/code-review-workflow/SKILL.md",
+      "kind": "process",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "brownfield-adoption",
+        "core-process"
+      ],
+      "lastVerified": null
+    },
+    {
+      "name": "completion-verification",
+      "department": "engineering-process",
+      "description": "Use when about to say done, fixed, passing or ready, before committing, opening a pull request or handing over: runs the checks fresh, looks for weakened tests and reports only what evidence supports.",
+      "path": "skills/completion-verification/SKILL.md",
+      "kind": "process",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "brownfield-adoption",
+        "core-process"
+      ],
+      "lastVerified": null
+    },
+    {
+      "name": "everyday-change-workflow",
+      "department": "engineering-process",
+      "description": "Use when changing an existing project: add a feature, fix, refactor, upgrade a dependency, change config or CI, or 'just make this small change'. Sizes the work and picks only the needed steps and skills.",
+      "path": "skills/everyday-change-workflow/SKILL.md",
+      "kind": "process",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "brownfield-adoption",
+        "core-process"
+      ],
+      "lastVerified": null
+    },
+    {
+      "name": "implementation-planning",
+      "department": "engineering-process",
+      "description": "Use when a spec or multi-step change is approved and needs a plan, task breakdown, estimate of order or 'what do we do first': produces small ordered tasks with files, tests, verification and undo.",
+      "path": "skills/implementation-planning/SKILL.md",
+      "kind": "process",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "core-process"
+      ],
+      "lastVerified": null
+    },
+    {
+      "name": "incident-response-postmortem",
+      "department": "engineering-process",
+      "description": "Use when production is down, degraded, leaking data or losing money, an alert fires, or a postmortem is needed: reduce harm first, keep a timeline, communicate, then write a blameless review with tracked actions.",
+      "path": "skills/incident-response-postmortem/SKILL.md",
+      "kind": "process",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "aws-service"
+      ],
+      "lastVerified": null
+    },
+    {
+      "name": "multi-agent-coordination",
+      "department": "engineering-process",
+      "description": "Use when work is split across several agents, subagents, a swarm or parallel sessions: assigns one owner per file, isolated workspaces, an integrator, hand-off reports and a check that nobody left their lane.",
+      "path": "skills/multi-agent-coordination/SKILL.md",
+      "kind": "process",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "core-process"
+      ],
+      "lastVerified": null
+    },
+    {
+      "name": "requirements-intake-and-spec",
+      "department": "engineering-process",
+      "description": "Use when an idea or feature is vague, or someone says 'build me', 'I want an app', 'gather requirements' or 'write a spec': asks the missing questions and produces a testable, approved specification before design.",
+      "path": "skills/requirements-intake-and-spec/SKILL.md",
+      "kind": "process",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "core-process"
+      ],
+      "lastVerified": null
+    },
+    {
+      "name": "systematic-debugging-workflow",
+      "department": "engineering-process",
+      "description": "Use when something is broken, failing, flaky, slow or 'works on my machine': reproduce it, find the cause with evidence, fix the cause with a regression test, and stop guessing after three failed attempts.",
+      "path": "skills/systematic-debugging-workflow/SKILL.md",
+      "kind": "process",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "brownfield-adoption",
+        "core-process"
+      ],
+      "lastVerified": null
+    },
+    {
+      "name": "test-first-development",
+      "department": "engineering-process",
+      "description": "Use when adding or changing behaviour, fixing a bug, or someone says TDD, 'write tests' or 'test first': write a failing test, see it fail for the right reason, make it pass with the least code, then tidy.",
+      "path": "skills/test-first-development/SKILL.md",
+      "kind": "process",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "brownfield-adoption",
+        "core-process"
+      ],
+      "lastVerified": null
     },
     {
       "name": "polyrepo-service-orchestration",
       "department": "workspace-topologies",
-      "source": "core",
-      "status": "implemented",
-      "summary": "Orchestrate independent standalone services into a self-hosted VPS or multi-service cloud (shared private network, TLS edge, env contracts, service discovery)"
-    },
-    {
-      "name": "turborepo-monorepo-bootstrap",
-      "department": "workspace-topologies",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Optional pnpm + Turborepo monorepo workspace, turbo.json, doctor/verify scripts, and devcontainer"
-    },
-    {
-      "name": "workspace-taxonomy-refactor",
-      "department": "workspace-topologies",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "Optional monorepo app-family layout (apps/apis/*, web-frontends/*, mobile-frontends/*)"
+      "description": "Use when running several service repositories together with Docker Compose: private networks, one TLS edge, deploy by image digest, migrations, smoke test and safe rollback.",
+      "path": "skills/polyrepo-service-orchestration/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "vps-microservice-cloud"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "shared-utils-package",
       "department": "workspace-topologies",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Standalone or workspace-shared pure TypeScript utilities package"
+      "description": "Use when creating or repairing a shared TypeScript utilities package: ESM and CommonJS exports, subpath imports, wrong or missing types for consumers, tsup to tsdown, tree-shaking.",
+      "path": "skills/shared-utils-package/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "turborepo-monorepo-bootstrap",
+      "department": "workspace-topologies",
+      "description": "Use when starting or repairing a pnpm and Turborepo monorepo: workspaces, catalogs, task caching, cache misses, blocked install scripts, lockfile drift, or turbo.json upgrades.",
+      "path": "skills/turborepo-monorepo-bootstrap/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "minimal-fullstack-monorepo"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "workspace-taxonomy-refactor",
+      "department": "workspace-topologies",
+      "description": "Use when reorganising monorepo folders, such as moving apps/* into apps/apis, apps/web-frontends or apps/workers, without breaking workspaces, Docker builds, CI filters or hosting.",
+      "path": "skills/workspace-taxonomy-refactor/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "eslint-typescript-setup",
       "department": "node-ts-code-quality",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "ESLint flat config for Node.js, TypeScript, React, Next.js, and React Native"
-    },
-    {
-      "name": "prettier-formatting-setup",
-      "department": "node-ts-code-quality",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Prettier formatting, EditorConfig, and plugins (Tailwind, Solidity, JSON/YAML)"
-    },
-    {
-      "name": "typescript-strict-config",
-      "department": "node-ts-code-quality",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Strict tsconfig presets for Node, React, Next.js, NestJS, Bun, and libraries"
+      "description": "Use when setting up or fixing ESLint for TypeScript: flat config, type-aware rules, floating promises, import order and cycles, NestJS type-import breakage, or migrating off .eslintrc.",
+      "path": "skills/eslint-typescript-setup/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "repository-hygiene"
+      ],
+      "bundles": [
+        "minimal-fullstack-monorepo",
+        "minimal-fullstack-standalone",
+        "node-ts-quality"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "husky-security-hooks",
       "department": "node-ts-code-quality",
-      "source": "repo+core",
-      "status": "implemented",
-      "summary": "Husky Git hooks (pre-commit, commit-msg, pre-push) with lint-staged, commitlint, secret scanning, and security checks"
+      "description": "Use when adding or fixing Git hooks: block secrets before commit, enforce commit messages, stop direct pushes to main (including HEAD:main), lint staged files, upgrade Husky.",
+      "path": "skills/husky-security-hooks/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "minimal-fullstack-monorepo",
+        "node-ts-quality"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "prettier-formatting-setup",
+      "department": "node-ts-code-quality",
+      "description": "Use when code formatting is inconsistent or diffs are noisy: sets up Prettier with a CI check, plugins for Tailwind or Solidity, and a safe way to reformat an existing repository.",
+      "path": "skills/prettier-formatting-setup/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "repository-hygiene"
+      ],
+      "bundles": [
+        "minimal-fullstack-monorepo",
+        "minimal-fullstack-standalone",
+        "node-ts-quality"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "shellcheck-script-linting",
       "department": "node-ts-code-quality",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "ShellCheck static analysis for shell and CI automation scripts"
+      "description": "Use when a repository has Bash or sh scripts (deploy, backup, entrypoints, hooks) to lint, quote safely or make portable to macOS: adds ShellCheck locally and in CI.",
+      "path": "skills/shellcheck-script-linting/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "repository-hygiene"
+      ],
+      "bundles": [
+        "node-ts-quality"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "nestjs-api-bootstrap",
-      "department": "backend-apis-gateway",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "NestJS REST API with MongoDB/Mongoose, Redis, JWT auth, Swagger, and OTEL"
+      "name": "typescript-strict-config",
+      "department": "node-ts-code-quality",
+      "description": "Use when creating or fixing tsconfig.json: strict mode, module resolution errors, NestJS decorators, Bun types, library builds, TypeScript 6/7 upgrades, or turning strictness on gradually.",
+      "path": "skills/typescript-strict-config/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "minimal-fullstack-monorepo",
+        "minimal-fullstack-standalone",
+        "node-ts-quality"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "bun-elysia-api-bootstrap",
       "department": "backend-apis-gateway",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Bun + Elysia REST API with Mongoose, Redis/memory fallback, TypeBox, and OpenAPI"
-    },
-    {
-      "name": "python-fastapi-pydantic-bootstrap",
-      "department": "backend-apis-gateway",
-      "source": "core",
-      "status": "implemented",
-      "summary": "Python FastAPI + Pydantic v2 async API with uv, Ruff/mypy, SQLAlchemy/Mongo, OpenAPI, OTEL, and Docker"
-    },
-    {
-      "name": "go-service-bootstrap",
-      "department": "backend-apis-gateway",
-      "source": "core",
-      "status": "implemented",
-      "summary": "Go HTTP/gRPC microservice with chi/net-http, structured logging (slog), sqlc/pgx, OTEL, and distroless Docker"
+      "description": "Use when creating or hardening a REST API on Bun with Elysia: TypeBox validation, token check, error shape, health probes, OpenAPI, graceful shutdown.",
+      "path": "skills/bun-elysia-api-bootstrap/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "identity-provider-auth-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "elysia-api-gateway-bootstrap",
       "department": "backend-apis-gateway",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Bun + Elysia routing middleware (frontends to backends, REST /api/v1/*, auth, rate limits, canary/fallback)"
+      "description": "Use when putting one API gateway in front of several backends: /api/v1 proxying, token check, session cookies, rate limits, timeouts, canary or strangler routing, on Bun and Elysia.",
+      "path": "skills/elysia-api-gateway-bootstrap/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "identity-provider-auth-contract"
+      ],
+      "bundles": [
+        "minimal-fullstack-monorepo"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "gateway-graphql-mobile-bff",
       "department": "backend-apis-gateway",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "GraphQL /graphql schema, resolvers, and persisted queries on the gateway for mobile"
+      "description": "Use when mobile or rich web screens need one GraphQL endpoint over several REST services: BFF schema, DataLoader batching, depth and cost limits, persisted operations.",
+      "path": "skills/gateway-graphql-mobile-bff/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "identity-provider-auth-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "shared-sdk-services-package",
+      "name": "go-service-bootstrap",
       "department": "backend-apis-gateway",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Typed REST/GraphQL API clients and multi-network blockchain service factory"
+      "description": "Use when creating or hardening a Go HTTP or gRPC service: net/http routing, token check, error shape, health probes, slog, sqlc and pgx, graceful shutdown, distroless.",
+      "path": "skills/go-service-bootstrap/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "identity-provider-auth-contract"
+      ],
+      "bundles": [
+        "go-service"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "identity-provider-auth-contract",
+      "department": "backend-apis-gateway",
+      "description": "Use when adding login, choosing or connecting an identity provider (Keycloak, Auth0, Entra, Cognito, Zitadel), or verifying JWT access tokens with JWKS in TypeScript, Python or Go.",
+      "path": "skills/identity-provider-auth-contract/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "nestjs-api-bootstrap",
+      "department": "backend-apis-gateway",
+      "description": "Use when creating or hardening a NestJS REST API: scaffolding, validation, token guard, error shape, health probes, Swagger/OpenAPI, graceful shutdown.",
+      "path": "skills/nestjs-api-bootstrap/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "identity-provider-auth-contract"
+      ],
+      "bundles": [
+        "minimal-fullstack-monorepo",
+        "minimal-fullstack-standalone"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "openapi-asyncapi-contracts",
       "department": "backend-apis-gateway",
-      "source": "roadmap+core",
-      "status": "implemented",
-      "summary": "Contract-first OpenAPI (REST) and AsyncAPI (events) schemas, breaking-change diffing, and typed client codegen"
+      "description": "Use when writing, linting or versioning an OpenAPI or AsyncAPI spec, generating typed clients, or failing CI on breaking API changes (oasdiff, Spectral).",
+      "path": "skills/openapi-asyncapi-contracts/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "python-fastapi-pydantic-bootstrap",
+      "department": "backend-apis-gateway",
+      "description": "Use when creating or hardening a Python FastAPI service: Pydantic settings, token check, error shape, health probes, uv project, async database, graceful shutdown.",
+      "path": "skills/python-fastapi-pydantic-bootstrap/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "identity-provider-auth-contract"
+      ],
+      "bundles": [
+        "python-service"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "realtime-websockets-sse",
       "department": "backend-apis-gateway",
-      "source": "roadmap+core",
-      "status": "implemented",
-      "summary": "Real-time WebSockets and Server-Sent Events (SSE) with Redis pub/sub fanout and auth"
+      "description": "Use when pushing live updates to clients: server-sent events, WebSockets, chat, presence, job progress, token streaming, or delivery across several replicas with Redis.",
+      "path": "skills/realtime-websockets-sse/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "identity-provider-auth-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "nextjs-web-bootstrap",
-      "department": "web-frontends",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Next.js App Router web app with Tailwind/DaisyUI, gateway REST client, auth, and WalletConnect"
-    },
-    {
-      "name": "angular-web-bootstrap",
-      "department": "web-frontends",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "Angular web frontend wired to the gateway REST API and shared design system"
+      "name": "shared-sdk-services-package",
+      "department": "backend-apis-gateway",
+      "description": "Use when several apps need one typed TypeScript API client: token refresh, timeouts, safe retries, error type, dual ESM/CJS package that also works in React Native.",
+      "path": "skills/shared-sdk-services-package/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "admin-dashboard-bootstrap",
       "department": "web-frontends",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "Internal admin and operations web dashboard"
+      "description": "Use when building or securing an internal admin, back-office or operations dashboard: role permissions, audit log viewer, service health page, server-paginated tables, confirmation for dangerous actions.",
+      "path": "skills/admin-dashboard-bootstrap/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "nextjs-web-bootstrap"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "react-native-expo-bootstrap",
-      "department": "mobile-frontends",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Expo React Native mobile app with theming, auth, and gateway client"
+      "name": "angular-web-bootstrap",
+      "department": "web-frontends",
+      "description": "Use when creating, upgrading or containerizing an Angular app: signals, standalone components, interceptors, route guards, runtime config, NgModule or zone.js migration, or a non-root NGINX image.",
+      "path": "skills/angular-web-bootstrap/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "identity-provider-auth-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "internationalization",
+      "department": "web-frontends",
+      "description": "Use when adding languages or translations: locale routing, plural forms, date and currency formats, right-to-left layout, missing or broken translation keys, in web, React Native, Flutter or API messages.",
+      "path": "skills/internationalization/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "mobile-app"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "nextjs-web-bootstrap",
+      "department": "web-frontends",
+      "description": "Use when creating, modernizing or auditing a Next.js App Router site: login-protected pages, calling the API gateway, dark mode, runtime config, health checks or a Docker image that runs in every environment.",
+      "path": "skills/nextjs-web-bootstrap/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "identity-provider-auth-contract"
+      ],
+      "bundles": [
+        "minimal-fullstack-monorepo",
+        "minimal-fullstack-standalone"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "flutter-mobile-bootstrap",
       "department": "mobile-frontends",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "Flutter mobile app sharing gateway GraphQL contracts and design tokens"
+      "description": "Use when creating or fixing a Flutter app: development, staging and production flavors, dart-define config, secure token storage, Dio auth refresh, GoRouter guards, theming from design tokens, widget tests.",
+      "path": "skills/flutter-mobile-bootstrap/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "identity-provider-auth-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "mobile-release-signing",
+      "department": "mobile-frontends",
+      "description": "Use when signing or submitting a mobile app: Android upload key, keystore, Play App Signing, iOS certificates and provisioning profiles, TestFlight or Play upload, lost or expired signing keys, store requirements.",
+      "path": "skills/mobile-release-signing/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "mobile-app"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "react-native-expo-bootstrap",
+      "department": "mobile-frontends",
+      "description": "Use when creating or fixing an Expo React Native app: Expo Router screens, secure token storage, calling the gateway from a phone or emulator, SDK upgrades, monorepo Metro setup, or Jest tests.",
+      "path": "skills/react-native-expo-bootstrap/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "identity-provider-auth-contract"
+      ],
+      "bundles": [
+        "mobile-app"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "design-tokens-pipeline",
       "department": "design-system-ui",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Style Dictionary token pipeline generating web and mobile themes"
-    },
-    {
-      "name": "ui-web-component-library",
-      "department": "design-system-ui",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "React + DaisyUI component library with Storybook, Chromatic visual tests, and a11y"
+      "description": "Use when setting up brand colors, light and dark themes, spacing or typography as design tokens, checking color contrast, or generating CSS, Tailwind, daisyUI, React Native and Flutter themes from one source.",
+      "path": "skills/design-tokens-pipeline/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "ui-mobile-component-library",
       "department": "design-system-ui",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "React Native component library with mobile Storybook and performance checks"
+      "description": "Use when building shared React Native components: theme provider from design tokens, touch targets, VoiceOver and TalkBack support, Storybook preview, component tests and render performance.",
+      "path": "skills/ui-mobile-component-library/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "design-tokens-pipeline"
+      ],
+      "bundles": [
+        "mobile-app"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "mongodb-migrations-seeding",
-      "department": "data-databases-workers",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "MongoDB initialization, ordered migrations, rollbacks, and seed profiles"
-    },
-    {
-      "name": "postgresql-migrations-orm",
-      "department": "data-databases-workers",
-      "source": "core",
-      "status": "implemented",
-      "summary": "PostgreSQL with Drizzle or Prisma ORM, ordered migrations, connection pooling, and seeding"
-    },
-    {
-      "name": "redis-caching-layer",
-      "department": "data-databases-workers",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Redis configuration, caching patterns, and distributed rate limiting"
-    },
-    {
-      "name": "object-storage-media-pipeline",
-      "department": "data-databases-workers",
-      "source": "core",
-      "status": "implemented",
-      "summary": "S3-compatible object storage (MinIO, Cloudflare R2, AWS S3) with presigned URLs, MIME/size validation, and CDN delivery"
-    },
-    {
-      "name": "blockchain-ingestion-worker",
-      "department": "data-databases-workers",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Background ingestion worker with checkpoints, backfills, retries, and DLQ"
+      "name": "ui-web-component-library",
+      "department": "design-system-ui",
+      "description": "Use when building a shared React component library with Storybook, Tailwind or daisyUI, or fixing its packaging: accessible buttons and forms, dark mode stories, visual regression, exported CSS.",
+      "path": "skills/ui-web-component-library/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "design-tokens-pipeline"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "async-queue-workflow-service",
       "department": "data-databases-workers",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "Durable job and queue orchestration for asynchronous workflows"
+      "description": "Use when moving slow work to background jobs, adding BullMQ, pg-boss or Temporal, retries with backoff and jitter, dead-letter queues and replay, sagas, or fixing lost or duplicate jobs.",
+      "path": "skills/async-queue-workflow-service/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "idempotency-durable-operations"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "smart-contract-polygon",
-      "department": "smart-contracts-networks",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Polygon Solidity/Hardhat contract workspace, tests, deployment, and verification"
+      "name": "blockchain-ingestion-worker",
+      "department": "data-databases-workers",
+      "description": "Use when indexing on-chain events or transactions into a database: block checkpoints, chain reorgs, duplicate or orphaned rows, RPC rate limits, re-ingestion, or a stuck indexer.",
+      "path": "skills/blockchain-ingestion-worker/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "database-migration-safety",
+        "idempotency-durable-operations"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "database-migration-safety",
+      "department": "data-databases-workers",
+      "description": "Use when changing a live schema: adding a required column, renaming or dropping one, backfilling, indexing a big table, rolling back a migration, or stopping resets and seeds from reaching production.",
+      "path": "skills/database-migration-safety/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "brownfield-adoption",
+        "go-service",
+        "python-service"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "idempotency-durable-operations",
+      "department": "data-databases-workers",
+      "description": "Use when retries, double clicks or crashes cause duplicate charges, orders or emails or lost work: idempotency keys, outbox, inbox, fencing leases, crash recovery, resumable batches, durable workflows.",
+      "path": "skills/idempotency-durable-operations/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "mongodb-migrations-seeding",
+      "department": "data-databases-workers",
+      "description": "Use when adding MongoDB migrations, indexes, JSON Schema validators or seed data, baselining an existing database with migrate-mongo, or rolling back a MongoDB migration.",
+      "path": "skills/mongodb-migrations-seeding/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "database-migration-safety"
+      ],
+      "bundles": [
+        "minimal-fullstack-monorepo"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "object-storage-media-pipeline",
+      "department": "data-databases-workers",
+      "description": "Use when adding file or image uploads, presigned URLs, an S3, R2 or Garage bucket, upload size and type validation, bucket CORS or lifecycle rules, or CDN media delivery.",
+      "path": "skills/object-storage-media-pipeline/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "postgresql-migrations-orm",
+      "department": "data-databases-workers",
+      "description": "Use when setting up PostgreSQL with Drizzle or Prisma, generating SQL migrations, baselining an existing database, adding PgBouncer or pooling, concurrent indexes, or seed scripts.",
+      "path": "skills/postgresql-migrations-orm/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "database-migration-safety"
+      ],
+      "bundles": [
+        "go-service",
+        "minimal-fullstack-standalone",
+        "python-service"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "redis-caching-layer",
+      "department": "data-databases-workers",
+      "description": "Use when adding Redis or Valkey caching, cache invalidation, API rate limiting (429), Redis ACLs or eviction settings, or when the app must survive a Redis outage.",
+      "path": "skills/redis-caching-layer/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "smart-contract-base",
       "department": "smart-contracts-networks",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Base L2 Solidity/Hardhat contract workspace, tests, and deployment"
+      "description": "Use when Solidity contracts target Base or Base Sepolia: chain IDs, 200 ms blocks, L1 data fees, finality, Basescan verification. Adds Base facts to smart-contract-evm.",
+      "path": "skills/smart-contract-base/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "smart-contract-evm"
+      ],
+      "bundles": [
+        "evm-contracts"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "smart-contract-evm",
+      "department": "smart-contracts-networks",
+      "description": "Use when writing, testing, auditing, deploying, verifying or upgrading Solidity contracts on any EVM chain with Foundry: shared procedure, reference contract, release gates. Chain facts live in the chain skills.",
+      "path": "skills/smart-contract-evm/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "evm-contracts"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "smart-contract-moonbeam",
       "department": "smart-contracts-networks",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Moonbeam EVM Solidity/Hardhat contract workspace, tests, and deployment"
-    },
-    {
-      "name": "smart-contract-solana",
-      "department": "smart-contracts-networks",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Solana Rust/Anchor program workspace, tests, and program ID management"
+      "description": "Use when a project mentions Moonbeam, Moonriver, Moonbase, GLMR or MOVR contracts. Retirement only: inventory, preserve evidence, migrate elsewhere. The team announced the networks would run until 31 July 2026. No new deployments.",
+      "path": "skills/smart-contract-moonbeam/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "smart-contract-evm"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "smart-contract-polkadot",
       "department": "smart-contracts-networks",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Polkadot/Substrate pallet workspace, tests, and runtime upgrade policy"
+      "description": "Use when building, benchmarking or migrating a FRAME pallet or runtime with polkadot-sdk in Rust: origins, weights, storage migrations, try-runtime. Not for Solidity on Polkadot Hub.",
+      "path": "skills/smart-contract-polkadot/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "blockchain-stablecoin-payments",
-      "department": "modern-blockchain-capabilities",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "USDC-style payment intents, settlement, refunds, and backend reconciliation"
+      "name": "smart-contract-polygon",
+      "department": "smart-contracts-networks",
+      "description": "Use when Solidity contracts target Polygon PoS or Amoy: chain IDs, POL gas fees, finality, Polygonscan verification and leaving Mumbai. Adds Polygon facts to smart-contract-evm.",
+      "path": "skills/smart-contract-polygon/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "smart-contract-evm"
+      ],
+      "bundles": [
+        "evm-contracts"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "blockchain-rwa-tokenization",
-      "department": "modern-blockchain-capabilities",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "RWA asset templates, metadata, compliance hooks, and redemption lifecycle"
-    },
-    {
-      "name": "blockchain-zk-privacy",
-      "department": "modern-blockchain-capabilities",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "ZK proof and credential verification flows and verifier contracts"
+      "name": "smart-contract-solana",
+      "department": "smart-contracts-networks",
+      "description": "Use when building, testing, auditing, deploying or upgrading a Solana program in Rust with Anchor: PDA and account checks, LiteSVM tests, verifiable builds, Squads upgrade authority.",
+      "path": "skills/smart-contract-solana/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "blockchain-account-abstraction",
       "department": "modern-blockchain-capabilities",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "EIP-4337/7702 smart wallets, paymasters, session keys, and social recovery"
-    },
-    {
-      "name": "blockchain-cross-chain-interop",
-      "department": "modern-blockchain-capabilities",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "Chain abstraction, bridge adapters, and cross-chain transaction status"
-    },
-    {
-      "name": "blockchain-modular-rollups",
-      "department": "modern-blockchain-capabilities",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "L1/L2/rollup/appchain architecture and data availability selection"
-    },
-    {
-      "name": "blockchain-restaking-security",
-      "department": "modern-blockchain-capabilities",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "AVS/shared-security health, operator status, and slashing-risk model"
-    },
-    {
-      "name": "blockchain-depin",
-      "department": "modern-blockchain-capabilities",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "Device registration, proof-of-service/location, and reward accounting"
+      "description": "Use when adding smart accounts, gas sponsorship, session keys, passkey wallets or account recovery with ERC-4337 or EIP-7702: EntryPoint choice, paymaster policy, EIP-1271 login.",
+      "path": "skills/blockchain-account-abstraction/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "smart-contract-evm"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "blockchain-ai-agent-wallets",
       "department": "modern-blockchain-capabilities",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "Sandboxed agent wallets, spending limits, human approvals, and audit logs"
+      "description": "Use when an AI agent must pay or hold crypto: spending limits, recipient allowlists, human approval, freeze and unfreeze, replay protection and prompt-injection-safe signing.",
+      "path": "skills/blockchain-ai-agent-wallets/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "smart-contract-evm"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "blockchain-compliance-identity",
       "department": "modern-blockchain-capabilities",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "Wallet ownership proofs, verifiable credentials, KYC/KYB, and sanctions hooks"
+      "description": "Use when adding wallet sign-in (SIWE), KYC or KYB provider webhooks, sanctions screening, travel-rule hooks, credential checks, or a legal sign-off gate to a blockchain product.",
+      "path": "skills/blockchain-compliance-identity/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "docker-compose-local-stack",
-      "department": "infrastructure-deployment",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Local Docker Compose stack (MongoDB, Redis, Jaeger, MailHog, OTEL, Hardhat)"
+      "name": "blockchain-cross-chain-interop",
+      "department": "modern-blockchain-capabilities",
+      "description": "Use when moving tokens or messages between chains or tracking a bridge transfer: route allowlists and caps, CCTP, finality states, stuck transfers, message replay protection.",
+      "path": "skills/blockchain-cross-chain-interop/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "smart-contract-evm"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "nginx-reverse-proxy",
-      "department": "infrastructure-deployment",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "NGINX reverse proxy and edge routing configuration"
+      "name": "blockchain-depin",
+      "department": "modern-blockchain-capabilities",
+      "description": "Use when building a DePIN or IoT reward network: device registration, signed telemetry, replay and spoofing checks, quarantine, and capped per-epoch reward calculation.",
+      "path": "skills/blockchain-depin/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "smart-contract-evm"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "terraform-terragrunt-iac",
-      "department": "infrastructure-deployment",
-      "source": "repo+core",
-      "status": "implemented",
-      "summary": "Cloud-agnostic Terraform & Terragrunt IaC (networking, compute, DB, secrets, TLS, OIDC) adaptable to AWS, GCP, Azure, DigitalOcean, Hetzner, Cloudflare, or VPS"
+      "name": "blockchain-modular-rollups",
+      "department": "modern-blockchain-capabilities",
+      "description": "Use when choosing between an L1, a shared L2 or an own rollup or appchain, comparing data-availability layers, or monitoring an L2 your app depends on.",
+      "path": "skills/blockchain-modular-rollups/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "github-iac-governance",
-      "department": "infrastructure-deployment",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Terraform modules for GitHub repositories, branch protection, environments, and secrets"
+      "name": "blockchain-restaking-security",
+      "department": "modern-blockchain-capabilities",
+      "description": "Use when your app relies on EigenLayer or another restaking or shared-security service and you need to monitor operators, slashable stake, quorum or concentration risk.",
+      "path": "skills/blockchain-restaking-security/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "smart-contract-evm"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "kubernetes-deployment",
-      "department": "infrastructure-deployment",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Cloud-agnostic Kubernetes manifests and deploy/verify/cleanup scripts"
+      "name": "blockchain-rwa-tokenization",
+      "department": "modern-blockchain-capabilities",
+      "description": "Use when tokenizing a real-world asset such as fund shares, debt, real estate or invoices: asset records, document hashes, mint and redemption gates, admin-role checks, ERC-3643.",
+      "path": "skills/blockchain-rwa-tokenization/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "smart-contract-evm",
+        "blockchain-compliance-identity",
+        "blockchain-stablecoin-payments"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "self-managed-vps-cloud",
-      "department": "infrastructure-deployment",
-      "source": "roadmap+core",
-      "status": "implemented",
-      "summary": "Provider-agnostic hardened Linux VPS cloud baseline (Docker Compose, Caddy/Traefik TLS, firewall, encrypted backups on any VPS or bare-metal)"
+      "name": "blockchain-stablecoin-payments",
+      "department": "modern-blockchain-capabilities",
+      "description": "Use when accepting or refunding USDC, EURC or other stablecoin payments: crypto checkout, matching a transfer to an order, confirmations, late or wrong amounts, reconciliation.",
+      "path": "skills/blockchain-stablecoin-payments/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "smart-contract-evm",
+        "blockchain-compliance-identity",
+        "idempotency-durable-operations"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "vercel-web-deployment",
-      "department": "infrastructure-deployment",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Vercel preview and production CI/CD deployment and env wiring"
+      "name": "blockchain-zk-privacy",
+      "department": "modern-blockchain-capabilities",
+      "description": "Use when adding zero-knowledge proofs or private credentials (age, membership, KYC) with Noir or Circom: circuit, Solidity verifier, nullifiers, trusted setup, audit gate, metadata leaks.",
+      "path": "skills/blockchain-zk-privacy/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "smart-contract-evm"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "eas-mobile-deployment",
+      "name": "aws-deployment",
       "department": "infrastructure-deployment",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Expo EAS build/submit profiles and OTA release workflow"
-    },
-    {
-      "name": "cloudflare-web-deployment",
-      "department": "infrastructure-deployment",
-      "source": "core",
-      "status": "implemented",
-      "summary": "Cloudflare Workers with Static Assets and OpenNext (@opennextjs/cloudflare), R2/DO caching, wrangler.jsonc, GitHub Actions, and rollbacks"
-    },
-    {
-      "name": "google-cloud-deployment",
-      "department": "infrastructure-deployment",
-      "source": "core",
-      "status": "implemented",
-      "summary": "Google Cloud Run services/jobs with keyless Workload Identity Federation (WIF), Artifact Registry, Secret Manager, canary splits, and rollbacks"
+      "description": "Use when deploying a container to AWS: ECS Express Mode or an existing ECS Fargate service, keyless GitHub to AWS login (OIDC role), ECR digests, moving off App Runner or Copilot, or rolling back an ECS deployment.",
+      "path": "skills/aws-deployment/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "deployable-service-contract"
+      ],
+      "bundles": [
+        "aws-service"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "azure-deployment",
       "department": "infrastructure-deployment",
-      "source": "core",
-      "status": "implemented",
-      "summary": "Azure Container Apps (ACA) and Static Web Apps with keyless Entra ID OIDC federation, ACR, Key Vault, and revision rollbacks"
+      "description": "Use when deploying a container to Azure Container Apps, setting up keyless GitHub to Azure login (Entra federated credential), shifting revision traffic, rolling back on Azure, or hosting a static site on Static Web Apps.",
+      "path": "skills/azure-deployment/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "deployable-service-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "cloudflare-web-deployment",
+      "department": "infrastructure-deployment",
+      "description": "Use when a web app or static site should run on Cloudflare Workers (including Next.js through OpenNext), or when adding a preview Worker, wrangler config, version rollout or rollback on Cloudflare.",
+      "path": "skills/cloudflare-web-deployment/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "deployable-service-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "cost-budget-alerts",
+      "department": "infrastructure-deployment",
+      "description": "Use when asking what this will cost, setting a cloud budget or spend alert, checking for a surprise bill, estimating cost before creating resources, or finding unused paid resources.",
+      "path": "skills/cost-budget-alerts/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "aws-service"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "deployable-service-contract",
+      "department": "infrastructure-deployment",
+      "description": "Use when writing or fixing a Dockerfile, building a service image, pushing to a registry, promoting the same build from staging to production, or preparing a service for any deploy target.",
+      "path": "skills/deployable-service-contract/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "aws-service",
+        "go-service",
+        "minimal-fullstack-standalone",
+        "python-service",
+        "vps-microservice-cloud"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "dns-domain-cutover",
+      "department": "infrastructure-deployment",
+      "description": "Use when pointing a domain at a new server or provider, moving name servers, switching DNS records, going live on a custom domain, or planning a migration with no downtime and a way back.",
+      "path": "skills/dns-domain-cutover/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "vps-microservice-cloud"
+      ],
+      "lastVerified": null
+    },
+    {
+      "name": "docker-compose-local-stack",
+      "department": "infrastructure-deployment",
+      "description": "Use when setting up or fixing local databases and tools with Docker Compose: Postgres, MongoDB, Redis, tracing, a test mailbox or a local chain for development and integration tests.",
+      "path": "skills/docker-compose-local-stack/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "minimal-fullstack-monorepo",
+        "minimal-fullstack-standalone"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "eas-mobile-deployment",
+      "department": "infrastructure-deployment",
+      "description": "Use when building, submitting or over-the-air updating an Expo or React Native app with EAS: eas.json profiles, TestFlight or Play internal track, EAS Update channels, staged rollout, or undoing a bad mobile update.",
+      "path": "skills/eas-mobile-deployment/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "deployable-service-contract"
+      ],
+      "bundles": [
+        "mobile-app"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "github-iac-governance",
+      "department": "infrastructure-deployment",
+      "description": "Use when protecting a GitHub branch, setting rulesets, required checks, deployment environments or reviewers, managing repository settings as code, or checking which secrets a repository needs.",
+      "path": "skills/github-iac-governance/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "google-cloud-deployment",
+      "department": "infrastructure-deployment",
+      "description": "Use when deploying a container to Google Cloud Run, setting up keyless GitHub to Google Cloud login (Workload Identity Federation), shifting Cloud Run traffic, or rolling back a Cloud Run revision.",
+      "path": "skills/google-cloud-deployment/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "deployable-service-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "kubernetes-deployment",
+      "department": "infrastructure-deployment",
+      "description": "Use when deploying a container to Kubernetes, k3s, EKS, GKE, AKS or DOKS, writing manifests or Kustomize overlays, fixing probes, rollouts, HPA or 502s during deploys, or rolling back.",
+      "path": "skills/kubernetes-deployment/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "deployable-service-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "nginx-reverse-proxy",
+      "department": "infrastructure-deployment",
+      "description": "Use when putting NGINX in front of a web app or API, or fixing its TLS, security headers, rate limits, WebSockets, static caching, 502s after a container restart, or failing nginx -t.",
+      "path": "skills/nginx-reverse-proxy/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "vps-microservice-cloud"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "railway-deployment",
       "department": "infrastructure-deployment",
-      "source": "core",
-      "status": "implemented",
-      "summary": "Railway PaaS deployment with railway.toml, Railpack/Dockerfile, private networking (*.railway.internal), PR preview environments, and CLI CI/CD"
+      "description": "Use when deploying services or databases to Railway, writing .railway/railway.ts, migrating off railway.toml or railway.json, private networking between Railway services, or rolling back a Railway deployment.",
+      "path": "skills/railway-deployment/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "deployable-service-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "self-managed-vps-cloud",
+      "department": "infrastructure-deployment",
+      "description": "Use when setting up, hardening or deploying to your own server or VPS (Hetzner, DigitalOcean, Linode, bare metal): SSH, firewall, Docker, HTTPS, backups, or being afraid of locking yourself out.",
+      "path": "skills/self-managed-vps-cloud/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "deployable-service-contract"
+      ],
+      "bundles": [
+        "vps-microservice-cloud"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "supabase-deployment",
       "department": "infrastructure-deployment",
-      "source": "core",
-      "status": "implemented",
-      "summary": "Supabase migrations, RLS, Deno Edge Functions, TypeScript typegen, and GitHub Actions CI/CD for both Supabase Cloud and Self-Hosted Docker"
+      "description": "Use when shipping Supabase changes: SQL migrations, row level security, Edge Functions or generated types to Supabase Cloud or a self-hosted stack, or when the dashboard and the migration files have drifted apart.",
+      "path": "skills/supabase-deployment/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "deployable-service-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "opentelemetry-jaeger-tracing",
-      "department": "observability-security",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "OTEL Collector + Jaeger distributed tracing and W3C trace propagation"
+      "name": "terraform-terragrunt-iac",
+      "department": "infrastructure-deployment",
+      "description": "Use when creating or changing cloud infrastructure as code with Terraform, OpenTofu or Terragrunt: modules, remote state and locking, plans, applies, drift, imports, or a failed or risky apply.",
+      "path": "skills/terraform-terragrunt-iac/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "deployable-service-contract"
+      ],
+      "bundles": [
+        "aws-service",
+        "vps-microservice-cloud"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "prometheus-metrics-alerting",
-      "department": "observability-security",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Prometheus metrics, /health/ready endpoints, dashboards, and alert runbooks"
-    },
-    {
-      "name": "security-hardening-jwt-auth",
-      "department": "observability-security",
-      "source": "repo+roadmap",
-      "status": "implemented",
-      "summary": "JWKS/asymmetric JWT rotation, CORS/security headers, CodeQL, and secret scanning"
-    },
-    {
-      "name": "env-secrets-management",
-      "department": "observability-security",
-      "source": "roadmap+core",
-      "status": "implemented",
-      "summary": "Strict runtime env validation (Zod/TypeBox), .env.example contracts, and provider-agnostic secret adapters (SOPS/age, Vault, Secrets Manager)"
-    },
-    {
-      "name": "backup-restore-disaster-recovery",
-      "department": "observability-security",
-      "source": "roadmap+core",
-      "status": "implemented",
-      "summary": "Automated encrypted off-host DB/volume backups (restic/S3/R2), restore drills, and incident response runbooks"
+      "name": "vercel-web-deployment",
+      "department": "infrastructure-deployment",
+      "description": "Use when a web app should go live on Vercel: preview links for pull requests, approved production releases, promote or roll back a Vercel deployment, or replace Vercel Git auto-deploy with gated GitHub Actions.",
+      "path": "skills/vercel-web-deployment/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "deployable-service-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "audit-logging-rbac-service",
       "department": "observability-security",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "Immutable audit logs, RBAC/ABAC authorization, and multi-tenant org model"
+      "description": "Use when adding roles and permissions, tenant isolation, PostgreSQL row-level security, IDOR/BOLA fixes, or an append-only tamper-evident audit log with retention.",
+      "path": "skills/audit-logging-rbac-service/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "playwright-web-e2e",
-      "department": "qa-testing-cicd",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Playwright end-to-end test suite and Dockerized test runner"
+      "name": "backup-restore-disaster-recovery",
+      "department": "observability-security",
+      "description": "Use when setting up or checking database or volume backups, testing a restore, pruning old backups, defining RPO/RTO, writing a disaster-recovery runbook, or recovering lost data.",
+      "path": "skills/backup-restore-disaster-recovery/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "aws-service",
+        "vps-microservice-cloud"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "jest-unit-integration-testing",
-      "department": "qa-testing-cicd",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Jest unit, integration, and API/gateway parity test suites"
+      "name": "dynamic-security-testing",
+      "department": "observability-security",
+      "description": "Use when scanning a running web app or API for vulnerabilities with OWASP ZAP, fuzzing an OpenAPI service, checking authorization between users, or preparing for a penetration test.",
+      "path": "skills/dynamic-security-testing/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
-      "name": "load-performance-testing",
+      "name": "env-secrets-management",
+      "department": "observability-security",
+      "description": "Use when adding or validating environment variables, fixing .env.example drift, storing or rotating secrets, setting up SOPS/age, Vault or a cloud secret store, or when a secret may have been committed.",
+      "path": "skills/env-secrets-management/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "aws-service",
+        "brownfield-adoption",
+        "go-service",
+        "minimal-fullstack-standalone",
+        "python-service",
+        "vps-microservice-cloud"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "error-monitoring",
+      "department": "observability-security",
+      "description": "Use when adding or fixing crash and exception reporting (Sentry, GlitchTip or similar): releases, source maps, alerts, noise and personal-data scrubbing.",
+      "path": "skills/error-monitoring/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "aws-service",
+        "mobile-app",
+        "python-service"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "log-aggregation",
+      "department": "observability-security",
+      "description": "Use when setting up central logs, structured JSON logging, Loki or Alloy, log retention, redacting secrets from logs, or finding one request across services by request or trace ID.",
+      "path": "skills/log-aggregation/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "vps-microservice-cloud"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "opentelemetry-jaeger-tracing",
+      "department": "observability-security",
+      "description": "Use when adding distributed tracing, OpenTelemetry instrumentation, an OTLP collector or Jaeger, propagating traceparent through gateways and queues, or when spans are missing or disconnected.",
+      "path": "skills/opentelemetry-jaeger-tracing/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "go-service"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "prometheus-metrics-alerting",
+      "department": "observability-security",
+      "description": "Use when adding metrics, health probes, Prometheus scraping, Grafana dashboards, SLO or burn-rate alerts, Alertmanager routing or alert runbooks, or when alerts are noisy or missing.",
+      "path": "skills/prometheus-metrics-alerting/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "vps-microservice-cloud"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "security-hardening-jwt-auth",
+      "department": "observability-security",
+      "description": "Use when verifying JWTs, adding JWKS or refresh-token rotation, moving off HS256 or a shared JWT_SECRET, or fixing CORS, cookies, CSRF, security headers, login rate limits or CodeQL scanning.",
+      "path": "skills/security-hardening-jwt-auth/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "supply-chain-security",
+      "department": "observability-security",
+      "description": "Use when checking dependencies for vulnerabilities, adding or updating a package safely, pinning actions and images, producing an SBOM, signing or attesting builds, or reacting to a compromised package.",
+      "path": "skills/supply-chain-security/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "deployable-service-contract"
+      ],
+      "bundles": [
+        "evm-contracts"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "threat-modeling",
+      "department": "observability-security",
+      "description": "Use when designing or changing something security-sensitive (auth, payments, uploads, webhooks, multi-tenancy, AI agents) and you need a threat model, abuse cases or security requirements.",
+      "path": "skills/threat-modeling/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "evm-contracts",
+        "minimal-fullstack-standalone"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "accessibility-testing",
       "department": "qa-testing-cicd",
-      "source": "core",
-      "status": "implemented",
-      "summary": "k6 and Artillery load, stress, and latency benchmarking for APIs, gateways, and VPS sizing"
+      "description": "Use when checking or fixing accessibility: WCAG 2.2 AA, axe violations, keyboard traps, focus, screen readers (VoiceOver, TalkBack), contrast, zoom and text size, on web or mobile.",
+      "path": "skills/accessibility-testing/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "mobile-app"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "contract-testing",
+      "department": "qa-testing-cicd",
+      "description": "Use when one service's change can break another: API or client changes, consumer-driven contracts with Pact, checking a gateway against the API behind it, or proving a rewrite matches the old service.",
+      "path": "skills/contract-testing/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "jest-unit-integration-testing"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "flaky-test-management",
+      "department": "qa-testing-cicd",
+      "description": "Use when a test passes sometimes and fails sometimes, CI needs re-runs to go green, someone wants to skip, retry or quarantine a test, or to measure and fix unstable tests.",
+      "path": "skills/flaky-test-management/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "brownfield-adoption"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "github-actions-ci-cd",
       "department": "qa-testing-cicd",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Affected CI, Docker image builds, DB migration, and smart-contract deploy workflows"
+      "description": "Use when setting up, speeding up, securing or fixing GitHub Actions: pull request checks, required status checks, workflow permissions, action pinning, or a CI job that hangs or fails.",
+      "path": "skills/github-actions-ci-cd/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "aws-service",
+        "brownfield-adoption",
+        "evm-contracts",
+        "go-service",
+        "minimal-fullstack-standalone",
+        "python-service",
+        "vps-microservice-cloud"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "go-quality-testing",
+      "department": "qa-testing-cicd",
+      "description": "Use when setting up or fixing Go tests, golangci-lint, race detection, coverage, fuzzing, govulncheck or testcontainers, or adding a Go check to CI.",
+      "path": "skills/go-quality-testing/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [
+        "go-service"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "jest-unit-integration-testing",
+      "department": "qa-testing-cicd",
+      "description": "Use when adding, fixing or reviewing unit or integration tests in a JavaScript/TypeScript project, setting up Vitest or Jest, test databases, coverage limits, or when tests look weak, skipped or assertion-free.",
+      "path": "skills/jest-unit-integration-testing/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "repository-hygiene"
+      ],
+      "bundles": [
+        "minimal-fullstack-standalone",
+        "node-ts-quality"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "load-performance-testing",
+      "department": "qa-testing-cicd",
+      "description": "Use when asked how much traffic a service can take, whether it is fast enough, to size a server, find a slow endpoint under load, check for leaks, or turn latency targets into a k6 test.",
+      "path": "skills/load-performance-testing/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "playwright-web-e2e",
+      "department": "qa-testing-cicd",
+      "description": "Use when a web app needs browser end-to-end tests, a post-deploy smoke test, sign-in reuse in tests, or when existing Playwright or Cypress tests are slow, brittle or failing in CI.",
+      "path": "skills/playwright-web-e2e/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "jest-unit-integration-testing"
+      ],
+      "bundles": [
+        "minimal-fullstack-standalone"
+      ],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "python-quality-testing",
+      "department": "qa-testing-cicd",
+      "description": "Use when setting up or fixing Python tests, linting, type checks or coverage: pytest, Ruff, mypy, pip-audit, uv, testcontainers, async fixtures, or a Python check in CI.",
+      "path": "skills/python-quality-testing/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "repository-hygiene"
+      ],
+      "bundles": [
+        "python-service"
+      ],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "release-versioning-publishing",
       "department": "qa-testing-cicd",
-      "source": "repo+roadmap",
-      "status": "implemented",
-      "summary": "Changesets/semantic release, package provenance, and install verification"
+      "description": "Use when choosing a version number, writing a changelog, tagging, publishing a package to npm or another registry, setting up trusted publishing, or recovering from a bad release.",
+      "path": "skills/release-versioning-publishing/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "github-actions-ci-cd",
+        "deployable-service-contract"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "ai-agent-github-workflows",
       "department": "ai-agent-platform-services",
-      "source": "repo",
-      "status": "implemented",
-      "summary": "Spec-to-PR, PR-review-fix, PR-agent, and automerge GitHub Actions workflows"
-    },
-    {
-      "name": "notifications-email-service",
-      "department": "ai-agent-platform-services",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "Asynchronous email, push, and in-app notification delivery service"
+      "description": "Use when an AI agent should turn GitHub issues into pull requests, fix review comments, review diffs or merge with guards in Actions, or when existing agent workflows need a security check.",
+      "path": "skills/ai-agent-github-workflows/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "github-app-agent-sandboxing"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "billing-payments-service",
       "department": "ai-agent-platform-services",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "SaaS billing and payments domain service"
+      "description": "Use when adding subscriptions, hosted checkout, Stripe, Paddle or Lemon Squeezy webhooks, refunds, disputes, entitlements or a double-entry money ledger.",
+      "path": "skills/billing-payments-service/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "idempotency-durable-operations"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "github-app-agent-sandboxing",
+      "department": "ai-agent-platform-services",
+      "description": "Use when an agent or bot needs its own GitHub identity and token, or must run untrusted tasks in a container with no network, no secrets and a spending limit.",
+      "path": "skills/github-app-agent-sandboxing/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "notifications-email-service",
+      "department": "ai-agent-platform-services",
+      "description": "Use when the app must send email, push or in-app notifications, handle bounces, complaints, unsubscribe and preferences, or stop double sends.",
+      "path": "skills/notifications-email-service/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "idempotency-durable-operations"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     },
     {
       "name": "search-analytics-feature-flags",
       "department": "ai-agent-platform-services",
-      "source": "roadmap",
-      "status": "implemented",
-      "summary": "Search service, analytics event pipeline, and feature flag integration"
+      "description": "Use when adding full-text search, reindexing without downtime, product analytics with consent, or feature flags, kill switches and gradual rollouts.",
+      "path": "skills/search-analytics-feature-flags/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns"
+      ],
+      "bundles": [],
+      "lastVerified": "2026-11-29"
     }
   ]
 }

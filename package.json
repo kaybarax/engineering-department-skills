@@ -1,0 +1,16 @@
+{
+  "name": "engineering-department-skills",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Kevin Barasa",
+  "description": "Agent Skills for a software engineering department: process, build, deploy and operate.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "validate": "bash scripts/validate-skills.sh",
+    "sync": "node scripts/sync-working-rules.mjs && node scripts/sync-license.mjs && node scripts/build-catalog.mjs",
+    "check": "node scripts/sync-working-rules.mjs --check && node scripts/sync-license.mjs --check && node scripts/build-catalog.mjs --check && bash scripts/validate-skills.sh",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

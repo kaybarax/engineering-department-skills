@@ -1,8 +1,7 @@
 {
-  "name": "minimal-fullstack",
-  "description": "Minimal full-stack engineering setup: monorepo, Node/TS quality tooling, Next.js web, Elysia gateway, NestJS API, MongoDB, and local Docker Compose.",
+  "name": "minimal-fullstack-monorepo",
+  "description": "Turborepo monorepo full-stack: Next.js web, Elysia gateway, NestJS API with MongoDB, quality tooling and local Compose stack.",
   "skills": [
-    "software-engineering-architecture-patterns",
     "turborepo-monorepo-bootstrap",
     "eslint-typescript-setup",
     "prettier-formatting-setup",

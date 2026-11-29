@@ -1,0 +1,14 @@
+{
+  "name": "go-service",
+  "description": "Standalone Go service: scaffold, quality and tests, SQL migrations, image, CI and tracing.",
+  "skills": [
+    "go-service-bootstrap",
+    "go-quality-testing",
+    "postgresql-migrations-orm",
+    "database-migration-safety",
+    "env-secrets-management",
+    "deployable-service-contract",
+    "github-actions-ci-cd",
+    "opentelemetry-jaeger-tracing"
+  ]
+}

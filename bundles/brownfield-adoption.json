@@ -1,0 +1,19 @@
+{
+  "name": "brownfield-adoption",
+  "description": "Adopt an existing project safely: orchestrator, discovery and baseline, test-first, debugging, review, hygiene, pinned toolchain, secrets, CI, migration safety and docs. Uses about half of the listing budget; add stack skills one by one.",
+  "skills": [
+    "engineering-department-orchestrator",
+    "everyday-change-workflow",
+    "test-first-development",
+    "systematic-debugging-workflow",
+    "code-review-workflow",
+    "completion-verification",
+    "repository-hygiene",
+    "toolchain-version-pinning",
+    "env-secrets-management",
+    "github-actions-ci-cd",
+    "database-migration-safety",
+    "flaky-test-management",
+    "engineering-docs-adr-runbooks"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "minimal-fullstack-standalone",
+  "description": "Standalone full-stack: Next.js web, one NestJS API with PostgreSQL, hygiene, lint, format, types, unit and end-to-end tests, threat model, ADRs, local Compose stack and CI. No monorepo. With core-process it uses most of the listing budget.",
+  "skills": [
+    "threat-modeling",
+    "repository-hygiene",
+    "toolchain-version-pinning",
+    "nextjs-web-bootstrap",
+    "nestjs-api-bootstrap",
+    "postgresql-migrations-orm",
+    "typescript-strict-config",
+    "eslint-typescript-setup",
+    "prettier-formatting-setup",
+    "jest-unit-integration-testing",
+    "env-secrets-management",
+    "docker-compose-local-stack",
+    "deployable-service-contract",
+    "github-actions-ci-cd",
+    "playwright-web-e2e",
+    "engineering-docs-adr-runbooks"
+  ]
+}

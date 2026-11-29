@@ -1,0 +1,14 @@
+{
+  "name": "python-service",
+  "description": "Standalone FastAPI service: scaffold, quality and tests, SQL migrations, image, CI and error monitoring.",
+  "skills": [
+    "python-fastapi-pydantic-bootstrap",
+    "python-quality-testing",
+    "postgresql-migrations-orm",
+    "database-migration-safety",
+    "env-secrets-management",
+    "deployable-service-contract",
+    "github-actions-ci-cd",
+    "error-monitoring"
+  ]
+}

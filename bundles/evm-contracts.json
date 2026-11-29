@@ -1,0 +1,12 @@
+{
+  "name": "evm-contracts",
+  "description": "Solidity contracts on EVM networks: shared EVM practice, Base and Polygon deployment, threat model and supply-chain checks.",
+  "skills": [
+    "smart-contract-evm",
+    "smart-contract-base",
+    "smart-contract-polygon",
+    "threat-modeling",
+    "supply-chain-security",
+    "github-actions-ci-cd"
+  ]
+}

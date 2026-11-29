@@ -1,0 +1,15 @@
+{
+  "name": "aws-service",
+  "description": "One service on AWS: image, infrastructure as code, deployment, secrets, cost alerts, monitoring and incident response.",
+  "skills": [
+    "aws-deployment",
+    "deployable-service-contract",
+    "terraform-terragrunt-iac",
+    "env-secrets-management",
+    "github-actions-ci-cd",
+    "cost-budget-alerts",
+    "error-monitoring",
+    "backup-restore-disaster-recovery",
+    "incident-response-postmortem"
+  ]
+}

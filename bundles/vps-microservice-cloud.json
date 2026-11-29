@@ -1,22 +1,17 @@
 {
   "name": "vps-microservice-cloud",
-  "description": "Build and orchestrate fully decoupled, standalone microservices on your own VPS cloud without a monorepo.",
+  "description": "Independent services on your own VPS: edge, infrastructure as code, secrets, backups, metrics, logs and DNS cutover.",
   "skills": [
-    "engineering-department-orchestrator",
-    "software-engineering-architecture-patterns",
     "polyrepo-service-orchestration",
     "self-managed-vps-cloud",
+    "deployable-service-contract",
     "terraform-terragrunt-iac",
-    "elysia-api-gateway-bootstrap",
-    "nestjs-api-bootstrap",
-    "bun-elysia-api-bootstrap",
-    "nextjs-web-bootstrap",
-    "mongodb-migrations-seeding",
-    "redis-caching-layer",
     "nginx-reverse-proxy",
     "env-secrets-management",
+    "github-actions-ci-cd",
     "backup-restore-disaster-recovery",
-    "opentelemetry-jaeger-tracing",
-    "prometheus-metrics-alerting"
+    "prometheus-metrics-alerting",
+    "log-aggregation",
+    "dns-domain-cutover"
   ]
 }

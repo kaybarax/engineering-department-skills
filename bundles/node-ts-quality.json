@@ -1,12 +1,14 @@
 {
   "name": "node-ts-quality",
-  "description": "Core linting, formatting, strict TypeScript, and Git hook quality tooling for any Node.js, TypeScript, or React project.",
+  "description": "Linting, formatting, strict TypeScript, unit tests and Git hooks for any Node.js or TypeScript project.",
   "skills": [
-    "software-engineering-architecture-patterns",
+    "repository-hygiene",
+    "toolchain-version-pinning",
     "eslint-typescript-setup",
     "prettier-formatting-setup",
     "typescript-strict-config",
     "husky-security-hooks",
+    "jest-unit-integration-testing",
     "shellcheck-script-linting"
   ]
 }

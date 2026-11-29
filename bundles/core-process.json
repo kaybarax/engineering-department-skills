@@ -1,0 +1,15 @@
+{
+  "name": "core-process",
+  "description": "Process skills for any project: orchestrator, spec, plan, test-first, debugging, review, completion checks and multi-agent work.",
+  "skills": [
+    "engineering-department-orchestrator",
+    "requirements-intake-and-spec",
+    "implementation-planning",
+    "test-first-development",
+    "systematic-debugging-workflow",
+    "code-review-workflow",
+    "completion-verification",
+    "everyday-change-workflow",
+    "multi-agent-coordination"
+  ]
+}

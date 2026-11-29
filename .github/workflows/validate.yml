@@ -1,0 +1,40 @@
+name: validate
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["20", "24"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Working rules in sync
+        run: node scripts/sync-working-rules.mjs --check
+      - name: Licence and attribution in sync
+        run: node scripts/sync-license.mjs --check
+      - name: Validate skills, bundles and catalogue
+        run: ./scripts/validate-skills.sh
+      - name: Test the tooling
+        run: node --test tests/*.test.mjs
+      - name: Lint the entry points
+        run: shellcheck scripts/*.sh

@@ -1,0 +1,15 @@
+{
+  "name": "engineering-department",
+  "description": "Agent Skills for a software engineering department: process, build, deploy and operate, for new and existing projects.",
+  "owner": {
+    "name": "Kevin Barasa"
+  },
+  "plugins": [
+    {
+      "name": "engineering-department-skills",
+      "source": "./",
+      "description": "Agent Skills for a software engineering department: process, build, deploy and operate, for new and existing projects.",
+      "category": "engineering"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "mobile-app",
+  "description": "Expo mobile app: scaffold, components, signing, EAS builds, accessibility, translations and error monitoring.",
+  "skills": [
+    "react-native-expo-bootstrap",
+    "ui-mobile-component-library",
+    "mobile-release-signing",
+    "eas-mobile-deployment",
+    "accessibility-testing",
+    "internationalization",
+    "error-monitoring"
+  ]
+}
