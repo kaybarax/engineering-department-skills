@@ -1,7 +1,21 @@
+// The only module that reads the environment. `bun src/config.ts --print-keys` lists the keys for check-env-example.sh
+// (env-secrets-management).
 import { AUTH_PATHS, AUTH_PUBLIC_PATHS, authCookieName } from './auth/auth-contract.js';
+import { LOG_LEVELS, type LogLevel } from './log.js';
+
+/** Reading a variable that is not listed here is a type error, so the list stays complete. */
+const ENV_KEYS = [
+  'PORT', 'HOST', 'CORS_ALLOWED_ORIGINS', 'AUTH_ISSUER', 'AUTH_AUDIENCE', 'AUTH_JWKS_URL', 'AUTH_COOKIE_NAME', 'PRIMARY_API_URL', 'GATEWAY_ROUTES',
+  'GATEWAY_PUBLIC_PATHS', 'CANARY_API_URL', 'CANARY_WEIGHT', 'CANARY_FALLBACK_ENABLED', 'CANARY_HEADER_ENABLED', 'TRUSTED_PROXY_HOPS',
+  'UPSTREAM_TIMEOUT_MS', 'UPSTREAM_RETRIES', 'MAX_BODY_BYTES', 'RATE_LIMIT_MAX', 'RATE_LIMIT_WINDOW_MS', 'LOG_LEVEL', 'OTEL_SERVICE_NAME',
+] as const;
+type EnvKey = (typeof ENV_KEYS)[number];
 
 export interface GatewayConfig {
   port: number;
+  host: string;
+  service: string;
+  logLevel: LogLevel;
   corsOrigins: string[];
   /** Longest prefix first; the last entry is always `/api/v1` -> primary. */
   routes: { prefix: string; url: string }[];
@@ -20,12 +34,12 @@ export interface GatewayConfig {
 export const matchesPath = (pattern: string, path: string): boolean =>
   path === pattern || (pattern.endsWith('/*') && path.startsWith(pattern.slice(0, -1)));
 
-type Env = Record<string, string | undefined>;
+type Env = { [K in EnvKey]?: string | undefined };
 
 const list = (value: string | undefined): string[] =>
   (value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
-function integer(env: Env, name: string, fallback: number, min: number, max: number): number {
+function integer(env: Env, name: EnvKey, fallback: number, min: number, max: number): number {
   const raw = env[name];
   const value = raw === undefined || raw === '' ? fallback : Number(raw);
   if (!Number.isInteger(value) || value < min || value > max) {
@@ -34,7 +48,7 @@ function integer(env: Env, name: string, fallback: number, min: number, max: num
   return value;
 }
 
-function baseUrl(name: string, value: string | undefined): string {
+function baseUrl(name: EnvKey, value: string | undefined): string {
   const url = new URL(value || fail(`${name} is required`));
   if (!['http:', 'https:'].includes(url.protocol)) fail(`${name} must be http or https`);
   return url.href.replace(/\/$/, '');
@@ -44,7 +58,8 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
-export function loadConfig(env: Env): GatewayConfig {
+export function loadConfig(source: Record<string, string | undefined>): GatewayConfig {
+  const env = source as Env;
   const primary = baseUrl('PRIMARY_API_URL', env['PRIMARY_API_URL']);
   const extra = list(env['GATEWAY_ROUTES']).map((entry) => {
     const [prefix, url] = entry.split('=');
@@ -66,8 +81,12 @@ export function loadConfig(env: Env): GatewayConfig {
   if (origins.includes('*')) fail('CORS_ALLOWED_ORIGINS must list origins, not *');
   const publicPaths = list(env['GATEWAY_PUBLIC_PATHS']);
   if (publicPaths.some((p) => matchesPath(p, AUTH_PATHS.me))) fail(`GATEWAY_PUBLIC_PATHS must not cover ${AUTH_PATHS.me}`);
+  const logLevel = LOG_LEVELS.find((l) => l === (env['LOG_LEVEL'] || 'info')) ?? fail(`LOG_LEVEL must be one of ${LOG_LEVELS.join(', ')}`);
   return {
     port: integer(env, 'PORT', 4000, 0, 65535),
+    host: env['HOST'] || '127.0.0.1',
+    service: env['OTEL_SERVICE_NAME'] || fail('OTEL_SERVICE_NAME is required'),
+    logLevel,
     corsOrigins: origins,
     routes: [...extra.sort((a, b) => b.prefix.length - a.prefix.length), { prefix: '/api/v1', url: primary }],
     canary,
@@ -83,3 +102,5 @@ export function loadConfig(env: Env): GatewayConfig {
     authCookie: authCookieName(env),
   };
 }
+
+if (import.meta.main && process.argv.includes('--print-keys')) console.log(ENV_KEYS.join('\n'));

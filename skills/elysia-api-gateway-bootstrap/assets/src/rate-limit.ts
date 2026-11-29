@@ -13,7 +13,7 @@ export class MemoryRateLimiter implements RateLimiter {
     private readonly maxKeys = 50_000,
   ) {}
 
-  async hit(key: string): Promise<number> {
+  hit(key: string): Promise<number> {
     const now = Date.now();
     let window = this.windows.get(key);
     if (!window || window.resetAt <= now) {
@@ -22,7 +22,7 @@ export class MemoryRateLimiter implements RateLimiter {
       this.windows.set(key, window);
     }
     window.count += 1;
-    return window.count > this.max ? Math.ceil((window.resetAt - now) / 1000) : 0;
+    return Promise.resolve(window.count > this.max ? Math.ceil((window.resetAt - now) / 1000) : 0);
   }
 
   private evict(now: number): void {

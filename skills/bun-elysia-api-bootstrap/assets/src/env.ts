@@ -1,5 +1,7 @@
-import { t, type Static } from 'elysia';
+// The only module that reads the environment. `bun src/env.ts --print-keys` lists the keys for check-env-example.sh
+// (env-secrets-management).
 import { Value } from '@sinclair/typebox/value';
+import { t, type Static } from 'elysia';
 
 const Schema = t.Object({
   APP_ENV: t.Union([t.Literal('local'), t.Literal('test'), t.Literal('staging'), t.Literal('production')]),
@@ -10,6 +12,8 @@ const Schema = t.Object({
   AUTH_AUDIENCE: t.String({ minLength: 1 }),
   AUTH_JWKS_URL: t.String({ minLength: 1 }),
   OPENAPI_ENABLED: t.Boolean({ default: false }),
+  LOG_LEVEL: t.Union([t.Literal('debug'), t.Literal('info'), t.Literal('warn'), t.Literal('error')], { default: 'info' }),
+  OTEL_SERVICE_NAME: t.String({ minLength: 1 }),
 });
 export type AppEnv = Static<typeof Schema>;
 
@@ -21,3 +25,5 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnv {
   if (bad.length > 0) throw new Error(`Invalid environment: ${bad.join('; ')}`);
   return Value.Decode(Schema, candidate);
 }
+
+if (import.meta.main && process.argv.includes('--print-keys')) console.log(Object.keys(Schema.properties).join('\n'));

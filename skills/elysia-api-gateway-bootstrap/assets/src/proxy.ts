@@ -49,7 +49,7 @@ async function once(config: GatewayConfig, target: string, request: ProxyRequest
       decompress: false,
       signal,
     });
-  } catch (cause) {
+  } catch {
     if (controller.signal.aborted) throw new GatewayError(504, 'UPSTREAM_TIMEOUT', 'Upstream did not answer in time');
     throw new GatewayError(502, 'UPSTREAM_UNREACHABLE', 'Upstream is not reachable');
   } finally {

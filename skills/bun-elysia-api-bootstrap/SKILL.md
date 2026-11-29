@@ -69,9 +69,10 @@ Tested with Bun 1.3.14, Elysia 1.4.32, `@elysiajs/openapi` 1.4.17, `@sinclair/ty
    - `t.Integer()` and `t.Numeric()` turn the string `"1"` into a number in a JSON body; `t.Number()` does not. For a strict integer use `t.Number({ multipleOf: 1 })`.
    - Query and path values are always converted.
 5. Rate limiting belongs at the gateway; if this service is public, reuse the gateway's `RateLimiter`.
-6. Tracing: `opentelemetry-jaeger-tracing`; `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL without `/v1/traces`.
-7. Image: `deployable-service-contract`. Set `HOST=0.0.0.0` in the container.
-8. Add `scripts/verify.d/20-<name>.sh` running `bun install --frozen-lockfile && bun run typecheck && bun test`.
+6. Logs: `src/log.ts` writes the contract line and redacts nothing. If the service logs more than the shipped fields, put the port of `structured-logging-pino-winston` behind the same `log`.
+7. `bun src/env.ts --print-keys` feeds `check-env-example.sh` (`env-secrets-management`); list `OTEL_EXPORTER_OTLP_ENDPOINT`, which the SDK reads itself, in `scripts/env-external-keys.txt`. Tracing: `opentelemetry-jaeger-tracing`; `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL without `/v1/traces`.
+8. Image: `deployable-service-contract`. Set `HOST=0.0.0.0` in the container.
+9. Add `scripts/verify.d/20-<name>.sh` running `bun install --frozen-lockfile && bun run typecheck && bun test`.
 
 ### Brownfield Path
 
@@ -87,7 +88,7 @@ Day to day: a new route needs a schema, a 401 test, a 422 test and a happy path.
 
 ## Owned Files & Environment Contract
 
-`src/{app,env,errors,index}.ts`, `src/plugins/*`, `src/auth/*`, `test/app.test.ts`, `package.json` (missing keys only), `tsconfig.json`. `.env.example` block:
+`src/{app,env,errors,index,log}.ts`, `src/plugins/*`, `src/auth/*`, `test/app.test.ts`, `package.json` (missing keys only), `tsconfig.json`. `.env.example` block:
 ```dotenv
 # >>> bun-elysia-api-bootstrap
 APP_ENV=local
@@ -98,6 +99,7 @@ AUTH_ISSUER=
 AUTH_AUDIENCE=
 AUTH_JWKS_URL=
 OPENAPI_ENABLED=true
+LOG_LEVEL=info
 OTEL_SERVICE_NAME=bun-elysia-api
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
 # <<< bun-elysia-api-bootstrap

@@ -1,5 +1,7 @@
 import { Elysia } from 'elysia';
+
 import { AppError } from '../errors.js';
+import type { Log } from '../log.js';
 
 const ids = new WeakMap<Request, string>();
 
@@ -26,8 +28,6 @@ function toAppError(code: string | number, error: unknown): AppError {
   return new AppError(500, 'INTERNAL', 'Internal error');
 }
 
-type Log = (entry: Record<string, unknown>) => void;
-
 // `as: 'global'` is required: hooks of a plugin are local to it by default and would miss every other route.
 export const requestContext = (log: Log) =>
   new Elysia({ name: 'request-context' })
@@ -37,7 +37,7 @@ export const requestContext = (log: Log) =>
     .onError({ as: 'global' }, ({ code, error, request, set }) => {
       const known = toAppError(code, error);
       const requestId = requestIdOf(request);
-      if (known.status >= 500) log({ level: 'error', requestId, error: error instanceof Error ? error.stack : String(error) });
+      if (known.status >= 500) log({ level: 'error', msg: 'unhandled error', requestId, error: error instanceof Error ? error.stack : `thrown ${typeof error}` });
       set.status = known.status;
       Object.assign(set.headers, known.headers, { 'x-request-id': requestId });
       return {
