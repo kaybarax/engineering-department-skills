@@ -10,7 +10,8 @@
 # of the request object; computed names such as req[name]; a schema that is too loose; whether parse or validate is a validator; a
 # destructured value that is parsed and also used raw.
 # It does not know JavaScript: JSX text that holds a quote, a backtick, // or /* can hide the code after it (a quote up to the end
-# of its line). A comment or template that never ends is reported. "return res.json()" counts as reading a fetch response.
+# of its line). A comment or template that never ends is reported. A line above 20,000 characters is not read and is listed as
+# SKIPPED, which counts as a finding: check it by hand. *.min.js, *.min.mjs and *.min.cjs are left out. "return res.json()" counts as reading a fetch response.
 # So it finds work; it is not a gate. The gate is the test of each route.
 set -euo pipefail
 
@@ -23,7 +24,8 @@ files="$(mktemp)"
 trap 'rm -f "${files}"' EXIT
 find "$@" \( -name node_modules -o -name dist -o -name build -o -name coverage -o -name .next -o -name .git \) -prune -o \
   -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.mts' -o -name '*.cts' -o -name '*.js' -o -name '*.jsx' -o -name '*.mjs' -o -name '*.cjs' \) \
-  ! -name '*.test.*' ! -name '*.spec.*' ! -name '*.d.ts' -print0 >"${files}"
+  ! -name '*.test.*' ! -name '*.spec.*' ! -name '*.d.ts' \
+  ! -name '*.min.js' ! -name '*.min.mjs' ! -name '*.min.cjs' -print0 >"${files}"
 [[ -s "${files}" ]] || { echo "FAIL: no source files in $*" >&2; exit 2; }
 
 code=0
@@ -78,39 +80,45 @@ xargs -0 awk '
     sub(/[ \t]+$/, "", text)
     return text ~ (validators "$") && text !~ (decoders "$")
   }
-  # True when a "/" after this text starts a regular expression and not a division.
+  # The last code before this place: the calls look no further back.
+  function recent() { return length(out) < 400 ? before out : substr(out, length(out) - 399) }
+  # True when a "/" after this text starts a regular expression and not a division. After ")" only an if, while, for or with tells.
   function startsRegex(text) {
+    if (afterCondition) return 1
     sub(/[ \t]+$/, "", text)
     return text == "" || text ~ /([(,=:[!&|?{};+*%~^-]|=>|(^|[^A-Za-z0-9_$])(return|typeof|case|in|of))$/
   }
-  function regexLength(text,   i, c, class) {
-    for (i = 2; i <= length(text); i++) {
-      c = substr(text, i, 1)
+  # Both return the length of what starts at this character of the line.
+  function regexLength(from, last,   i, c, class) {
+    for (i = from + 1; i <= last; i++) {
+      c = chars[i]
       if (c == "\\") i++
       else if (c == "[") class = 1
       else if (c == "]") class = 0
-      else if (c == "/" && !class) return i
+      else if (c == "/" && !class) return i - from + 1
     }
     return 0
   }
-  function stringLength(text, quote,   i, c) {
-    for (i = 2; i <= length(text); i++) {
-      c = substr(text, i, 1)
+  function stringLength(from, last, quote,   i, c) {
+    for (i = from + 1; i <= last; i++) {
+      c = chars[i]
       if (c == "\\") i++
-      else if (c == quote) return i
+      else if (c == quote) return i - from + 1
     }
-    return length(text)
+    return last - from + 1
   }
   function emit(c,   i) {
     out = out c
+    if (c !~ /^[ \t]*$/) { afterCondition = closedCondition; closedCondition = 0 }
     if (capturing) captured = captured c
     for (i = 1; i <= length(c); i++) { inside[++width] = calls; within[width] = route[depth] }
   }
   function open(c,   text) {
-    text = before out
+    text = recent()
     sub(/[ \t]+$/, "", text)
     if (c == "(") {
       depth++
+      condition[depth] = text ~ /(^|[^A-Za-z0-9_$.])(if|while|for|for[ \t]+await|with)$/
       validating[depth] = validates(text); calls += validating[depth]
       route[depth] = route[depth - 1]; direct[depth] = 0
       if (text ~ /\.(get|post|put|patch|delete|options|all|route)(<[^()]*>)?$/) {
@@ -133,14 +141,16 @@ xargs -0 awk '
       if (rest ~ /^[ \t]*(:[^=]*)?=>/) destructured(captured, direct[depth - 1])
     }
     calls -= validating[depth]
+    closedCondition = condition[depth]
     depth--
   }
-  function reset() { before = ""; depth = calls = nested = level = capturing = 0; route[0] = direct[0] = 0 }
+  function reset() { before = ""; depth = calls = nested = level = capturing = afterCondition = closedCondition = 0; route[0] = direct[0] = 0 }
   # Reads one line into out (code only) and, for each character, inside[] (is it an argument of a parse or validate call?).
-  function read(text,   i, c, two, n, word) {
+  function read(text,   i, c, two, n, word, last) {
     out = ""; width = 0
-    for (i = 1; i <= length(text); i++) {
-      c = substr(text, i, 1); two = substr(text, i, 2)
+    last = split(text, chars, "") # one step per character, where substr() counts from the start of the line
+    for (i = 1; i <= last; i++) {
+      c = chars[i]; two = c (i < last ? chars[i + 1] : "")
       if (state == "comment") {
         if (two == "*/") { state = resume; i++ }
       } else if (state == "template") {
@@ -150,20 +160,20 @@ xargs -0 awk '
       } else if (two == "/*") { resume = state; state = "comment"; opened = FNR; i++ }
       else if (two == "//") break
       else if (c == "\"" || c == "\x27") {
-        n = stringLength(substr(text, i), c)
+        n = stringLength(i, last, c)
         word = substr(text, i + 1, n - 2)
         emit(word ~ /^[A-Za-z]+$/ ? c word c : c c) # names matter in req["body"]
         i += n - 1
       } else if (c == "`") { emit(c); state = "template"; opened = FNR }
-      else if (c == "/" && startsRegex(out) && (n = regexLength(substr(text, i)))) { emit("0"); i += n - 1 }
+      else if (c == "/" && startsRegex(out) && (n = regexLength(i, last))) { emit("0"); i += n - 1 }
       else {
         if (c == "{" && nested) braces[nested]++
         else if (c == "}" && nested && braces[nested]-- == 0) { nested--; state = "template"; emit(c); continue }
         n = 0
         if (c == "(" || c == "{") n = open(c)
         else if (c == ")" || c == "}") close_(c, substr(text, i + 1))
-        else if (c == ":" && level && owner[level] && match(before out, /[A-Za-z]+[ \t]*$/)) {
-          word = trim(substr(before out, RSTART, RLENGTH))
+        else if (c == ":" && level && owner[level] && match(recent(), /[A-Za-z]+[ \t]*$/)) {
+          word = trim(substr(recent(), RSTART, RLENGTH))
           keys[owner[level]] = keys[owner[level]] " " (word == "querystring" ? "query" : word)
         }
         emit(c)
@@ -175,6 +185,12 @@ xargs -0 awk '
   FNR == 1 {
     if (NR > 1) ended()
     file = FILENAME; state = "code"; reset()
+  }
+  length($0) > 20000 {
+    # Reading takes the square of the length. What this line leaves open is unknown.
+    printf "SKIPPED %s:%d: a line of %d characters is not read; check it by hand\n", FILENAME, FNR, length($0)
+    found = 1; state = "code"; reset()
+    next
   }
   {
     # A new top-level statement: whatever was left open before it was misread or is broken.

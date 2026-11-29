@@ -6,7 +6,9 @@ const MAX_DEPTH = 64;
 const MAX_FIELDS = 100;
 const MAX_TEXT = 200;
 /** Libraries report every failing value before they apply a maximum length, at up to 2 kB each, so 1 MB can fill a heap. */
-const MAX_VALUES = 10_000;
+const MAX_VALUES = 20_000;
+/** Values that are compared with each message, see messageFilter. */
+const MAX_COMPARED = 10_000;
 /** All names from the root to a value together: some libraries copy them into each message. */
 const MAX_NAMES = 1000;
 const MAX_MESSAGE = 10_000;
@@ -24,7 +26,7 @@ const SAFE_PART: Readonly<Partial<Record<string, RegExp>>> = {
 };
 
 export interface ParseOptions {
-  /** Highest number of values (list items and object properties, nested ones too). Raise it for a route that needs more. */
+  /** Highest number of values (list items and object properties, nested ones too), 20,000 by default. Raise it for a route that needs more. */
   readonly maxValues?: number;
 }
 
@@ -117,11 +119,11 @@ function texts(value: unknown): Set<string> | undefined {
   const found = new Set<string>();
   const pending = [value];
   for (let seen = 0; pending.length > 0; seen += 1) {
-    if (seen + pending.length > MAX_VALUES * 2) return undefined;
+    if (seen + pending.length > MAX_COMPARED * 2) return undefined;
     const next = pending.pop();
     if (typeof next === 'object' && next !== null) {
       const children: unknown[] = Object.values(next);
-      if (children.length > MAX_VALUES) return undefined;
+      if (children.length > MAX_COMPARED) return undefined;
       pending.push(...children);
     } else if (typeof next === 'string' || typeof next === 'number' || typeof next === 'bigint') {
       const text = String(next).trim();
@@ -157,28 +159,30 @@ function valueAt(input: unknown, path: readonly PropertyKey[]): unknown {
  * Recursion goes MAX_DEPTH deep at most, and the one path array is shared.
  */
 function rejectHostileInput(input: unknown, { maxValues = MAX_VALUES }: ParseOptions = {}): void {
+  if (!(typeof maxValues === 'number' && maxValues >= 0)) throw new TypeError('maxValues must be a number'); // NaN would switch the limit off
   const path: string[] = [];
   const seen = new Set<object>();
   let values = 0;
+  const tooMany = `has too many values (limit ${maxValues})`;
   const reject = (message: string, at: readonly string[] = []): never => {
     throw new ValidationError([field(at, message)]);
   };
   const visit = (value: unknown, names: number): void => {
     if (!isPlain(value) || seen.has(value)) return;
-    if (path.length > MAX_DEPTH) reject('is nested too deeply');
+    if (path.length > MAX_DEPTH) reject(`is nested too deeply (limit ${MAX_DEPTH})`);
     // Before the keys are listed: they would be a second copy of a long list.
-    if (Array.isArray(value) && values + value.length > maxValues) reject('has too many values');
+    if (Array.isArray(value) && values + value.length > maxValues) reject(tooMany);
     const keys = Object.keys(value);
     if (keys.length === 0) return;
     values += keys.length;
-    if (values > maxValues) reject('has too many values');
+    if (values > maxValues) reject(tooMany);
     seen.add(value);
     for (const key of keys) {
       const child = (value as Record<string, unknown>)[key];
       if (key === '__proto__' || (key === 'constructor' && isPlain(child) && Object.hasOwn(child, 'prototype'))) {
         reject('is not allowed', [...path, key]);
       }
-      if (names + key.length > MAX_NAMES) reject('has a name that is too long');
+      if (names + key.length > MAX_NAMES) reject(`has names that are too long (limit ${MAX_NAMES})`);
       path.push(key);
       visit(child, names + key.length);
       path.pop();

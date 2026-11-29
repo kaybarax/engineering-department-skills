@@ -58,11 +58,14 @@ function lcovTotals(text) {
   if (records.pop().trim() !== '') return 'coverage report is truncated';
   const total = { lines: [0, 0], functions: [0, 0], branches: [0, 0] };
   const files = new Set();
+  // One spelling per file: the runner may write an absolute path through a symlink (/var is /private/var on macOS).
+  const realName = (f) => { try { return realpathSync.native(f); } catch { return path.resolve(f); } };
+  const top = realName('.');
   for (const record of records) {
     const value = (k) => /^(\d+)$/.exec(new RegExp(`^${k}:(.*)$`, 'm').exec(record)?.[1].trim() ?? '')?.[1];
     const file = /^SF:(.+)$/m.exec(record)?.[1].trim();
     if (!file) return 'coverage report has a record without a file';
-    const name = path.relative('.', path.resolve(file)).split(path.sep).join('/');
+    const name = path.relative(top, realName(file)).split(path.sep).join('/');
     if (files.has(name)) return `coverage report has ${name} twice`;
     files.add(name);
     for (const [metric, found, hit] of [['lines', 'LF', 'LH'], ['functions', 'FNF', 'FNH'], ['branches', 'BRF', 'BRH']]) {
@@ -78,7 +81,10 @@ function lcovTotals(text) {
   catch { return 'lcov coverage needs a Git checkout, to find the files that no test loads'; }
   const { stripTypeScriptTypes } = createRequire(import.meta.url)('node:module');
   for (const f of sources) {
-    if (!/\.[cm]?[jt]sx?$/.test(f) || /\.d\.[cm]?ts$|\.(test|spec|quarantined)\./.test(f) || files.has(f) || !existsSync(f)) continue;
+    if (!/\.[cm]?[jt]sx?$/.test(f) || /\.d\.[cm]?ts$|\.(test|spec|quarantined)\./.test(f) || !existsSync(f)) continue;
+    const name = path.relative(top, realName(f)).split(path.sep).join('/');
+    if (files.has(name)) continue;
+    files.add(name);
     let code = readFileSync(f, 'utf8');
     try { code = stripTypeScriptTypes(code); } catch { /* JSX, enums or an older Node: every line counts */ }
     const lines = code.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('//') && !/^(import\b[^(]*|export\s*\{\s*\})[;'"]*$/.test(l));
