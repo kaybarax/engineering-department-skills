@@ -100,7 +100,7 @@ What was run on which platform, build commands and the browser sign-in notes: [p
 
 - New screen or journey: identifier, flow, device run, then raise the baseline with `--write`.
 - A flow fails: read `.maestro-output/` (screenshot and screen hierarchy), find out whether the app or the flow is wrong. Change an assertion only if the requirement changed, and say which.
-- **Quarantine** (only with approval, through `flaky-test-management`): add the tag `quarantine` to the flow. The gate runs `--exclude-tags=quarantine`, prints the number of quarantined flows and fails when every flow is quarantined. The baseline needs its approved decrease. Run only those flows: `maestro --device <id> test --include-tags=quarantine --debug-output .maestro-output --test-output-dir .maestro-output .maestro` (with the `MAESTRO_E2E_*` variables set; exit 1 when no flow has the tag).
+- **Quarantine** (only with approval, through `flaky-test-management`): add the tag `quarantine` to the flow. The gate runs `--exclude-tags=quarantine`, prints the number of quarantined flows and fails when every flow is quarantined. The baseline needs its approved decrease. Run only those flows: `maestro --device <id> test --include-tags=quarantine --debug-output .maestro-output --test-output-dir .maestro-output .maestro` (with the `MAESTRO_E2E_*` variables set).
 - **Release:** a device run on the release candidate's code must pass. A `SKIPPED device run` line is not evidence.
 
 ### Approval Stops
@@ -122,7 +122,7 @@ MOBILE_E2E_DEVICE=<id> MOBILE_E2E_APP=<apk or app> bash scripts/verify.d/78-mobi
 node scripts/check-flows.mjs .maestro                       # exit 1 and names the flow after its assert command is removed
 ```
 
-Break it on purpose: change the asserted text in `smoke.yaml`. The device run must exit 1 and print `FAIL mobile-e2e: failed: Smoke`. Undo it. `maestro test` exits 0 when all flows pass and 1 when a flow fails, no flow is found or the device is missing.
+Break it on purpose: change the asserted text in `smoke.yaml`. The device run must exit 1 and print `FAIL mobile-e2e: failed: Smoke`. Undo it. The gate does not rely on Maestro's exit code alone: it also judges the report (exit codes seen: [platforms.md](references/platforms.md)).
 
 Report which platforms and API levels were really run. A platform you did not run is "not verified".
 

@@ -4,9 +4,9 @@
 
 | Target | Result |
 |---|---|
-| Android emulator, API 36 `google_apis`, Expo SDK 56 release build | smoke and browser sign-in pass; wrong text, wrong password, left-out flow and stale browser session fail |
+| Android emulator, API 36 `google_apis`, Expo SDK 56 release build | smoke and browser sign-in pass; wrong text, wrong password, left-out flow and stale browser session fail. Device run of the `--exclude-tags=quarantine` gate, and of a baseline above the count: not verified |
 | iOS simulator, iOS 26.4, Xcode 27.2, the same app as a Release build | smoke and browser sign-in pass; a second run fails while the provider session is kept |
-| Other Android API levels | not verified. Vendor pages disagree on the supported range |
+| Other Android API levels (30 booted, flows not run) | not verified. Vendor pages disagree on the supported range |
 | Expo SDK 58 | not built here: it needs Android platform 37. Flutter, plain React Native, physical Android, GitHub-hosted runner: not verified |
 
 The provider in these runs was a local page with Keycloak's field ids, not Keycloak itself.
@@ -48,6 +48,7 @@ The mobile skills sign in through the system browser, so the flow leaves the app
 ## Maestro facts checked by running
 
 - `maestro check-syntax` exits 1 on an unknown command and on a missing `appId`. There is no `appId` default in `config.yaml`. 2.11.0 does not notice a missing `runFlow` file.
+- `maestro test` exited 0 when all flows passed and 1 when the requested device was absent. It exited 1 for a failed flow and for a folder without flows too, but that was one run on an overloaded machine shortly before its emulator was closed: repeat it before relying on it.
 - Maestro reads every `MAESTRO_*` environment variable into the flows and writes it, in clear text, to `commands.json` and `maestro.log` in the output folder. Without `--debug-output` a copy of the log also goes to `~/.maestro/tests/`; the gate sets both folders.
 - The default `flows` pattern is the top folder only. A flow in a sub-folder is silently left out without `**`.
 - Several flows run in no guaranteed order. Each must start by itself.
