@@ -1,6 +1,6 @@
 ---
 name: log-aggregation
-description: "Use when setting up central logs, structured JSON logging, Loki or Alloy, log retention, redacting secrets from logs, or finding one request across services by request or trace ID."
+description: "Use when setting up central logs, Loki or Alloy, log collection and retention, checking that no secret reaches the log store, or finding one request across services by request or trace ID."
 license: Apache-2.0
 metadata:
   department: observability-security
@@ -12,7 +12,7 @@ metadata:
 
 ## Purpose & When to Use
 
-Collect structured logs from every container, keep them searchable for a set time, and keep secrets out. Security evidence belongs in `audit-logging-rbac-service`, exceptions in `error-monitoring`.
+Collect structured logs from every container, keep them searchable for a set time, and keep secrets out. What a service writes and how it redacts belongs in `structured-logging-pino-winston`, security evidence in `audit-logging-rbac-service`, exceptions in `error-monitoring`.
 
 ## Architecture & Design Pattern Mandate
 
@@ -44,8 +44,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Handoff Contract
 
-- **Consumes:** service list, `x-request-id`, `trace_id` from `opentelemetry-jaeger-tracing`.
-- **Produces:** `infra/logging/loki.yml`, `infra/logging/config.alloy`, logger setup, `scripts/check-logs.sh`.
+- **Consumes:** service list, `x-request-id`, log line of `engineering-contract` on stdout, `trace_id` from `opentelemetry-jaeger-tracing`.
+- **Produces:** `infra/logging/loki.yml`, `infra/logging/config.alloy`, `scripts/check-logs.sh`.
 - **Next Recommended Skills:** `prometheus-metrics-alerting`, `incident-response-postmortem`.
 
 ## Prerequisites & Latest-Version Check
@@ -61,8 +61,8 @@ Docker, `jq`. Look up Loki and Alloy versions and digests, and that the Loki sch
 
 ### Greenfield Path
 
-1. **Log format:** one JSON object per line: `time`, `level`, `service`, `msg`, `requestId`, `trace_id`, plus fields. No multi-line output. Log each request once at the end. Levels: error = someone must act.
-2. **Redact in the logger by allowlisting fields**; never log bodies, headers, cookies, tokens, connection strings or whole error objects from HTTP clients. Escape user input (JSON encoding does this).
+1. **Log format:** the log line of `engineering-contract`. Check a sample of each service before shipping it: Node.js and Bun with `scripts/check-log-line.mjs` of `structured-logging-pino-winston`.
+2. **Redaction in the service:** Node.js and Bun as in `structured-logging-pino-winston`; other languages allowlist the fields they log. What the collector removes is the second line only.
 3. **Copy** [loki.yml](assets/loki.yml) and [config.alloy](assets/config.alloy) to `infra/logging/`; run Alloy with `DOCKER_HOST_URL`, `LOKI_URL`, `APP_ENV`.
 4. **Docker socket:** access to it is root on the host; `:ro` does not change that. Give Alloy a socket proxy limited to listing containers and reading logs.
 5. **Labels:** only `service`, `env`, `level`. Request and user IDs are structured metadata; as labels they multiply streams and break Loki.
@@ -80,7 +80,7 @@ Docker, `jq`. Look up Loki and Alloy versions and digests, and that the Loki sch
    git grep -nE 'pino|winston|structlog|slog|zap\.' -- ':!*.lock'
    docker ps -q | xargs docker inspect --format '{{.Name}} {{.HostConfig.LogConfig.Type}} {{json .HostConfig.LogConfig.Config}}'
    ```
-2. Ship beside the current backend; compare counts for one service for a day; convert the format service by service.
+2. Ship beside the current backend; compare counts for one service for a day; convert the format service by service (`structured-logging-pino-winston` for Node.js and Bun).
 3. If secrets are already in logs: stop the source, rotate them, then discuss deletion.
 
 ### Finding a request
@@ -89,7 +89,7 @@ Docker, `jq`. Look up Loki and Alloy versions and digests, and that the Loki sch
 
 ## Owned Files & Environment Contract
 
-- **Owns:** `infra/logging/**`, `infra/prometheus/rules/log-aggregation.yml`, `scripts/check-logs.sh`. **Environment:** `LOG_LEVEL`, `LOKI_URL`, `DOCKER_HOST_URL`, `APP_ENV`.
+- **Owns:** `infra/logging/**`, `infra/prometheus/rules/log-aggregation.yml`, `scripts/check-logs.sh`. **Environment:** `LOKI_URL`, `DOCKER_HOST_URL`, `APP_ENV`.
 
 ## Verification & Smoke Tests
 

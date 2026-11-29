@@ -75,7 +75,7 @@ Docker, `jq`. Look up the collector, Jaeger v2 and SDK versions together; SDK pa
 4. **Python:** `opentelemetry-instrument`; **Go:** explicit `otelhttp`, `otelgrpc` and database wrappers. Look up current packages.
 5. **Queues:** inject the context into message headers when publishing, extract when consuming; use a span link when one job serves many requests.
 6. **Browser:** allow `traceparent, tracestate` in CORS, and propagate only to your own origins. Treat incoming trace context at the public edge as untrusted: start a new trace there or accept the ID but not the sampled flag.
-7. **Logs:** add `trace_id` and `span_id` from the active span to each JSON line.
+7. **Logs:** `trace_id` and `span_id` of the active span go into each log line (`engineering-contract`). Node.js and Bun: `structured-logging-pino-winston` does it; keep the logger instrumentations' log sending off (`disableLogSending`).
 8. **Privacy:** never record bodies, tokens or full query strings. The collector scrub is a second line only.
 
 > **STOP - ask first:** sending telemetry to an external vendor (data leaves the system, cost), exposing the Jaeger UI or OTLP ports, raising sampling or retention in production, removing an existing tracer.
