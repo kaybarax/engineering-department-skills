@@ -200,8 +200,8 @@ describe('error shape', () => {
     ['{"name":"a","count":1,"__proto__":{"x":"hunter2"}}', '__proto__', 'is not allowed'],
     ['{"name":"a","count":1,"meta":[{"__proto__":1}]}', 'meta.0.__proto__', 'is not allowed'],
     ['{"name":"a","count":1,"constructor":{"prototype":{}}}', 'constructor', 'is not allowed'],
-    [`{"name":"a","count":1,"meta":[${Array(10_000).fill('[]').join()}]}`, '', 'has too many values'],
-    [`{${Array.from({ length: 60_000 }, (_, i) => `"k${i}":1`).join()}}`, '', 'has too many values'],
+    [`{"name":"a","count":1,"meta":[${Array(10_000).fill('[]').join()}]}`, '', 'has more than 10000 values'],
+    [`{${Array.from({ length: 60_000 }, (_, i) => `"k${i}":1`).join()}}`, '', 'has more than 10000 values'],
     [`{"name":"a","count":1,"${'k'.repeat(1001)}":1}`, '', 'has a name that is too long'],
     [`{"name":"a","count":1,"meta":${'['.repeat(100_000)}${']'.repeat(100_000)}}`, '', 'is nested too deeply'],
   ])('keys and depths that Nest would drop or fail on are refused: %.60s', async (body, path, message) => {

@@ -155,7 +155,7 @@ Show two deliberate breaks and undo them: replace the strict object with a loose
 - **The client bundle shows server rules:** the form imported the server schema. Split it.
 - **Validation after business logic:** parse must be the first statement.
 - **Bodies or logs repeat the input:** a library error was logged or returned. Log only `ValidationError.fields`.
-- **`has too many values` on a valid request:** the message says which limit. Raise `maxValues` for that call or pipe, see above. A limit of 10,000 without a number in the message comes from the global `HostileKeysPipe` of `nestjs-api-bootstrap`, which runs first.
+- **`has too many values` on a valid request:** the message says which limit. Raise `maxValues` for that call or pipe, see above. In a NestJS service the global `HostileKeysPipe` of `nestjs-api-bootstrap` runs first (default 10,000; `new HostileKeysPipe({ maxValues })`).
 - **A message became `is not valid`:** the library is unknown to the port, or the message repeats a value of the input. Write a fixed message in the schema; extend `SAFE_PART` only with a conformance run.
 - **500 instead of 422:** a check or transform threw. Return a failure instead.
 - **Rollback**: restore the owned paths and the handlers you changed from the restore point, and remove the dependency step 2 added. No data is touched.
