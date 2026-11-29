@@ -79,6 +79,23 @@ test('the value of a variable with a secret name fails and is not printed', () =
   assert.equal(start(env, script, line({ note: 'LEAK-public' })).code, 0);
 });
 
+test('variables of the shell, paths and plain words are not searched for; the last are named', () => {
+  const dir = path.dirname(script);
+  const env = {
+    PWD: dir, OLDPWD: dir, TERM_SESSION_ID: 'w0t0p0-1234', CLAUDE_CODE_SESSION_ID: 'w0t0p0-1234', SECURITYSESSIONID: 'w0t0p0-1234', DESKTOP_SESSION: 'plasmawayland',
+    DB_PASSWORD_FILE: '/run/secrets/db', GOOGLE_CREDENTIALS: '/run/keys/google.json', SIGNING_SECRET: dir, POSTGRES_PASSWORD: 'postgres', AUTH_COOKIE_NAME: 'access_token',
+  };
+  const r = start(env, script, line({ msg: 'postgres w0t0p0-1234 plasmawayland /run/secrets/db /run/keys/google.json access_token', stack: `Error: x\n    at f (${dir}/a.js:1:2)` }));
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /POSTGRES_PASSWORD.*--forbid/);
+  assert.equal(start(env, script, line({ msg: 'postgres' }), '--forbid', 'postgres').code, 1);
+});
+
+test('secrets that resemble a path or a word are still found', () => {
+  const env = { AWS_SECRET_ACCESS_KEY: '/x8fQ2LkM9/bPzR7tYw3', SESSION_SECRET: 'LEAKleakLEAK', APP_PASSWORD: 'hunter22', BW_SESSION: 'LEAK-session', WEBHOOK_SECRET: 'correcthorsebattery' };
+  for (const name of Object.keys(env)) assert.match(start(env, script, line({ msg: `x ${env[name]}` })).text, new RegExp(`contains the value of ${name}`));
+});
+
 test('it runs through a symlinked file and a symlinked folder', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'check-log-line-'));
   try {

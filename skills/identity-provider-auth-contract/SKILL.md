@@ -136,7 +136,7 @@ Revocation: JWTs stay valid until `exp`. Keep `AUTH_ACCESS_TTL` short (5 to 15 m
 
 The shipped tests start a real JWKS server and assert rejection of: wrong issuer, audience, signature, `kid` or algorithm, `alg: none`, HS256 signed with the public key, expired, not yet valid, missing or empty `sub`, missing `exp`. They also prove that an unreachable key set is "unavailable" and that forged `kid` values do not flood the provider (Python, Go).
 
-Login module (68 unit tests with a misbehaving provider; then Redis with two replicas, and a real Keycloak in a container). Vitest 5 needs Node 22.12 or newer; `typecheck` runs without and with the DOM types, because the files go into servers and into Next.js:
+Login module (70 unit tests with a misbehaving provider; then Redis with two replicas, and a real Keycloak in a container). Vitest 5 needs Node 22.12 or newer; `typecheck` runs without and with the DOM types, because the files go into servers and into Next.js:
 ```bash
 npm install && npm run typecheck && npm test
 docker run -d --rm --name auth-test-redis -p 127.0.0.1:6390:6379 redis:8-alpine

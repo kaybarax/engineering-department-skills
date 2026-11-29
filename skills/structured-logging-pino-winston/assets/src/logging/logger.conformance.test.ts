@@ -78,6 +78,7 @@ const SECRET_FIELDS: [string, LogFields | (() => LogFields)][] = [
   ['label objects with two labels', { list: [{ field: 'x', name: 'password', value: CANARY }] }],
   ['a secret in a number under a secret key', { password: { pin: [CANARY] } }],
   ['array of objects', { items: [{ password: CANARY }, [{ token: CANARY }]] }],
+  ['flag and name lists that hold values', { args: ['--password', CANARY], fields: ['--token', CANARY, 'password', CANARY], pair: ['password', CANARY], set: new Set(['token', CANARY]) }],
   ['raw header list', { list: ['Host', 'x', 'Authorization', CANARY, 'Cookie', CANARY] }],
   ['header pairs', { list: [['authorization', CANARY], ['Set-Cookie', [CANARY]]] }],
   ['name and value objects', { list: [{ name: 'Authorization', value: CANARY }, { key: 'api_key', value: CANARY }] }],
@@ -146,6 +147,11 @@ const SECRET_TEXT: [string, string][] = [
   ...['pass=', 'pin=', 'otp: ', 'sid=', 'AccountKey=', 'PGPASS=', 'pw=', 'mfa_code: ', 'session=', 'connect.sid=', 'x-auth: ', 'api key: ', 'access key = ', 'password    :    ', 'password == ', 'password := ', '"password" : ', 'password%3D', 'password%3a',
   ].map((before): [string, string] => [`text ${before}`, `x ${before}${CANARY}`]),
   ['value with a separator', `password=abc,${CANARY};${CANARY}(${CANARY})`],
+  ['bracketed keys', `user[password]=${CANARY}&password[0]=${CANARY}&password[]=${CANARY}`],
+  ['bracketed keys, quoted, encoded, nested', `a["token"] = ${CANARY}; user%5Bpassword%5D=${CANARY} user%5Bpassword%5D%3D${CANARY} login[password][value]: ${CANARY}`],
+  ['command line flags', `app --password ${CANARY} --api-key "a ${CANARY}" -token  '${CANARY}' --user bob`],
+  ['command line flags in a list', `["--password","${CANARY}"] ${inspect(['--client-secret', CANARY])} ${JSON.stringify(JSON.stringify(['--token', CANARY]))}`],
+  ['text that resembles a stack frame', `token.ts:${CANARY} token.service: 12:${CANARY} password:12:3-${CANARY} token.js:12${CANARY} token.js:12:3:${CANARY} node:internal/auth:${CANARY}`],
   ['cookie pair', `Server=x;Pwd=${CANARY};sid=${CANARY}; Path=/`],
   ['URL password of 600', `postgres://u:${CANARY}${'a'.repeat(600)}@h/db`],
   ['URL password that the limit cuts', `postgres://u:${CANARY}${'a'.repeat(20_000)}@h/db`],
@@ -331,6 +337,33 @@ describe.each(backends)('%s', (_name, backend) => {
     const { log, lines } = setup();
     log.info('login password=abc, retry 3', { a: '{"token":["x"],"user":"bob"}', b: '{ password: [ 1 ], user: \'bob\' }', c: 'a%26password%3Dx%26user%3Dbob' });
     expect(lines()[0]).toMatchObject({ msg: 'login password=[Redacted], retry 3', a: '{"token":[Redacted],"user":"bob"}', b: "{ password: [Redacted], user: 'bob' }", c: 'a%26password%3D[Redacted]%26user%3Dbob' });
+  });
+
+  test('stack frames and module paths are kept', () => {
+    const { log, lines } = setup();
+    const stack = ['Error: x', 'at T.verify (/app/src/token.service.ts:12:3)', 'at /app/password.ts:1:2', 'at f (file:///app/cookies.ts:7:20)', 'at node:internal/auth:89:12',
+      'at node:internal/crypto/keys:5:6', 'at C:\\app\\session.mjs:1:2', '/app/auth.js:33', '/app/token.ts:12:3: error'].join('\n    ');
+    log.info(stack, { stack });
+    expect(lines()[0]).toMatchObject({ msg: stack, stack });
+    log.info('token: 123 password:12:3 token.ts: abc token.ts:12345678');
+    expect(lines()[1]).toMatchObject({ msg: 'token: [Redacted] password:[Redacted] token.ts: [Redacted] token.ts:[Redacted]' });
+  });
+
+  test('lists of names are kept, pairs and flags are not', () => {
+    const { log, lines } = setup();
+    const names = { tags: ['auth', 'api'], fields: ['email', 'password', 'name'], scopes: ['session', 'read:user'], required: ['password', 'passwordConfirm'], path: ['body', 'password', 'value'] };
+    log.info('x', { ...names, roles: new Set(['auth', 'ADMIN']) });
+    expect(lines()[0]).toMatchObject({ ...names, roles: ['auth', 'ADMIN'] });
+    log.info('y', { args: ['--password', 'hunter2'], a: ['Authorization', 'Bearer x'], b: [['password', 'correcthorse']], fields: ['password', 'hunter2'], tags: ['--token', 'correcthorse'], rows: ['password', 'correcthorse'] });
+    expect(lines()[1]).toMatchObject({
+      args: ['--password', '[Redacted]'], a: ['Authorization', '[Redacted]'], b: [['password', '[Redacted]']], fields: ['password', '[Redacted]'], tags: ['--token', '[Redacted]'], rows: ['password', '[Redacted]'],
+    });
+  });
+
+  test('bracketed keys and flags: the text around is kept', () => {
+    const { log, lines } = setup();
+    log.info('[auth]: started, x[status]=ok, app --password abc --user bob --no-cache yes, --max-tokens 5');
+    expect(lines()[0]).toMatchObject({ msg: '[auth]: started, x[status]=ok, app --password [Redacted] --user bob --no-cache yes, --max-tokens 5' });
   });
 
   test('an error as message becomes err', () => {
