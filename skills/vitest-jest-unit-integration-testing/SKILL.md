@@ -12,7 +12,7 @@ metadata:
 
 ## Purpose & When to Use
 
-Set up or extend unit and integration tests whose result can be trusted, and install gates that reject weak tests. Folder name is historical: **Vitest is the default, Jest is kept where a project already uses it**. Contracts between services: `contract-testing`. Browser journeys: `playwright-web-e2e`. Unstable tests: `flaky-test-management`. Python and Go: `python-quality-testing`, `go-quality-testing`.
+Set up or extend unit and integration tests whose result can be trusted, and install gates that reject weak tests. **Vitest is the default, Jest is kept where a project already uses it.** Contracts between services: `contract-testing`. Browser journeys: `playwright-web-e2e`, or `cypress-web-e2e` where a project uses Cypress; the integrity scan here also reads `*.cy.*` files and `cypress.config.*`. Unstable tests: `flaky-test-management`. Python and Go: `python-quality-testing`, `go-quality-testing`.
 
 ## Architecture & Design Pattern Mandate
 
@@ -84,7 +84,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 2. Run the existing suite; record counts, failures and time. Report existing failures; do not hide them.
 3. Run `node <skill>/scripts/test-integrity.mjs --root .` and show the list. **Stop:** agree the order of fixing. Fix the tests; do not add exclusions. Install `20-test-integrity.sh` when the list is empty.
 4. Add a JUnit reporter and write the baseline at today's level, even if low. Raise it with each change.
-5. Installed earlier? Delete the old `scripts/verify.d/50-integration-tests.sh` and move `TEST_DATASTORE_HOSTS` entries to `DESTRUCTIVE_ALLOWED_HOSTS`. Keep existing file names. New files use `*.test.*` and `*.int.test.*`. Migrating runner or renaming needs approval.
+5. Installed earlier? Delete the old `scripts/verify.d/50-integration-tests.sh` and move `TEST_DATASTORE_HOSTS` entries to `DESTRUCTIVE_ALLOWED_HOSTS`. Keep existing file names. New files use `*.test.*` and `*.int.test.*`. Renaming needs approval.
+6. Moving a package from Jest to Vitest (needs approval): follow [jest-to-vitest.md](references/jest-to-vitest.md), with test names and counts compared before and after.
 
 ### Everyday Work
 
@@ -120,7 +121,7 @@ Also break the code under test on purpose (flip a condition), show a test go red
 ## Common Failure Modes & Rollback
 
 - **`zero tests ran` / `no report`:** include pattern or project name is wrong, or the runner crashed. Never add `passWithNoTests`.
-- **Integrity false positive:** rewrite the test plainly (inline body, no conditional assertions). If the rule itself is wrong, report it with the example.
+- **Integrity false positive:** rewrite the test plainly (inline body, no conditional assertions). If the rule itself is wrong, report it with the example. In `*.cy.*` files `.should()` counts only on a chain that starts with `cy`: put page-object checks in helpers named `expect...`, or write the chain in the test.
 - **Jest does not exit:** close pools, servers and telemetry in teardown; diagnose with `jest --detectOpenHandles --runInBand`. Do not use `--forceExit`.
 - **`Could not find a working container runtime`:** set `DOCKER_HOST` from `docker context inspect`; with Colima also `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
 - **What the gates cannot see:** a wrong expected value, or an over-mocked test. Those need review and the deliberate-break check.
