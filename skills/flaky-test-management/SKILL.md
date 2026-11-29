@@ -103,14 +103,14 @@ Excluding is an edit of runner configuration: show it, it is a REVIEW line in `c
 
 Only if the test blocks others, the cause is not found after real work, and the risk of not running it is stated. **Stop** and show: test, failure rate with evidence, what goes unchecked, owner, expiry. After a yes from a person:
 
-1. Move only the unstable test to its own file and rename it: `x.quarantined.test.ts`, `x.quarantined.int.test.ts`, `x.quarantined.e2e.ts`, `x.quarantined.cy.ts`, `test_x_quarantined.py` or `x_quarantined_test.go`. Maestro: keep the flow's name and add the tag. Never `.skip`, `.fixme` or a retry.
+1. Move only the unstable test to its own file and rename it: `x.quarantined.test.ts`, `x.quarantined.int.test.ts`, `x.quarantined.e2e.ts`, `x.quarantined.cy.ts`, `test_x_quarantined.py` or `x_quarantined_test.go`. Maestro: keep the flow's name and add the tag `quarantine` to the `tags` list of its header; a header that the gate cannot read fails. Never `.skip`, `.fixme` or a retry.
 2. Add to `quarantine.json`, with the approver's name as given by them:
    ```json
    {"file":"src/x.quarantined.test.ts","issue":"#123","owner":"<person>","approvedBy":"<person>","since":"YYYY-MM-DD","expires":"YYYY-MM-DD","evidence":"3 of 60 runs failed, run link"}
    ```
    The gate allows 14 days and 5 files. Renewing needs a new approval, not a date edit.
 3. If the project has `quality-baseline.json`: the lower test count needs an `approvedDecreases` entry in `quality-baseline.json` under the same approval.
-4. Keep running it: `npx vitest run --project quarantine` or `E2E_QUARANTINED=1 npx playwright test`; Cypress: `E2E_QUARANTINED=1 node scripts/cypress-run.mjs`; Maestro: `maestro test --include-tags=quarantine .maestro`; pytest: name the file; Go: `-tags quarantine`.
+4. Keep running it: `npx vitest run --project quarantine` or `E2E_QUARANTINED=1 npx playwright test`; Cypress: `E2E_QUARANTINED=1 node scripts/cypress-run.mjs`; Maestro: only the command under **Quarantine** in [`maestro-mobile-e2e`](../maestro-mobile-e2e/SKILL.md#everyday-work), which names the device and keeps the test password out of `~/.maestro`; pytest: name the file; Go: `-tags quarantine`.
 5. Leaving quarantine: fix, prove, rename back (Maestro: remove the tag), remove the entry, raise the baseline. Deleting the test is a separate approval that names what is no longer checked.
 
 ### Everyday Work

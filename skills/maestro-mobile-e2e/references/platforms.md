@@ -4,7 +4,7 @@
 
 | Target | Result |
 |---|---|
-| Android emulator, API 36 `google_apis`, Expo SDK 56 release build | smoke and browser sign-in pass; wrong text, wrong password, left-out flow and stale browser session fail. Device run of the `--exclude-tags=quarantine` gate, and of a baseline above the count: not verified |
+| Android emulator, API 36 `google_apis`, Expo SDK 56 release build | smoke and browser sign-in pass; wrong text, wrong password, left-out flow and stale browser session fail. Device run of the `--exclude-tags=quarantine` gate, of `--include-tags=quarantine`, and of a baseline above the count: not verified |
 | iOS simulator, iOS 26.4, Xcode 27.2, the same app as a Release build | smoke and browser sign-in pass; a second run fails while the provider session is kept |
 | Other Android API levels (30 booted, flows not run) | not verified. Vendor pages disagree on the supported range |
 | Expo SDK 58 | not built here: it needs Android platform 37. Flutter, plain React Native, physical Android, GitHub-hosted runner: not verified |

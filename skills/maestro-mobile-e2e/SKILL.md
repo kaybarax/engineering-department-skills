@@ -45,7 +45,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 ## Topology & Execution Mode
 
 - **Standalone (default):** `.maestro/` at the root. **Monorepo:** `.maestro/` in each app folder, for example `apps/mobile/.maestro/`; the gate finds them. `quality-baseline.json` and `reports/` are in the same folder.
-- **Greenfield:** full path below. **Brownfield:** record what exists, static rules in report mode, then the gate.
+- **Greenfield:** full path below. **Brownfield:** record what exists, static rules in report mode, `config.yaml`, then the gate.
 
 ## Handoff Contract
 
@@ -76,11 +76,11 @@ What was run on which platform, build commands and the browser sign-in notes: [p
 1. **Build** an installable app that needs no Metro server: [platforms.md](references/platforms.md). A debug React Native build waits for Metro and shows a red screen.
 2. **Identifiers.** React Native: `testID="sign-in-button"`. Flutter: `Semantics(identifier: 'sign-in-button', child: ...)`; a `Key` is not visible to Maestro. Use text only for words the user must see.
 3. **Flows.** Copy [config.yaml](assets/maestro/config.yaml), [smoke.yaml](assets/maestro/smoke.yaml) and [sign-in.yaml](assets/maestro/sign-in.yaml) to `.maestro/`. Replace `appId` (the gate refuses `com.example.app`), identifiers and text. Helpers for `runFlow` go to `.maestro/subflows/`; every other file is a flow and must run.
-4. **Write a journey test-first:** the flow fails on the current build for the expected reason, then passes. Start with `launchApp` and `clearState: true`, wait with `extendedWaitUntil` for something that appears, end with an `assert*` command that is neither optional nor inside a condition. Differences between platforms go into `runFlow` with `when: platform`.
+4. **Write a journey test-first:** the flow fails on the current build for the expected reason, then passes. Start with `launchApp` and `clearState: true`, wait with `extendedWaitUntil` for something that appears, end with `assertVisible`, `assertTrue` or `assertScreenshot`, neither optional nor inside a condition. `assertNotVisible` alone also passes on an empty screen. Differences between platforms go into `runFlow` with `when: platform`.
 5. **Gate.** Copy [scripts/](scripts/) to `scripts/` and [78-mobile-e2e.sh](assets/verify.d/78-mobile-e2e.sh) to `scripts/verify.d/`; `scripts/verify.sh` (`engineering-contract`) and `check-tests.mjs` (`vitest-jest-unit-integration-testing`) if missing. Append `reports/` and `.maestro-output/` to `.gitignore`.
 6. **Test user.** Put `E2E_TEST_USER_EMAIL` and `E2E_TEST_USER_PASSWORD` in the environment. The script passes them as `MAESTRO_*` variables, which Maestro reads itself; `-e` would show the password in the process list. Maestro writes all these values and all typed text to `.maestro-output/`: never commit or upload it.
 7. **First device run**, then the baseline: run the third command of Verification (it ends with `no baseline for this suite`), then `node scripts/check-tests.mjs --suite mobile-e2e --junit reports/mobile-e2e.xml --write` in the app's folder; commit `quality-baseline.json`.
-8. **CI (optional).** Copy [mobile-e2e.yml](assets/mobile-e2e.yml). It runs on an Android emulator on a Linux runner with KVM. `ci.yml` needs no change: without Maestro there the gate says `SKIPPED` for the syntax and device parts and still enforces the static rules. iOS needs a macOS runner: state the price and wait for a yes.
+8. **CI (optional).** Copy [mobile-e2e.yml](assets/mobile-e2e.yml). It runs on an Android emulator on a Linux runner with KVM. Set in the repository (ask first): variable `E2E_API_BASE_URL`, the HTTPS address of the test API, never production (the build fails when it is empty); secrets `E2E_TEST_USER_EMAIL` and `E2E_TEST_USER_PASSWORD`. `ci.yml` needs no change: without Maestro there the gate says `SKIPPED` for the syntax and device parts and still enforces the static rules. iOS needs a macOS runner: state the price and wait for a yes.
 
 ### Brownfield Path
 
@@ -92,7 +92,10 @@ What was run on which platform, build commands and the browser sign-in notes: [p
    git grep -cE 'testID=|Semantics\(' | head
    ```
 2. **Existing Detox, Appium or Patrol suite:** keep it. Offer only `smoke.yaml` and the gate.
-3. **Existing Maestro flows:** run them twice and record passes, failures and time. Then `node <skill>/scripts/check-flows.mjs .maestro` as a report; agree the order of fixing. Copy the gate when the list is empty. Keep names and folders, except that helpers move to `.maestro/subflows/`.
+3. **Existing Maestro flows:** run them twice and record passes, failures and time. Then `node <skill>/scripts/check-flows.mjs .maestro` as a report; agree the order of fixing.
+   - **No `.maestro/config.yaml`:** copy [config.yaml](assets/maestro/config.yaml); the gate fails on flows without it. Its `**` also runs flows in sub-folders, which Maestro leaves out by default: list the flows that run for the first time, and run them before you commit it. An existing `config.yaml` or `config.yml` is not overwritten: show the diff, and rename `.yml`.
+   - **YAML that the reader refuses** (anchors, tags, explicit keys): write it out in full. [Accepted YAML and limits](references/flow-rules.md).
+   - Copy the gate when the list is empty. Keep names and folders, except that helpers move to `.maestro/subflows/`.
 4. **Maestro 1.x to 2.x:** Java 17, GraalJS instead of Rhino in scripts, `url` instead of a URL in `appId`. One separate change, with approval; read the changelog of each version in between.
 5. A project that uses Maestro Cloud keeps it only on the owner's decision; this skill never calls it.
 
@@ -100,7 +103,13 @@ What was run on which platform, build commands and the browser sign-in notes: [p
 
 - New screen or journey: identifier, flow, device run, then raise the baseline with `--write`.
 - A flow fails: read `.maestro-output/` (screenshot and screen hierarchy), find out whether the app or the flow is wrong. Change an assertion only if the requirement changed, and say which.
-- **Quarantine** (only with approval, through `flaky-test-management`): add the tag `quarantine` to the flow. The gate runs `--exclude-tags=quarantine`, prints the number of quarantined flows and fails when every flow is quarantined. The baseline needs its approved decrease. Run only those flows: `maestro --device <id> test --include-tags=quarantine --debug-output .maestro-output --test-output-dir .maestro-output .maestro` (with the `MAESTRO_E2E_*` variables set).
+- **Quarantine** (only with approval, through `flaky-test-management`): add the tag `quarantine` to the flow. The gate runs `--exclude-tags=quarantine`, prints the number of quarantined flows and fails when every flow is quarantined. The baseline needs its approved decrease. Run only those flows, in the app's folder, with the test user in the environment as in step 6:
+  ```bash
+  MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DISABLE_UPDATE_CHECK=true \
+  MAESTRO_E2E_TEST_USER_EMAIL="$E2E_TEST_USER_EMAIL" MAESTRO_E2E_TEST_USER_PASSWORD="$E2E_TEST_USER_PASSWORD" \
+    maestro --device <id> test --include-tags=quarantine --debug-output .maestro-output --test-output-dir .maestro-output .maestro
+  ```
+  Without both output folders Maestro writes the password to `~/.maestro/tests/`.
 - **Release:** a device run on the release candidate's code must pass. A `SKIPPED device run` line is not evidence.
 
 ### Approval Stops
@@ -111,7 +120,8 @@ Wait for a yes before: installing or upgrading Maestro or SDK packages, acceptin
 
 - **Owned:** `.maestro/**`, `scripts/check-flows.mjs`, `scripts/check-flows.test.mjs`, `scripts/prepare-emulator.sh`, `scripts/verify.d/78-mobile-e2e.sh`, `.github/workflows/mobile-e2e.yml`.
 - **`.env.example` block:** `E2E_TEST_USER_EMAIL=`, `E2E_TEST_USER_PASSWORD=` (keep one entry if another skill added it), `MOBILE_E2E_DEVICE=` (adb serial or simulator UDID), `MOBILE_E2E_APP=` (path to the `.apk` or `.app`), `MOBILE_E2E_DIR=` (only with several apps). The build reads `API_BASE_URL` with its framework prefix. `APP_ENV` defaults to `test`; a device run refuses `production`.
-- **`check-flows.mjs` rules:** `appId` present and replaced; one assertion that always runs; no literal password or token; no wait above 30 s (`--max-wait`) and no busy wait; no hosted AI command; unique flow names; after a device run every flow that is not quarantined is in the report; not every flow is quarantined.
+- **CI only:** repository variable `E2E_API_BASE_URL`.
+- **`check-flows.mjs` rules** ([accepted YAML and limits](references/flow-rules.md)): YAML it understands; `appId` present and replaced; one positive assertion that always runs; no `assertTrue` of a constant and no `assertVisible` that matches anything; no literal password or token; no wait above 30 s (`--max-wait`), written as a plain number, and no busy wait; no hosted AI command; unique flow names; after a device run every flow that is not quarantined is in the report; not every flow is quarantined.
 
 ## Verification & Smoke Tests
 
@@ -125,6 +135,14 @@ node scripts/check-flows.mjs .maestro                       # exit 1 and names t
 Break it on purpose: change the asserted text in `smoke.yaml`. The device run must exit 1 and print `FAIL mobile-e2e: failed: Smoke`. Undo it. The gate does not rely on Maestro's exit code alone: it also judges the report (exit codes seen: [platforms.md](references/platforms.md)).
 
 Report which platforms and API levels were really run. A platform you did not run is "not verified".
+
+**Not verified on a device** (the date in the header covers the rest; details: [platforms.md](references/platforms.md)):
+
+- Maestro's own exit code for a failed flow and for a folder without flows: seen once, on an overloaded machine. The gate also judges the report.
+- `--exclude-tags=quarantine`, `--include-tags=quarantine` and the quarantine command above.
+- A device run against a baseline above the count.
+- Android API 30 (booted, no flow run) and every level except 36; iOS versions other than 26.4.
+- Maestro newer than 2.11.0; Expo SDK 58, plain React Native, Flutter; a physical Android phone; `mobile-e2e.yml` on a GitHub-hosted runner; a real Keycloak (a local page with its field ids was used); erasing a simulator between runs.
 
 ## Common Failure Modes & Rollback
 
