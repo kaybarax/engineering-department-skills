@@ -10,8 +10,16 @@ declare global {
   }
 }
 
+interface TestUser {
+  E2E_TEST_USER_EMAIL?: string;
+  E2E_TEST_USER_PASSWORD?: string;
+}
+
+// The auth module may answer on another origin than the app (a gateway): set in cypress.config.ts from AUTH_REDIRECT_URI.
+const auth = (path: string) => new URL(`/api/v1/auth/${path}`, Cypress.expose('AUTH_ORIGIN') as string).href;
+
 // failOnStatusCode: false, because the message of a failed cy.request() prints its headers, session cookies included.
-const session = () => cy.request({ url: '/api/v1/auth/me', failOnStatusCode: false }).its('status');
+const session = () => cy.request({ url: auth('me'), failOnStatusCode: false }).its('status');
 
 /** The contract's session endpoint is the proof of being signed in, not the URL or the page text. */
 function expectSignedIn(): void {
@@ -19,7 +27,7 @@ function expectSignedIn(): void {
 }
 
 Cypress.Commands.add('signIn', () => {
-  cy.env(['E2E_TEST_USER_EMAIL', 'E2E_TEST_USER_PASSWORD'], { log: false }).then((user) => {
+  cy.env(['E2E_TEST_USER_EMAIL', 'E2E_TEST_USER_PASSWORD'], { log: false }).then((user: TestUser) => {
     // scripts/cypress-run.mjs generates both for a local target.
     if (!user.E2E_TEST_USER_EMAIL || !user.E2E_TEST_USER_PASSWORD) {
       throw new Error('set E2E_TEST_USER_EMAIL and E2E_TEST_USER_PASSWORD to a dedicated test user');
@@ -36,7 +44,7 @@ function signInThroughProvider(): void {
   const app = Cypress.config('baseUrl') as string;
   session().should('equal', 401);
   // The app knows its provider, so no second setting is needed.
-  cy.request({ url: '/api/v1/auth/login', followRedirect: false }).then((response) => {
+  cy.request({ url: auth('login'), followRedirect: false }).then((response) => {
     const provider = new URL(String(response.headers.location)).origin;
     expect(provider, 'sign-in leaves the app').not.to.equal(new URL(app).origin);
 
@@ -46,13 +54,13 @@ function signInThroughProvider(): void {
     cy.origin(provider, () => {
       const field = (label: RegExp) =>
         cy.contains('label', label).then((found) => cy.wrap((found[0] as HTMLLabelElement).control as HTMLElement));
-      cy.env(['E2E_TEST_USER_EMAIL', 'E2E_TEST_USER_PASSWORD'], { log: false }).then((user) => {
-        field(/^\s*(user ?name|e-?mail)/i).type(user.E2E_TEST_USER_EMAIL);
+      cy.env(['E2E_TEST_USER_EMAIL', 'E2E_TEST_USER_PASSWORD'], { log: false }).then((user: TestUser) => {
+        field(/^\s*(user ?name|e-?mail)/i).type(user.E2E_TEST_USER_EMAIL ?? '');
         cy.get('body').then((body) => {
           if (body.find('input[type=password]:visible').length === 0) cy.contains('button', /^\s*(next|continue)\s*$/i).click();
         });
         // Anchored: "Show password" buttons have a label too.
-        field(/^\s*password\b/i).type(user.E2E_TEST_USER_PASSWORD, { log: false });
+        field(/^\s*password\b/i).type(user.E2E_TEST_USER_PASSWORD ?? '', { log: false });
         cy.contains('button, input[type=submit]', /^\s*(sign ?in|log ?in|continue)\s*$/i).click();
       });
     });

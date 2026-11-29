@@ -3,8 +3,10 @@ import { existsSync } from 'node:fs';
 
 import { defineConfig, devices } from '@playwright/test';
 
-// Target: PLAYWRIGHT_BASE_URL if set (preview, staging), otherwise a locally started app.
-const external = process.env.PLAYWRIGHT_BASE_URL;
+// Target: E2E_BASE_URL or PLAYWRIGHT_BASE_URL if set (preview, staging), otherwise a locally started app.
+const { E2E_BASE_URL: neutral, PLAYWRIGHT_BASE_URL: own } = process.env;
+if (neutral && own && neutral !== own) throw new Error('E2E_BASE_URL and PLAYWRIGHT_BASE_URL differ');
+const external = neutral || own || undefined;
 const port = Number(process.env.PORT ?? 3000);
 const baseURL = external ?? `http://127.0.0.1:${port}`;
 // Present when the app has sign-in (copied from this skill); then every test starts signed in.
@@ -56,7 +58,7 @@ export default defineConfig({
     ? undefined
     : {
         command,
-        url: `${baseURL}/health/ready`,
+        url: `${baseURL}${process.env.E2E_READY_PATH || '/health/ready'}`, // a path that a single-page fallback does not answer
         // A server that is already running does not know this run's throwaway user.
         reuseExistingServer: !process.env.CI && (!signIn || suppliedUser),
         timeout: 300_000, // the first run pulls the provider's image

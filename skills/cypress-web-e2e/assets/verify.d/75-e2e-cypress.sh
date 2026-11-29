@@ -6,6 +6,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 if [[ "${1:-}" != in-package ]]; then
   cd "${root}"
+  unset E2E_QUARANTINED # quarantined specs never decide the gate
   exec node scripts/each-package.mjs file:cypress.config.ts --owns '*.cy.ts' -- bash "${root}/scripts/verify.d/75-e2e-cypress.sh" in-package
 fi
 export CYPRESS_CRASH_REPORTS=0 CYPRESS_COMMERCIAL_RECOMMENDATIONS=0

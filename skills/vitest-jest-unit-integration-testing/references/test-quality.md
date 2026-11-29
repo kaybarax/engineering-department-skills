@@ -22,6 +22,16 @@
 | expected value changed so the test passes | hides a regression | review: which requirement changed? |
 | assertions removed from an existing test | hides a regression | review the diff of test files first |
 
+## What the integrity scan does not see
+
+It reads files; it does not run them. Look for these in review:
+- an assertion that never runs: after `return`, in a function that nothing calls, in a loop over an empty list
+- a test that is never registered: `if (false) it(...)`, or `(a ? it : b)(...)` with other names than the runner's
+- files it does not list or recognise: ignored by Git, or named without `.test.`, `.spec.`, `.e2e.` or `.cy.` (`__tests__/x.js`), unless a Cypress `specPattern` names them
+- a package script that runs nothing (`"test:unit": "true"`), and commands hidden in a file that a script calls
+- a spec or plug-in that writes its own report files; the count in `quality-baseline.json` catches missing tests, not extra ones
+- a Cypress `uncaught:exception` listener that hides errors of the app, and an override inside an installed package
+
 ## Mock or real
 Mock only what you cannot run or must control: third-party HTTP, clock, randomness, payment. Use real databases, queues and serializers in integration tests. Every fake needs one shared test suite that also runs against the real adapter.
 

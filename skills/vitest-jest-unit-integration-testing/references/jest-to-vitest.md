@@ -23,19 +23,9 @@ Checked 2026-11-29 by running each row marked "run" with Jest 30.5.2, Vitest 5.1
 7. **Compare names and counts**, then prove a test can fail (flip a condition, see red, undo):
    ```bash
    npx vitest run --project unit --reporter=json --outputFile=/tmp/after.json
-   node compare-names.mjs /tmp/before.json /tmp/after.json
+   node <skill>/scripts/compare-test-names.mjs /tmp/before.json /tmp/after.json
    ```
-   ```js
-   // compare-names.mjs: not committed
-   import { readFileSync } from 'node:fs';
-   const names = (f) => JSON.parse(readFileSync(f, 'utf8')).testResults
-     .flatMap((r) => r.assertionResults.map((a) => [a.status, ...a.ancestorTitles, a.title].join(' | '))).sort();
-   const [before, after] = process.argv.slice(2).map(names);
-   const missing = before.filter((n) => !after.includes(n));
-   const added = after.filter((n) => !before.includes(n));
-   console.log({ before: before.length, after: after.length, missing, added });
-   process.exit(missing.length || added.length || before.length !== after.length ? 1 : 0);
-   ```
+   [compare-test-names.mjs](../scripts/compare-test-names.mjs) counts repeated names, reads Jest's `pending` as Vitest's `skipped`, and fails on an empty list or a failed test on either side.
    Compare like with like: the same suite in both lists, without `*.int.test.*` in one of them. A difference is explained in the pull request test by test.
 8. **Remove Jest:** `jest`, its transform, `jest-junit`, `@types/jest`, `jest.config.*`, and the `test:unit` and `test:integration` scripts that call it (new ones in the header of the config asset). `git grep -n jest` then shows only intended words. Run the type check and the suite again.
 9. **Coverage baseline.** The V8 provider counts differently from Jest's default instrumentation. The scratch project went from 84.61 to 77.77 % statements and from 75 to 80 % functions with the same 16 tests. `check-tests.mjs` fails on this, rightly. **Stop:** show both reports and ask for `approvedDecreases` entries (form: [test-quality.md](test-quality.md)), or keep the numbers by adding tests. The test count may not fall.
@@ -51,6 +41,7 @@ Rollback: revert the package's pull request. Nothing outside the package changes
 | `jest.useFakeTimers({ legacyFakeTimers: true })` | no legacy timers | ignored at run time, only the type check fails | run |
 | `jest` globals | import from `vitest`, or `globals: true` | `jest is not defined`, no tests | run |
 | `jest.mock(path, () => value)`, value is also the default import | return every export, `default` included | `No "default" export is defined` | run |
+| `jest.mock('./dep')` reaches a `require('./dep')` in CommonJS source | `vi.mock` does not: it works on `import` only. `vi.spyOn(require('./dep'), 'name')` (`createRequire` in an ES module test), or convert the source to `import`. A source that destructures (`const { name } = require(...)`) must be loaded after the spy is set | the **real module is used** | run |
 | `jest.requireActual` (synchronous) | `async` factory with `await vi.importActual` | `not a function` | run |
 | factory may use a top-level variable named `mock*` | `vi.hoisted(() => ...)` | `Cannot access ... before initialization` | run |
 | root `__mocks__` for a package applies by itself | call `vi.mock('package')` in the file or in `setupFiles` | the **real package is used** | run |

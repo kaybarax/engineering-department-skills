@@ -15,8 +15,14 @@ name="${E2E_OIDC_NAME:-e2e-oidc-${port}}"
 issuer="http://127.0.0.1:${port}/realms/app"
 audience="${E2E_OIDC_AUDIENCE:-api}" roles="${E2E_OIDC_ROLES:-reader}" tenant="${E2E_OIDC_TENANT:-t1}"
 secret=local-test-only # this container only, reachable from this machine only
+# An allowlist of the whole address, then the parsed host: "http://127.0.0.1:1@evil.example" and "http://localhost.evil" start like a
+# loopback address, and Keycloak reads "*" in a redirect address as a wildcard.
+loopback='^http://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$'
 for url in "${app}" "${redirect}"; do
-  case "${url}" in http://127.0.0.1:* | http://localhost:*) ;; *) echo "refusing: the app must run on this machine, got ${url}" >&2; exit 78 ;; esac
+  if [[ ! "${url}" =~ ${loopback} ]] || ! URL_TO_CHECK="${url}" node -e 'process.exit(["127.0.0.1", "localhost", "[::1]"].includes(new URL(process.env.URL_TO_CHECK).hostname) ? 0 : 1)' 2>/dev/null; then
+    echo "refusing: PUBLIC_BASE_URL and AUTH_REDIRECT_URI must be plain http addresses on this machine (127.0.0.1, localhost or [::1])" >&2
+    exit 78
+  fi
 done
 # A command that fails inside $(...) as an argument is not seen by errexit, so every value is assigned first.
 # shellcheck disable=SC2016 # JavaScript, not shell
@@ -74,12 +80,13 @@ up() {
   docker exec -i -e E2E_TEST_USER_EMAIL -e E2E_TEST_USER_PASSWORD -e ROLES="${roles}" "${name}" bash -s >/dev/null <<'SH'
 set -euo pipefail
 kc() { /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/kcadm.config; }
-kc config credentials --server http://127.0.0.1:8080 --realm master --user admin --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" 2>/dev/null
+# Passwords through the environment: a command line can be read in the process list.
+KC_CLI_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD" kc config credentials --server http://127.0.0.1:8080 --realm master --user admin 2>/dev/null
 user="$E2E_TEST_USER_EMAIL"
 if [[ "$(kc get users -r app -q "username=$user" -q exact=true --fields id)" != *'"id"'* ]]; then
   kc create users -r app -s "username=$user" -s "email=$user" -s emailVerified=true -s firstName=E2E -s lastName=Test -s enabled=true
 fi
-kc set-password -r app --username "$user" --new-password "$E2E_TEST_USER_PASSWORD"
+KC_CLI_PASSWORD="$E2E_TEST_USER_PASSWORD" kc set-password -r app --username "$user"
 IFS=, read -ra names <<<"$ROLES"
 for role in "${names[@]}"; do kc add-roles -r app --uusername "$user" --rolename "$role"; done
 SH
