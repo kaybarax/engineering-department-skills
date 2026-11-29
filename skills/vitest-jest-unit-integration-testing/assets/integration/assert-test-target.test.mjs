@@ -1,6 +1,7 @@
 // Run: node --test assert-test-target.test.mjs (Node 22.18+ loads the .ts file directly).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+
 import { assertTestTarget } from './assert-test-target.ts';
 
 const run = (url, env = {}) => {

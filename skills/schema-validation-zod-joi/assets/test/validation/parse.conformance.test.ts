@@ -202,7 +202,7 @@ describe('parse with any library', () => {
     ['a wide list', Array(10_001).fill(1)],
     ['a list with a huge length', Object.assign([], { length: 4_000_000_000 })],
     ['a wide object', Object.fromEntries(Array.from({ length: 10_001 }, (_, i) => [`k${i}`, 1]))],
-    ['many small lists', Array.from({ length: 2000 }, () => Array(5).fill(1))],
+    ['many small lists', Array.from({ length: 2000 }, () => Array<number>(5).fill(1))],
     ['nested wide lists', JSON.parse(`${'['.repeat(60)}${Array(10_000).fill('[]').join()}${']'.repeat(60)}`)],
   ])('refuses too many values: %s', (_name, input) => {
     expect(failure(open, input).fields).toEqual(root('has too many values'));

@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+
 import { toMe, type Me } from './auth-contract.js';
 import { CurrentPrincipal } from './auth.guard.js';
 import type { Principal } from './token-verifier.js';

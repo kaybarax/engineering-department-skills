@@ -1,5 +1,6 @@
 import { Global, Inject, Injectable, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { Pool } from 'pg';
+
 import { ENV, type Env } from '../config/env.js';
 
 /** Injection token. Tests replace it, so they never open a connection. */

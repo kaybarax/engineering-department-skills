@@ -2,6 +2,7 @@
 // check-env-example.sh (env-secrets-management). Keep it free of relative imports so Node can run it directly.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
 import { z } from 'zod';
 
 const shape = {
