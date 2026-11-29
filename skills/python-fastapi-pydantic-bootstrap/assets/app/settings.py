@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     auth_audience: str = Field(min_length=1)
     auth_jwks_url: str = Field(min_length=1)
     openapi_enabled: bool = False
+    log_level: Literal["debug", "info", "warn", "error"] = "info"
+    otel_service_name: str = Field(min_length=1)
     max_body_bytes: int = Field(default=1_048_576, ge=0)
 
     @field_validator("cors_allowed_origins", mode="before")

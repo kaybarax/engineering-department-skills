@@ -9,6 +9,7 @@ from app import health
 from app.auth import CurrentPrincipal
 from app.errors import install_error_handlers
 from app.health import Check
+from app.logs import configure_logging
 from app.middleware import RequestContext
 from app.settings import Settings
 from app.token_verifier import JwksTokenVerifier, TokenVerifier, to_me
@@ -61,6 +62,7 @@ def create_app(
 
 def run() -> None:
     settings = Settings()
+    configure_logging(settings.otel_service_name, settings.log_level)
     # proxy_headers is off: turn it on with forwarded_allow_ips set to the proxy's address, never "*".
     uvicorn.run(
         create_app(settings),
@@ -69,6 +71,8 @@ def run() -> None:
         proxy_headers=False,
         timeout_graceful_shutdown=15,
         server_header=False,
+        log_config=None,  # the server's own lines go through configure_logging
+        access_log=False,  # RequestContext writes the request line, without the query
     )
 
 

@@ -69,9 +69,10 @@ Tested with Python 3.14, FastAPI 0.165.0, pydantic-settings 2.16.3, uvicorn 0.55
    - MongoDB: `uv add beanie` (2.x uses `pymongo.AsyncMongoClient`), with `MONGODB_URI` and `MONGODB_DATABASE`.
    - Open pools in `lifespan`, add one entry per required dependency to `app.state.checks`, close them after `yield`. Migrations run as their own step, never at startup.
 5. Build one domain slice, test first. Request models: `ConfigDict(extra="forbid", strict=True)`.
-6. Tracing: `opentelemetry-jaeger-tracing`; `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL without `/v1/traces`.
-7. Image: `deployable-service-contract`. Set `HOST=0.0.0.0` in the container. Slim images have no `curl`; health check with `python -c "import os,urllib.request as u; u.urlopen('http://127.0.0.1:'+os.environ['PORT']+'/health/ready', timeout=3)"`.
-8. Add the gate from `python-quality-testing`.
+6. Logs: `app/logs.py` writes the contract line for every logger, the server's included, and `requestId` inside a request. It redacts nothing: `log.info("order stored", extra={"fields": {"orderId": 7}})`.
+7. Tracing: `opentelemetry-jaeger-tracing`; `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL without `/v1/traces`.
+8. Image: `deployable-service-contract`. Set `HOST=0.0.0.0` in the container. Slim images have no `curl`; health check with `python -c "import os,urllib.request as u; u.urlopen('http://127.0.0.1:'+os.environ['PORT']+'/health/ready', timeout=3)"`.
+9. Add the gate from `python-quality-testing`.
 
 ### Brownfield Path
 
@@ -90,7 +91,7 @@ Day to day: a new route needs models, a 401 test, a 422 test and a happy path. C
 
 ## Owned Files & Environment Contract
 
-`pyproject.toml`, `uv.lock`, `app/{auth,errors,health,main,middleware,settings,token_verifier}.py`, `tests/test_app.py`, `tests/test_token_verifier.py`. `.env.example` block:
+`pyproject.toml`, `uv.lock`, `app/{auth,errors,health,logs,main,middleware,settings,token_verifier}.py`, `tests/test_app.py`, `tests/test_logs.py`, `tests/test_token_verifier.py`. `.env.example` block:
 ```dotenv
 # >>> python-fastapi-pydantic-bootstrap
 APP_ENV=local
@@ -101,6 +102,7 @@ AUTH_ISSUER=
 AUTH_AUDIENCE=
 AUTH_JWKS_URL=
 OPENAPI_ENABLED=true
+LOG_LEVEL=info
 OTEL_SERVICE_NAME=fastapi-service
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
 # <<< python-fastapi-pydantic-bootstrap
