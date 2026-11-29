@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Every quarantined test file (*.quarantined.* in JavaScript and TypeScript, test_*_quarantined.py, *_quarantined_test.py,
-// *_quarantined_test.go) must have a complete, unexpired, approved entry in quarantine.json, and the reverse.
+// *_quarantined_test.go) and every Maestro flow in .maestro/ with the tag `quarantine` must have a complete, unexpired, approved entry in quarantine.json, and the reverse.
 // Usage: node check-quarantine.mjs [--root DIR]     exit 0 clean, 1 violations
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -13,7 +13,14 @@ const MAX_FILES = 5;
 const problems = [];
 const out = execFileSync('git', ['-C', root, 'ls-files', '-co', '--exclude-standard', '-z'], { encoding: 'utf8' });
 const QUARANTINED = /\.quarantined\.(\w+\.)*[cm]?[jt]sx?$|(^|\/)test_[^/]*_quarantined\.py$|_quarantined_test\.(py|go)$/;
-const files = out.split('\0').filter((f) => QUARANTINED.test(f) && existsSync(path.join(root, f)));
+const FLOW = /(^|\/)\.maestro\/.*\.ya?ml$/;
+/** The tag in the flow's header (before `---`): `tags: [a, quarantine]` or one `- quarantine` line below `tags:`. */
+const taggedFlow = (f) => {
+  const header = readFileSync(path.join(root, f), 'utf8').split(/^---/m)[0];
+  const tags = header.match(/^tags:[ \t]*(\[[^\]]*\]|(?:.*\r?\n(?:[ \t]*(?:-.*|#.*)?\r?\n)*))/m)?.[1] ?? '';
+  return tags.replace(/#.*/g, '').split(/[[\],\s"']+/).includes('quarantine');
+};
+const files = out.split('\0').filter((f) => existsSync(path.join(root, f)) && (QUARANTINED.test(f) || (FLOW.test(f) && taggedFlow(f))));
 // A Go file without the build tag still runs in the main suite, so it is not quarantined.
 for (const f of files) if (f.endsWith('.go') && !/^\/\/go:build quarantine\s*$/m.test(readFileSync(path.join(root, f), 'utf8').split(/^package /m)[0])) problems.push(`${f}: needs the line "//go:build quarantine" before "package"`);
 
