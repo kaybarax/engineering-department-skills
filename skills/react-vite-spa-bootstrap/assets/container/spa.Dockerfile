@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 # React single-page app on unprivileged NGINX. Runtime settings come from env variables, not from the bundle.
 # Expects a "build" script that writes dist/ (Vite default). React Router framework mode: --build-arg OUT_DIR=build/client
+# The Node version the project pins (.node-version). Change tag and digest together.
 FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS build
 ARG OUT_DIR=dist
 WORKDIR /app

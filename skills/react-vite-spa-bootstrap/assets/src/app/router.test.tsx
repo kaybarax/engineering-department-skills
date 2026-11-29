@@ -19,14 +19,15 @@ function open(path: string, answer: (path: string) => [number, unknown?]) {
     const [status, body = null] = answer(calls.at(-1) ?? '');
     return Promise.resolve(new Response(status === 204 ? null : JSON.stringify(body), { status }));
   };
-  const services = createServices({ appEnv: 'test', apiBaseUrl: 'https://api.example.test' }, fetcher);
+  const reload = vi.fn();
+  const services = createServices({ appEnv: 'test', apiBaseUrl: 'https://api.example.test' }, fetcher, reload);
   const router = createMemoryRouter(appRoutes(services), { initialEntries: [path] });
   render(
     <ServicesContext value={services}>
       <RouterProvider router={router} />
     </ServicesContext>,
   );
-  return { calls, router, services };
+  return { calls, router, services, reload };
 }
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
 
@@ -36,7 +37,7 @@ describe('protected routes', () => {
     await heading('Home');
     expect(screen.getByText(/user-1/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
-    expect(document.title).toBe('Home');
+    await waitFor(() => expect(document.title).toBe('Home'));
   });
 
   it('sends a signed-out visitor to /login with the way back, and stays there', async () => {
@@ -96,6 +97,57 @@ describe('protected routes', () => {
   });
 });
 
+describe('another tab', () => {
+  const back = (event: string) => window.dispatchEvent(new Event(event));
+
+  it.each(['focus', 'visibilitychange', 'pageshow'])('signed in as someone else: cached data is dropped and the page starts again on %s', async (event) => {
+    let sub = 'user-1';
+    const { services, reload } = open('/', () => [200, { ...user, sub }]);
+    await heading('Home');
+    services.queryClient.setQueryData(['private'], 'secret');
+    back(event);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(reload).not.toHaveBeenCalled();
+    sub = 'user-2';
+    back(event);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(services.queryClient.getQueryData(['private'])).toBeUndefined();
+    expect(screen.queryByText(/user-1/)).toBeNull();
+  });
+
+  it('the same person in another tenant starts again too', async () => {
+    let tenant_id = 't1';
+    const { reload } = open('/', () => [200, { ...user, tenant_id }]);
+    await heading('Home');
+    tenant_id = 't2';
+    back('focus');
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  });
+
+  it('signed out, then in as someone else: the old pages do not come back', async () => {
+    let answer: [number, unknown?] = [200, user];
+    const { services, reload } = open('/', () => answer);
+    await heading('Home');
+    answer = [401];
+    back('focus');
+    await heading('Your session has ended');
+    expect(reload).not.toHaveBeenCalled();
+    answer = [200, { ...user, sub: 'user-2' }];
+    await services.session.load();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  });
+
+  it('is not asked while this tab is hidden', async () => {
+    const { calls } = open('/', () => [200, user]);
+    await heading('Home');
+    const before = calls.length;
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    back('visibilitychange');
+    hidden.mockRestore();
+    expect(calls.length).toBe(before);
+  });
+});
+
 describe('sign-in page', () => {
   it('continues an existing session to a path on this site only', async () => {
     const { router } = open('/login?next=//evil.example', () => [200, user]);
@@ -132,6 +184,6 @@ describe('every page', () => {
     await waitFor(() => expect(document.activeElement).toBe(found));
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(document.title).toBe('Page not found');
+    await waitFor(() => expect(document.title).toBe('Page not found'));
   });
 });

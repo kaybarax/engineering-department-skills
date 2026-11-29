@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 # Angular single-page app on unprivileged NGINX. Runtime settings come from env variables, not from the bundle.
 # Build arg APP_NAME is the project name in angular.json (output: dist/<name>/browser).
+# The Node version the project pins (.node-version). Change tag and digest together.
 FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS build
 WORKDIR /app
 COPY package.json pnpm-lock.yaml* package-lock.json* pnpm-workspace.yaml* .npmrc* ./
