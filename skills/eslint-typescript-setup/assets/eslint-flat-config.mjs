@@ -17,7 +17,15 @@ const skills = existsSync(lister) ? await import(lister.href) : undefined;
 const installedSkills = skills ? skills.skillFiles(import.meta.dirname).installed.map(skills.asGlob) : [];
 
 export default defineConfig(
-  globalIgnores([...installedSkills, '**/dist/**', '**/build/**', '**/.next/**', '**/.turbo/**', '**/coverage/**', '**/*.generated.*']),
+  globalIgnores([
+    ...installedSkills,
+    '**/dist/**',
+    '**/build/**',
+    '**/.next/**',
+    '**/.turbo/**',
+    '**/coverage/**',
+    '**/*.generated.*',
+  ]),
 
   js.configs.recommended,
 
