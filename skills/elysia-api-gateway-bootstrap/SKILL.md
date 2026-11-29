@@ -76,7 +76,7 @@ Tested with Bun 1.3.14, Elysia 1.4.32, `@elysiajs/cors` 1.4.3, `jose` 6.2.18. Ch
 4. More than one replica: implement `RateLimiter` with Redis.
 5. WebSockets are refused (501): route `/api/v1/realtime/ws` from the edge directly to the realtime service. SSE passes through.
 6. Logs: `src/log.ts` writes the contract line and redacts nothing; `structured-logging-pino-winston` can stand behind the same `log`. `bun src/config.ts --print-keys` feeds `check-env-example.sh` (`env-secrets-management`).
-7. Image: `deployable-service-contract`, `HOST=0.0.0.0`. Gate: `scripts/verify.d/20-gateway.sh` running `bun install --frozen-lockfile && bun run typecheck && bun test`.
+7. Image: `deployable-service-contract`, `HOST=0.0.0.0`. Gate: `scripts/verify.d/20-gateway.sh` running `bun install --frozen-lockfile && bun run typecheck && bun test`. `test:unit` writes JUnit and lcov for the unit-test gate; ignore `reports/` and `coverage/`.
 
 ### Canary
 

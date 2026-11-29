@@ -51,7 +51,7 @@ test('no extended-regex git grep uses \\b, which some Git builds never match', (
       if (/(git grep|^\s*src) (?:-\S+ )*-[a-zA-Z]*E/.test(l) && /\\[bB]/.test(l.replace(/#.*$/, ''))) bad.push(`${s}/${f}:${i + 1}`);
     });
   }
-  assert.deepEqual(bad.filter((x) => !x.startsWith('vitest-jest-unit-integration-testing/')), []);
+  assert.deepEqual(bad, []);
 });
 
 test('14: process skills hold no command in a two-word variable, which zsh does not split', () => {

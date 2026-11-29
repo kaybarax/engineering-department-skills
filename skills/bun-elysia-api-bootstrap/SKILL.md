@@ -72,7 +72,7 @@ Tested with Bun 1.3.14, Elysia 1.4.32, `@elysiajs/openapi` 1.4.17, `@sinclair/ty
 6. Logs: `src/log.ts` writes the contract line and redacts nothing. If the service logs more than the shipped fields, put the port of `structured-logging-pino-winston` behind the same `log`.
 7. `bun src/env.ts --print-keys` feeds `check-env-example.sh` (`env-secrets-management`); list `OTEL_EXPORTER_OTLP_ENDPOINT`, which the SDK reads itself, in `scripts/env-external-keys.txt`. Tracing: `opentelemetry-jaeger-tracing`; `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL without `/v1/traces`.
 8. Image: `deployable-service-contract`. Set `HOST=0.0.0.0` in the container.
-9. Add `scripts/verify.d/20-<name>.sh` running `bun install --frozen-lockfile && bun run typecheck && bun test`.
+9. Add `scripts/verify.d/20-<name>.sh` running `bun install --frozen-lockfile && bun run typecheck && bun test`. `test:unit` writes the JUnit and lcov files that `vitest-jest-unit-integration-testing` gates on; ignore `reports/` and `coverage/`.
 
 ### Brownfield Path
 

@@ -80,7 +80,7 @@ Second instance of a service: take the next free port and record it in the manif
 | `S3_FORCE_PATH_STYLE` | S3-compatible servers |
 | `EVM_RPC_URL` / `RPC_URL_<chainId>` | one chain / several chains, `_FALLBACK` suffix for a second provider; `ETHERSCAN_API_KEY`, `BUNDLER_RPC_URL` |
 | `SENTRY_DSN` | error reporting |
-| `E2E_SERVER_COMMAND`, `E2E_BASE_URL`, `E2E_TEST_USER_EMAIL`, `E2E_TEST_USER_PASSWORD` | browser and mobile end-to-end runners: how to start the app, an already running target, the throwaway test user |
+| `E2E_SERVER_COMMAND`, `E2E_READY_PATH`, `E2E_BASE_URL`, `E2E_TEST_USER_EMAIL`, `E2E_TEST_USER_PASSWORD` | browser and mobile end-to-end runners: how to start the app, its readiness path if not `/health/ready`, an already running target, the throwaway test user |
 | `VERIFY_BASE_REF` | base that `verify.d` checks compare with |
 
 Secrets are injected at runtime or read from `<NAME>_FILE`. They appear in `.env.example` only as blank entries.

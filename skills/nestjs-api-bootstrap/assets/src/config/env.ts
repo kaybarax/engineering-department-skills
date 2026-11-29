@@ -1,6 +1,7 @@
 // The only module that reads the environment. `node src/config/env.ts --print-keys` lists the keys for
 // check-env-example.sh (env-secrets-management). Keep it free of relative imports so Node can run it directly.
-import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 const shape = {
@@ -32,6 +33,15 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
   throw new Error(`Invalid environment: ${bad.join(', ')}`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv.includes('--print-keys')) {
+/** Run directly, also through a symlink. In a bundle the source path may not exist: then it is an import, never an error. */
+function isMain(): boolean {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (process.argv.includes('--print-keys') && isMain()) {
   console.log(Object.keys(shape).join('\n'));
 }
