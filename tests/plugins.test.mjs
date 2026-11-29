@@ -460,6 +460,14 @@ test('attack: a file in place of .claude-plugin stops the build before anything 
   assert.ok(!existsSync(join(root, 'plugins')));
 });
 
+test('attack: a folder in place of the marketplace file stops the build before anything is written', () => {
+  const root = packRepo();
+  put(root, '.claude-plugin/marketplace.json/inner.txt', 'x');
+  bad(build(root), /marketplace\.json is not a regular file/);
+  assert.ok(!existsSync(join(root, 'plugins')));
+  assert.equal(read(root, '.claude-plugin/marketplace.json/inner.txt'), 'x');
+});
+
 test('attack: a symbolic link in a source is refused', () => {
   for (const at of ['LICENSE', 'NOTICE', 'shared/plugin-readme.template.md', 'shared/plugin-icon.png', 'skills/web-skill/linked.md', 'skills/web-skill/NOTICE']) {
     const root = packRepo();

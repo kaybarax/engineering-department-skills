@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { rmSync, symlinkSync } from 'node:fs';
+import { existsSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseFrontmatter } from '../scripts/lib/frontmatter.mjs';
 import { parsePortRegistry } from '../scripts/lib/validate.mjs';
-import { PORT_OWNERS } from '../scripts/lib/config.mjs';
-import { BLOCK, REPO, contract, makeRepo, node, put, putSkill, read, rebuild, standard, validate } from './helpers.mjs';
+import { DEPARTMENTS, PORT_OWNERS } from '../scripts/lib/config.mjs';
+import { BLOCK, REPO, contract, inst, makeRepo, node, put, putSkill, read, rebuild, standard, tmp, validate } from './helpers.mjs';
 
 /** Writes one skill variant, then expects an error matching re (or a clean pass when re is null). */
 function expectSkill(text, re, name = 'demo-skill', setup = () => {}) {
@@ -267,4 +267,49 @@ test('maintenance scripts reject unknown arguments', () => {
   const root = makeRepo();
   assert.equal(node(root, 'build-catalog.mjs', '--wat').code, 2);
   assert.equal(node(root, 'validate.mjs', '--root').code, 2);
+});
+
+test('stale plugins fail validation and a rebuild fixes it', () => {
+  const root = makeRepo();
+  put(root, 'LICENSE', 'Licence text.\n');
+  put(root, 'NOTICE', 'Copyright Someone\n');
+  node(root, 'sync-license.mjs', '--root', root);
+  put(root, 'shared/plugin-readme.template.md', read(REPO, 'shared/plugin-readme.template.md'));
+  const url = 'https://example.com/demo';
+  const packs = (tagline) => put(root, 'shared/plugin-packs.json', JSON.stringify({
+    marketplace: { name: 'demo', description: 'Demo.', owner: { name: 'x' } }, author: { name: 'x', url }, repository: url, homepage: url, supportUrl: url, category: 'development',
+    packs: [{ name: 'demo-pack', displayName: 'Demo', tagline, description: 'Demo pack.', departments: DEPARTMENTS, keywords: ['demo'], prompts: ['a', 'b', 'c'] }],
+  }));
+  rebuild(root);
+  assert.equal(validate(root).code, 0, 'without a packs file nothing is expected');
+  packs('Demo');
+  const stale = validate(root);
+  assert.equal(stale.code, 1);
+  assert.match(stale.err, /^ERROR: plugins\/: out of date; run: node scripts\/build-plugins\.mjs$/m);
+  assert.match(stale.out, /with 1 error\(s\)/);
+  assert.equal(node(root, 'build-plugins.mjs', '--root', root).code, 0);
+  const clean = validate(root);
+  assert.equal(clean.code, 0, clean.all);
+  assert.match(clean.out, /Validated 4 skill\(s\)/, 'copies under plugins/ are not counted as skills');
+  put(root, 'skills/demo-skill/extra.md', 'More.');
+  assert.match(validate(root).err, /plugins\/: out of date/);
+  packs('');
+  const broken = validate(root);
+  assert.match(broken.err, /shared\/plugin-packs\.json: pack "demo-pack": tagline/);
+  assert.doesNotMatch(broken.err, /out of date/);
+});
+
+test('the maintenance scripts ignore copies under plugins/', () => {
+  const root = makeRepo();
+  put(root, 'LICENSE', 'x');
+  put(root, 'NOTICE', 'Copyright Someone\n');
+  put(root, 'plugins/p/skills/copied-skill/SKILL.md', 'not a valid skill: no NOTICE, no rules block, `no-such-skill` skill');
+  for (const f of ['sync-working-rules.mjs', 'sync-license.mjs', 'build-catalog.mjs']) assert.equal(node(root, f, '--root', root).code, 0, f);
+  assert.equal(validate(root).code, 0);
+  assert.doesNotMatch(read(root, 'catalog.json'), /copied-skill/);
+  assert.equal(read(root, 'plugins/p/skills/copied-skill/SKILL.md'), 'not a valid skill: no NOTICE, no rules block, `no-such-skill` skill');
+  const target = tmp();
+  assert.equal(inst(root, '--target', target, '--all').code, 0);
+  assert.ok(!existsSync(join(target, '.agents/skills/copied-skill')));
+  assert.notEqual(inst(root, '--target', target, '--skill', 'copied-skill').code, 0);
 });

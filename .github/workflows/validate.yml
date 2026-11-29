@@ -32,6 +32,8 @@ jobs:
         run: node scripts/sync-working-rules.mjs --check
       - name: Licence and attribution in sync
         run: node scripts/sync-license.mjs --check
+      - name: Plugins in sync
+        run: node scripts/build-plugins.mjs --check
       - name: Validate skills, bundles and catalogue
         run: ./scripts/validate-skills.sh
       - name: Test the tooling

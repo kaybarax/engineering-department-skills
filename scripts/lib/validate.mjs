@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import * as C from './config.mjs';
 import { loadBundles, readVersion, renderCatalog } from './catalog.mjs';
+import { checkPlugins, planPlugins } from './plugins.mjs';
 import { isSkillName, listFiles, loadSkills, resolveRequires } from './skills.mjs';
 import { findBlock, rulesBlock } from './working-rules.mjs';
 
@@ -255,6 +256,11 @@ function checkRepoFiles(root, skills, err) {
       if (!j.name) err(`.claude-plugin/${f}: name is missing`);
       if (f === 'plugin.json' && j.version !== readVersion(root)) err(`.claude-plugin/plugin.json: version ${j.version} differs from package.json ${readVersion(root)}`);
     } catch (e) { err(`.claude-plugin/${f}: invalid JSON: ${e.message}`); }
+  }
+  if (existsSync(join(root, 'shared/plugin-packs.json'))) {
+    const plan = planPlugins(root);
+    for (const e of plan.errors) err(e);
+    if (!plan.errors.length && checkPlugins(root, plan).length) err('plugins/: out of date; run: node scripts/build-plugins.mjs');
   }
 }
 

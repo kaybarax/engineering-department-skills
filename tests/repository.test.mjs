@@ -123,5 +123,6 @@ test('every relative reference between skills resolves inside its pack', () => {
 });
 
 test('plugin:skill is 64 characters or fewer for every skill in every pack', () => {
+  assert.ok(plugins().packs.length);
   for (const p of plugins().packs) for (const s of p.skills) assert.ok(`${p.name}:${s}`.length <= PLUGIN_SKILL_ID_MAX, `${p.name}:${s}`);
 });
