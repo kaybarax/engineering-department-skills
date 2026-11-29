@@ -67,6 +67,7 @@ Pick a supported LTS that every dependency's `engines` accepts. Corepack is not 
 |---|---|---|
 | Node | `.node-version`, exact | version managers; `actions/setup-node` through `node-version-file` |
 | Package manager | `packageManager` in `package.json`, exact (`pnpm@X.Y.Z`) | pnpm, Corepack |
+| Bun | `.bun-version`, exact, or `packageManager` (`bun@X.Y.Z`) | `ci.yml`; Bun itself does not enforce it |
 | Python | `.python-version` and `requires-python` | uv |
 | Go | `go` and `toolchain` lines in `go.mod` | the go command |
 | Rust | `rust-toolchain.toml` | rustup |
@@ -75,7 +76,7 @@ Pick a supported LTS that every dependency's `engines` accepts. Corepack is not 
 
 1. Write the pins. `engines.node` is the supported range; `.node-version` is the one in use.
 2. Copy [check-toolchain.mjs](assets/check-toolchain.mjs) to `scripts/` and [verify.d/01-toolchain.sh](assets/verify.d/01-toolchain.sh) to `scripts/verify.d/`. The checker compares `.node-version`, `.nvmrc`, the running Node, `packageManager`, lockfile count, Dockerfiles and workflow `node-version` values. If skills are installed in the project, copy the two installed-skills scripts (`repository-hygiene` step 2). The checker covers Node only; other tools enforce their own pins.
-3. CI reads a pin file, never a second literal. `ci.yml` from `github-actions-ci-cd` reads `.nvmrc`, then `package.json`: also write `.nvmrc` with the same exact version, or CI runs another patch and the check fails. With npm, pin the npm version bundled with that Node (`npm --version`); CI installs no other.
+3. CI reads a pin file, never a second literal. `ci.yml` from `github-actions-ci-cd` reads `.node-version`, then `.nvmrc`, then `package.json`. With npm, pin the npm version bundled with that Node (`npm --version`); CI installs no other.
 
 ### Brownfield Path
 
@@ -106,5 +107,6 @@ uv run python --version; go version    # if used; compare with the pins
 ## Common Failure Modes & Rollback
 
 - **Passes locally, fails in CI:** CI has its own literal version.
+- **`MISMATCH <Dockerfile>`:** a copied Dockerfile names another Node major than `.node-version`. The gate prints the image to use; the owner skill of that Dockerfile says what else depends on it.
 - **`packageManager` ignored:** npm does not switch versions from that field; install the named one.
 - **Rollback:** restore the previous pin, reinstall from the unchanged lockfile, rebuild the image.
