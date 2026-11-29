@@ -1,7 +1,9 @@
 // Needs a throwaway Redis: REDIS_URL=redis://127.0.0.1:<port> vitest run test/session-store.int.test.ts
 import { randomUUID } from 'node:crypto';
+
 import { Redis } from 'ioredis';
 import { afterAll, expect, test } from 'vitest';
+
 import { AUTH_PATHS } from '../src/auth-contract';
 import { createAuthModule } from '../src/auth-module';
 import { loadAuthConfig } from '../src/config';
@@ -26,7 +28,7 @@ test('two replicas, twenty parallel refreshes: one provider call, one result; va
   const replicas = clients.map((redis) => createAuthModule({ config, verifier, sessions: new RedisSessionStore(redis), log: () => {} }));
   const browser = new Browser(replicas[0]!.handle, app);
   const start = await browser.request(AUTH_PATHS.login);
-  await browser.request(`${AUTH_PATHS.callback}?${provider.approve(start.headers.get('location')!)}`);
+  await browser.request(`${AUTH_PATHS.callback}?${provider.approve(start.headers.get('location')!).toString()}`);
   const cookie = browser.cookieHeader(AUTH_PATHS.refresh);
   const id = browser.jar.get('__Secure-auth_session')!.value.split('.')[0]!;
   expect(await clients[0]!.get(`auth-session:${id}`)).not.toContain('user-1');

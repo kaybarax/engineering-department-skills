@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+
 import { AUTH_PATHS, authCookieName } from './auth-contract';
 
 export interface AuthConfig {

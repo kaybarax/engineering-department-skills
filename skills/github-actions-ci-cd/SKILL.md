@@ -56,8 +56,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 ## Inputs to Confirm
 
 1. Default branch name (asset assumes `main`) and existing required checks.
-2. Package manager. The asset handles pnpm, npm, uv and Go; add a pinned setup step for anything else.
-3. Tool version source: `.node-version` (`toolchain-version-pinning`), else `.nvmrc`, else `package.json`; `packageManager` for pnpm. `ci.yml` finds and installs every project by its lockfile, so a new service needs no edit; the one Node version serves all.
+2. Package manager. The asset handles pnpm, npm, Bun, uv and Go; add a pinned setup step for anything else.
+3. Tool version source: `.node-version` (`toolchain-version-pinning`), else `.nvmrc`, else `package.json`; `packageManager` for pnpm; `.bun-version` or `packageManager` for Bun, where a Bun lockfile without either fails instead of using the newest Bun. `ci.yml` finds and installs every project by its lockfile, so a new service needs no edit; the one Node version serves all.
 
 ## Step-by-Step Procedure
 
@@ -117,7 +117,7 @@ Wait for a yes before: changing branch protection, required checks, repository s
 ```bash
 actionlint
 node scripts/check-workflows.mjs
-node scripts/selftest-workflows.mjs .github/workflows/ci.yml   # every unsafe variant is rejected
+node scripts/selftest-workflows.mjs .github/workflows/ci.yml   # unsafe variants are rejected; every lockfile kind is installed
 bash scripts/verify.sh
 ```
 

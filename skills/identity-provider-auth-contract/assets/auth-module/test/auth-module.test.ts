@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
+
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+
 import { AUTH_PATHS, authCookieName, cookieWriteAllowed, safeReturnPath } from '../src/auth-contract';
 import { createAuthModule } from '../src/auth-module';
 import { loadAuthConfig } from '../src/config';
@@ -12,7 +14,7 @@ import { Browser } from './browser';
 import { CLIENT, startProvider } from './fake-provider';
 
 const APP = 'https://app.example';
-const schema = new Ajv2020().addSchema(JSON.parse(readFileSync(new URL('../src/auth-contract.schema.json', import.meta.url), 'utf8')), 'contract');
+const schema = new Ajv2020().addSchema(JSON.parse(readFileSync(new URL('../src/auth-contract.schema.json', import.meta.url), 'utf8')) as Record<string, unknown>, 'contract');
 let provider: Awaited<ReturnType<typeof startProvider>>;
 let clock = Date.now();
 let logs: Record<string, unknown>[] = [];
@@ -53,7 +55,7 @@ async function begin(browser: Browser, returnTo = '/account?tab=1') {
 }
 async function signIn(browser: Browser, returnTo?: string) {
   const back = provider.approve(await begin(browser, returnTo));
-  return browser.request(`${AUTH_PATHS.callback}?${back}`);
+  return browser.request(`${AUTH_PATHS.callback}?${back.toString()}`);
 }
 const write = (browser: Browser, path: string, headers: Record<string, string> = { origin: APP }) => browser.request(path, { method: 'POST', headers });
 const hasAccess = (browser: Browser) => browser.jar.has('access_token');
@@ -72,7 +74,7 @@ describe('login', () => {
     const res = await signIn(browser);
     expect([res.status, res.headers.get('location')]).toEqual([303, `${APP}/account?tab=1`]);
     const me = await browser.request(AUTH_PATHS.me);
-    const body = await me.json();
+    const body: unknown = await me.json();
     expect(body).toEqual({ sub: 'user-1', tenant_id: 't1', roles: ['reader'], scope: 'read write' });
     expect(schema.validate('contract#/$defs/Me', body)).toBe(true);
     expect(me.headers.get('cache-control')).toBe('no-store');
@@ -96,19 +98,19 @@ describe('login', () => {
   test('two logins in parallel tabs both finish', async () => {
     const browser = start();
     const [a, b] = [await begin(browser, '/a'), await begin(browser, '/b')];
-    expect((await browser.request(`${AUTH_PATHS.callback}?${provider.approve(a)}`)).headers.get('location')).toBe(`${APP}/a`);
-    expect((await browser.request(`${AUTH_PATHS.callback}?${provider.approve(b)}`)).headers.get('location')).toBe(`${APP}/b`);
+    expect((await browser.request(`${AUTH_PATHS.callback}?${provider.approve(a).toString()}`)).headers.get('location')).toBe(`${APP}/a`);
+    expect((await browser.request(`${AUTH_PATHS.callback}?${provider.approve(b).toString()}`)).headers.get('location')).toBe(`${APP}/b`);
   });
 });
 
 describe('hostile callbacks', () => {
-  const refused = async (browser: Browser, res: Response, code: string) => {
+  const expectRefused = (browser: Browser, res: Response, code: string) => {
     expect([res.status, res.headers.get('location')]).toEqual([303, `${APP}/login?error=${code}`]);
     expect(hasAccess(browser)).toBe(false);
   };
   test('state from another browser (login CSRF)', async () => {
     const victim = start();
-    await refused(victim, await victim.request(`${AUTH_PATHS.callback}?${provider.approve(await begin(start()))}`), 'state_mismatch');
+    expectRefused(victim, await victim.request(`${AUTH_PATHS.callback}?${provider.approve(await begin(start())).toString()}`), 'state_mismatch');
   });
   test('changed, missing and oversized state', async () => {
     const browser = start();
@@ -116,52 +118,52 @@ describe('hostile callbacks', () => {
     const state = back.get('state')!;
     for (const wrong of [`${state.slice(0, 16)}${'x'.repeat(state.length - 16)}`, '', 'a'.repeat(5000), 'x;y=z']) {
       back.set('state', wrong);
-      await refused(browser, await browser.request(`${AUTH_PATHS.callback}?${back}`), 'state_mismatch');
+      expectRefused(browser, await browser.request(`${AUTH_PATHS.callback}?${back.toString()}`), 'state_mismatch');
     }
   });
   test('login older than ten minutes', async () => {
     const browser = start();
     const back = provider.approve(await begin(browser));
     clock += 601_000;
-    await refused(browser, await browser.request(`${AUTH_PATHS.callback}?${back}`), 'state_mismatch');
+    expectRefused(browser, await browser.request(`${AUTH_PATHS.callback}?${back.toString()}`), 'state_mismatch');
   });
   test('wrong nonce', async () => {
     const browser = start();
     provider.state.nonce = 'other-nonce';
-    await refused(browser, await signIn(browser), 'login_failed');
+    expectRefused(browser, await signIn(browser), 'login_failed');
     expect(JSON.stringify(logs)).toContain('unexpected JWT claim value');
   });
   test('ID token signed by another key', async () => {
     const browser = start();
     provider.state.rogueIdToken = true;
-    await refused(browser, await signIn(browser), 'login_failed');
+    expectRefused(browser, await signIn(browser), 'login_failed');
   });
   test('access token for another audience', async () => {
     const browser = start();
     provider.state.accessAudience = 'other-api';
-    await refused(browser, await signIn(browser), 'login_failed');
+    expectRefused(browser, await signIn(browser), 'login_failed');
   });
   test('code injected from another login fails PKCE', async () => {
     const browser = start();
     const mine = provider.approve(await begin(browser));
     mine.set('code', provider.approve(await begin(start())).get('code')!);
-    await refused(browser, await browser.request(`${AUTH_PATHS.callback}?${mine}`), 'login_failed');
+    expectRefused(browser, await browser.request(`${AUTH_PATHS.callback}?${mine.toString()}`), 'login_failed');
   });
   test('the same callback twice', async () => {
     const browser = start();
     const back = provider.approve(await begin(browser));
-    await browser.request(`${AUTH_PATHS.callback}?${back}`);
-    expect((await browser.request(`${AUTH_PATHS.callback}?${back}`)).headers.get('location')).toBe(`${APP}/login?error=state_mismatch`);
+    await browser.request(`${AUTH_PATHS.callback}?${back.toString()}`);
+    expect((await browser.request(`${AUTH_PATHS.callback}?${back.toString()}`)).headers.get('location')).toBe(`${APP}/login?error=state_mismatch`);
   });
   test('user cancels', async () => {
     const browser = start();
     const state = new URL(await begin(browser)).searchParams.get('state')!;
-    await refused(browser, await browser.request(`${AUTH_PATHS.callback}?error=access_denied&state=${state}`), 'access_denied');
+    expectRefused(browser, await browser.request(`${AUTH_PATHS.callback}?error=access_denied&state=${state}`), 'access_denied');
   });
   test('a forged Host does not reach the redirect URI', async () => {
     const browser = start();
     const back = provider.approve(await begin(browser));
-    const res = await browser.request(`https://evil.example${AUTH_PATHS.callback}?${back}`);
+    const res = await browser.request(`https://evil.example${AUTH_PATHS.callback}?${back.toString()}`);
     expect(res.headers.get('location')).toBe(`${APP}/account?tab=1`);
   });
 });

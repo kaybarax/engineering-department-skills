@@ -6,6 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 const problems = [];
 const seen = [];
+const fixes = new Set();
 const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : undefined);
 const major = (v) => /\d+/.exec(v)?.[0];
 
@@ -21,7 +22,12 @@ const expectMajor = (where, v) => {
 
 const running = process.version.slice(1);
 seen.push('running node');
-if (running !== pin) problems.push(`running node is ${running}, but .node-version is ${pin}`);
+if (running !== pin) {
+  problems.push(`running node is ${running}, but .node-version is ${pin}`);
+  fixes.add(
+    `running node: switch to ${pin} with the version manager in use; do not change .node-version to match this machine.`,
+  );
+}
 
 const nvm = read('.nvmrc')?.trim();
 if (nvm) expectMajor('.nvmrc', nvm);
@@ -57,8 +63,16 @@ const dockerfiles = execFileSync('git', ['ls-files', '--cached', '--others', '--
 });
 for (const file of dockerfiles.split('\n').filter((f) => f && existsSync(f) && !installed.has(f))) {
   for (const [, v] of readFileSync(file, 'utf8').matchAll(/^FROM\s+(?:--\S+\s+)*\S*\bnode:(\S+)/gim)) {
-    if (/^\d/.test(v)) expectMajor(file, v);
-    else problems.push(`${file}: node image has no version (${v})`);
+    if (/^\d/.test(v)) {
+      if (major(v) !== major(pin)) {
+        const image = `node:${pin}${/^[\d.]+(-[\w.-]+)?/.exec(v)[1] ?? ''}`;
+        fixes.add(
+          `image: in the Dockerfile use ${image}@<digest>; the digest: docker buildx imagetools inspect ${image} (line Digest). ` +
+            'Also in a Dockerfile copied from a skill. If production runs the version of the image, propose that version for .node-version instead and wait for a yes.',
+        );
+      }
+      expectMajor(file, v);
+    } else problems.push(`${file}: node image has no version (${v})`);
   }
 }
 if (existsSync('.github/workflows')) {
@@ -70,5 +84,6 @@ if (existsSync('.github/workflows')) {
 }
 
 for (const p of problems) console.error(`MISMATCH ${p}`);
+for (const f of fixes) console.error(`FIX ${f}`);
 console.log(`checked: ${seen.join(', ')}; ${problems.length} problem(s)`);
 process.exit(problems.length === 0 ? 0 : 1);
