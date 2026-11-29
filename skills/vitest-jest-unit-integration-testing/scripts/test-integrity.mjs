@@ -60,8 +60,9 @@ if (!parse) {
   process.exit(2);
 }
 if (installed.size) console.log(`${installed.size} file(s) of unmodified installed skills not scanned`);
-const TEST_FILE = /(\.(test|spec|e2e)|\.setup)\.[cm]?[jt]sx?$/;
-const CONFIG_FILE = /(^|\/)(vitest|vite|jest|playwright)\.[\w.-]*?(config|workspace)?\.?[cm]?[jt]s$/;
+const TEST_FILE = /(\.(test|spec|e2e|cy)|\.setup)\.[cm]?[jt]sx?$/;
+const CYPRESS_FILE = /\.cy\.[cm]?[jt]sx?$/;
+const CONFIG_FILE = /(^|\/)(vitest|vite|jest|playwright|cypress)\.[\w.-]*?(config|workspace)?\.?[cm]?[jt]s$/;
 const testFiles = files.filter((f) => TEST_FILE.test(f));
 const problems = [];
 const report = (file, node, rule, msg) =>
@@ -96,7 +97,7 @@ function chain(node) {
       calls.unshift(n);
       n = unwrap(n.callee);
     } else if (n.type === 'TaggedTemplateExpression') n = unwrap(n.tag);
-    else return { root: n.type === 'Identifier' ? n.name : null, members, calls };
+    else return { root: n.type === 'Identifier' ? n.name : n.type === 'ThisExpression' ? 'this' : null, members, calls };
   }
 }
 const isFn = (n) => n && /^(ArrowFunctionExpression|FunctionExpression)$/.test(n.type);
@@ -107,6 +108,22 @@ const NOT_A_TEST = new Set(['step', 'describe', 'beforeEach', 'afterEach', 'befo
   'use', 'extend', 'override', 'info', 'expect', 'setTimeout', 'configure', 'slow', 'abort', 'mock']);
 const DISABLERS = new Set(['skip', 'skipIf', 'runIf', 'todo', 'fixme', 'fail', 'fails', 'failing']);
 const DISABLED_NAMES = new Set(['xit', 'xtest', 'xdescribe']);
+// Cypress (Mocha, Chai): used only for *.cy.* files.
+const CYPRESS_DISABLED_NAMES = new Set(['xcontext', 'xspecify']);
+const CHAI_PROPERTY = /^(true|false|null|undefined|ok|exist|empty|NaN|finite|arguments|extensible|sealed|frozen|visible|hidden|selected|checked|enabled|disabled|focused|called|calledOnce|calledTwice|calledThrice|calledWithNew)$/;
+const isNumber = (n) => n?.type === 'NumericLiteral' || (n?.type === 'UnaryExpression' && isNumber(unwrap(n.argument)))
+  || (n?.type === 'BinaryExpression' && isNumber(unwrap(n.left)) && isNumber(unwrap(n.right)));
+const isCyCommand = (c, names) => c.root === 'cy' && c.calls.length > 0 && names.includes(c.members.at(-1));
+// cy.get(x).should('be.visible') or .and(...). With a callback, only the assertions inside the callback count.
+const isCyAssertion = (c, call) => isCyCommand(c, ['should', 'and']) && call.arguments.length > 0 && !isFn(call.arguments[0]);
+// expect(x).to.be.true: Chai asserts by reading a property, so there is no call to look for.
+const isChaiProperty = (n) => {
+  if (n.type !== 'MemberExpression') return false;
+  const c = chain(n);
+  return c?.root === 'expect' && c.calls.length > 0 && CHAI_PROPERTY.test(c.members.at(-1));
+};
+const noRetries = (v, cypress) => (v?.type === 'NumericLiteral' && v.value === 0)
+  || (cypress && v?.type === 'ObjectExpression' && v.properties.length > 0 && v.properties.every((p) => noRetries(p.value)));
 const FOCUSED_NAMES = new Set(['fit', 'fdescribe']);
 const WEB_FIRST = /^to(BeAttached|BeChecked|BeDisabled|BeEditable|BeEmpty|BeEnabled|BeFocused|BeHidden|BeInViewport|BeVisible|ContainText|HaveAccessible\w+|HaveAttribute|HaveClass|HaveCount|HaveCSS|HaveId|HaveJSProperty|HaveRole|HaveScreenshot|HaveText|HaveTitle|HaveURL|HaveValues?|MatchAriaSnapshot|Pass|BeOK)$/;
 
@@ -130,6 +147,12 @@ function checkTestFile(file) {
   const src = (n) => code.slice(n.start, n.end);
   const tests = new Set(['test', 'it']);
   const suites = new Set(['describe', 'suite']);
+  const isCy = CYPRESS_FILE.test(file);
+  const contexts = new Set(['this']); // Mocha's `this`, and local names for it
+  if (isCy) {
+    tests.add('specify');
+    suites.add('context');
+  }
   // Names that merely look like the runner's (for example a local `test` string) are still checked:
   // a false positive is visible and can be renamed; a false negative is not visible.
   visit(ast.program, (n) => {
@@ -144,6 +167,7 @@ function checkTestFile(file) {
     }
     if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init) {
       const i = unwrap(n.init);
+      if (i.type === 'ThisExpression') contexts.add(n.id.name);
       if (i.type === 'CallExpression') {
         const c = chain(i.callee);
         if (c && tests.has(c.root) && c.members.includes('extend')) tests.add(n.id.name);
@@ -158,14 +182,16 @@ function checkTestFile(file) {
     }
   });
 
+  const oldTest = isCy ? /^\s*\*?\s*(x|f)?(it|test|describe|specify|context)(\.\w+)*\s*\(\s*['"`]/m : /^\s*\*?\s*(x|f)?(it|test|describe)(\.\w+)*\s*\(\s*['"`]/m;
   for (const c of ast.comments ?? []) {
-    if (/^\s*\*?\s*(x|f)?(it|test|describe)(\.\w+)*\s*\(\s*['"`]/m.test(c.value)) {
+    if (oldTest.test(c.value)) {
       report(file, c, 'commented-out-test', 'delete it or restore it');
     }
   }
 
   let testCount = 0;
   visit(ast.program, (n, parents) => {
+    if (isCy && isChaiProperty(n) && isLiteral(chain(n).calls[0].arguments[0])) report(file, n, 'tautology', src(n));
     if (n.type !== 'CallExpression') return;
     const parent = parents.at(-1);
     const c = chain(n.callee);
@@ -174,7 +200,15 @@ function checkTestFile(file) {
 
     if (FOCUSED_NAMES.has(r)) report(file, n, 'focused-test', `${r}()`);
     if (DISABLED_NAMES.has(r)) report(file, n, 'disabled-test', `${r}()`);
-    const isTest = tests.has(r) || FOCUSED_NAMES.has(r) || DISABLED_NAMES.has(r);
+    if (isCy) {
+      const last = members.at(-1);
+      if (CYPRESS_DISABLED_NAMES.has(r)) report(file, n, 'disabled-test', `${r}()`);
+      if (contexts.has(r) && last === 'skip') report(file, n, 'disabled-test', src(n));
+      if (contexts.has(r) && last === 'retries' && !noRetries(n.arguments[0], isCy)) report(file, n, 'retry', `${src(n)} hides flakiness`);
+      if (r === 'cy' && last === 'wait' && isNumber(unwrap(n.arguments[0]))) report(file, n, 'hard-sleep', 'wait for an alias or a condition, not for time');
+      if (isCyAssertion(c, n) && members[0] === 'wrap' && isLiteral(c.calls[0].arguments[0]) && n.arguments.every(isLiteral)) report(file, n, 'tautology', src(n));
+    }
+    const isTest = tests.has(r) || FOCUSED_NAMES.has(r) || DISABLED_NAMES.has(r) || (isCy && r === 'xspecify');
     const isSuite = suites.has(r);
     if ((isTest || isSuite) && !c.calls.some((k) => k === n)) {
       if (members.includes('only')) report(file, n, 'focused-test', src(n.callee));
@@ -195,7 +229,7 @@ function checkTestFile(file) {
         if (a.type !== 'ObjectExpression') continue;
         for (const p of a.properties) {
           const k = p.key?.name ?? p.key?.value;
-          if ((k === 'retry' || k === 'retries') && !(p.value?.type === 'NumericLiteral' && p.value.value === 0)) {
+          if ((k === 'retry' || k === 'retries') && !noRetries(p.value, isCy)) {
             report(file, p, 'retry', `${k} in a test hides flakiness`);
           }
           if (['skip', 'todo', 'fails', 'only'].includes(k) && !(p.value?.type === 'BooleanLiteral' && p.value.value === false)) {
@@ -226,7 +260,7 @@ function checkTestFile(file) {
       const expected = n.arguments[0];
       if (isLiteral(actual) && (n.arguments.length === 0 || n.arguments.every(isLiteral))) {
         report(file, n, 'tautology', src(n));
-      } else if (actual && expected && /^to(Be|Equal|StrictEqual)$/.test(matcher) && !members.includes('not')
+      } else if (actual && expected && (/^to(Be|Equal|StrictEqual)$/.test(matcher) || (isCy && /^(equal|equals|eq|eql|eqls)$/.test(matcher))) && !members.includes('not')
         && actual.type !== 'CallExpression' && src(actual) === src(expected)) {
         report(file, n, 'tautology', src(n));
       }
@@ -238,7 +272,7 @@ function checkTestFile(file) {
         || (parent?.type === 'MemberExpression' && parent.object === n);
       if (asyncNeeded && !handled) report(file, n, 'unawaited-assertion', src(n).slice(0, 80));
     }
-    if ((r === 'assert' && members.every((m) => ['ok', 'equal', 'strictEqual'].includes(m))) && n.arguments.length
+    if ((r === 'assert' && (isCy || members.every((m) => ['ok', 'equal', 'strictEqual'].includes(m)))) && n.arguments.length
       && n.arguments.every(isLiteral)) report(file, n, 'tautology', src(n));
 
     // test bodies
@@ -255,11 +289,13 @@ function checkTestFile(file) {
     let total = 0;
     let unconditional = 0;
     visit(isFn(body) ? body.body : body, (m, ps) => {
-      if (m.type !== 'CallExpression') return;
-      const k = chain(m.callee);
+      const property = isCy && isChaiProperty(m);
+      if (m.type !== 'CallExpression' && !property) return;
+      const k = chain(property ? m : m.callee);
       if (!k) return;
       const last = k.members.at(-1) ?? k.root ?? '';
-      const asserts = (k.root === 'expect' && k.calls.length > 0 && k.members.length > 0)
+      const asserts = property || (isCy && isCyAssertion(k, m))
+        || (k.root === 'expect' && k.calls.length > 0 && k.members.length > 0)
         || (k.root === 'assert')
         || (/^(expect|assert)[A-Z_]/.test(last) && !['expectTypeOf'].includes(last))
         || (k.root !== 'expect' && k.members.at(-1) === 'expect' && k.calls.length > 0)
@@ -286,6 +322,7 @@ function checkTestFile(file) {
 function checkConfig(file) {
   const parsed = parseFile(file);
   if (!parsed) return;
+  const isCy = path.basename(file).startsWith('cypress.');
   let retries = null;
   let failOnFlaky = false;
   visit(parsed.ast.program, (n) => {
@@ -297,9 +334,9 @@ function checkConfig(file) {
     }
     if (k === 'forbidOnly' && isBool(false)) report(file, n, 'weak-config', 'forbidOnly must not be false');
     if (k === 'failOnFlakyTests' && !isBool(false)) failOnFlaky = true;
-    if ((k === 'retry' || k === 'retries') && !(n.value.type === 'NumericLiteral' && n.value.value === 0)) retries = n;
+    if ((k === 'retry' || k === 'retries') && !noRetries(n.value, isCy)) retries = n;
   });
-  if (retries && !failOnFlaky) report(file, retries, 'retry', 'retries without failOnFlakyTests hide flakiness');
+  if (retries && (isCy || !failOnFlaky)) report(file, retries, 'retry', 'retries without failOnFlakyTests hide flakiness');
 }
 
 const SCRIPT_BYPASS = /--passWithNoTests|--pass-with-no-tests|--allowOnly(?!=false)|--retr(y|ies)[= ]?[1-9]|--dangerouslyIgnoreUnhandledErrors|\|\|\s*(true|exit 0|:)(\s|$)|;\s*(true|exit 0)\s*$/;
@@ -324,7 +361,7 @@ for (const f of files.filter((x) => /(^|\/)scripts\/verify\.d\/[^/]+\.sh$/.test(
 testFiles.forEach(checkTestFile);
 files.filter((f) => CONFIG_FILE.test(f) && !TEST_FILE.test(f)).forEach(checkConfig);
 
-if (testFiles.length === 0) problems.push('no-test-files: nothing matched *.test.*, *.spec.* or *.e2e.*');
+if (testFiles.length === 0) problems.push('no-test-files: nothing matched *.test.*, *.spec.*, *.e2e.* or *.cy.*');
 if (problems.length) {
   for (const p of problems) console.error(p);
   console.error(`FAIL: ${problems.length} problem(s) in ${testFiles.length} test file(s)`);
