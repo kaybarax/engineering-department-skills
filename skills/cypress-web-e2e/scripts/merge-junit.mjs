@@ -4,6 +4,7 @@
 // Exit 1: no report, or one that is truncated; then no output file is left behind. Exit 2: usage.
 import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const count = (text, pattern) => (text.match(pattern) ?? []).length;
 const attribute = (attributes, name) => new RegExp(`\\b${name}="([^"]*)"`).exec(attributes)?.[1];
@@ -43,7 +44,7 @@ ${reports.map((r) => r.text).join('')}</testsuites>
   return { ...total, reports: reports.length };
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [dir, out, ...rest] = process.argv.slice(2);
   if (!dir || !out || rest.length > 0) {
     console.error('usage: merge-junit.mjs <folder with *.xml> <output file>');

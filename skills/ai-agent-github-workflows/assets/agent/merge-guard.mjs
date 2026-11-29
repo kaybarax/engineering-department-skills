@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Refuse a merge unless a human approved the exact head commit and every required check passed on it.
 // Env: GH_TOKEN GITHUB_REPOSITORY PR_NUMBER EXPECTED_SHA REQUIRED_CHECKS (newline or comma list) REQUIRED_CHECKS_APP_ID (default 15368, GitHub Actions) AGENT_MERGE_ENABLED AGENT_APP_LOGIN DEFAULT_BRANCH
-import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { AGENT_BRANCH, SHA, makeApi } from './lib.mjs';
 
 export async function problems({ api, env }) {
@@ -61,7 +62,7 @@ export async function problems({ api, env }) {
   return [...new Set(bad)];
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const env = process.env;
   const bad = await problems({ api: makeApi({ token: env.GH_TOKEN, repo: env.GITHUB_REPOSITORY, base: env.GITHUB_API_URL }), env });
   if (bad.length) { console.error(`merge refused:\n${bad.join('\n')}`); process.exit(1); }
