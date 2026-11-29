@@ -100,6 +100,7 @@ What was run on which platform, build commands and the browser sign-in notes: [p
 
 - New screen or journey: identifier, flow, device run, then raise the baseline with `--write`.
 - A flow fails: read `.maestro-output/` (screenshot and screen hierarchy), find out whether the app or the flow is wrong. Change an assertion only if the requirement changed, and say which.
+- **Quarantine** (only with approval, through `flaky-test-management`): add the tag `quarantine` to the flow. The gate runs `--exclude-tags=quarantine`, prints the number of quarantined flows and fails when every flow is quarantined. The baseline needs its approved decrease. Run only those flows: `maestro --device <id> test --include-tags=quarantine --debug-output .maestro-output --test-output-dir .maestro-output .maestro` (with the `MAESTRO_E2E_*` variables set; exit 1 when no flow has the tag).
 - **Release:** a device run on the release candidate's code must pass. A `SKIPPED device run` line is not evidence.
 
 ### Approval Stops
@@ -110,7 +111,7 @@ Wait for a yes before: installing or upgrading Maestro or SDK packages, acceptin
 
 - **Owned:** `.maestro/**`, `scripts/check-flows.mjs`, `scripts/check-flows.test.mjs`, `scripts/prepare-emulator.sh`, `scripts/verify.d/78-mobile-e2e.sh`, `.github/workflows/mobile-e2e.yml`.
 - **`.env.example` block:** `E2E_TEST_USER_EMAIL=`, `E2E_TEST_USER_PASSWORD=` (keep one entry if another skill added it), `MOBILE_E2E_DEVICE=` (adb serial or simulator UDID), `MOBILE_E2E_APP=` (path to the `.apk` or `.app`), `MOBILE_E2E_DIR=` (only with several apps). The build reads `API_BASE_URL` with its framework prefix. `APP_ENV` defaults to `test`; a device run refuses `production`.
-- **`check-flows.mjs` rules:** `appId` present and replaced; one assertion that always runs; no literal password or token; no wait above 30 s (`--max-wait`) and no busy wait; no hosted AI command; unique flow names; after a device run every flow is in the report.
+- **`check-flows.mjs` rules:** `appId` present and replaced; one assertion that always runs; no literal password or token; no wait above 30 s (`--max-wait`) and no busy wait; no hosted AI command; unique flow names; after a device run every flow that is not quarantined is in the report; not every flow is quarantined.
 
 ## Verification & Smoke Tests
 

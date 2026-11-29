@@ -124,3 +124,26 @@ test('two flows with one name are refused', () => {
   assert.equal(r.code, 1);
   assert.match(r.out, /same name/);
 });
+
+const tagged = (tags) => good.replace('---\n', `${tags}---\n`);
+test('a quarantined flow may be left out of the run, any other flow may not', () => {
+  for (const tags of ['tags:\n  - pay\n  - quarantine # issue 12\n', 'tags: [pay, "quarantine"]\n']) {
+    const r = run({ '.maestro/a.yaml': good, '.maestro/q.yaml': tagged(tags), 'r.xml': report('a') }, ['--junit', 'DIR/r.xml']);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /1 quarantined/);
+  }
+  for (const tags of ['tags: [quarantined]\n', '# tags: [quarantine]\n', 'env:\n  tags: quarantine\n']) {
+    const r = run({ '.maestro/a.yaml': good, '.maestro/q.yaml': tagged(tags), 'r.xml': report('a') }, ['--junit', 'DIR/r.xml']);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /q\.yaml: did not run/);
+  }
+});
+test('a run with every flow in quarantine fails', () => {
+  const r = run({ '.maestro/a.yaml': tagged('tags: [quarantine]\n') });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /every flow is in quarantine/);
+});
+test('a quarantined flow keeps the other rules', () => {
+  const r = run({ '.maestro/a.yaml': good, '.maestro/q.yaml': tagged('tags: [quarantine]\n').replace('assertVisible', 'tapOn') });
+  assert.match(r.out, /q\.yaml: no assert/);
+});

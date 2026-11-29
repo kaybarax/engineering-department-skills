@@ -5,7 +5,8 @@
 //
 // Every flow: an appId, one assert* command that always runs, no literal secret, no wait above --max-wait (default 30000),
 // no hosted AI command. Files under DIR/subflows/ are helpers for runFlow: they need no assertion.
-// --junit: after a device run, every flow must be in the report (a flow the config leaves out never fails).
+// --junit: after a device run, every flow must be in the report (a flow the config leaves out never fails), except flows
+// tagged quarantine, which the gate excludes. Every flow in quarantine is a failure.
 // Exit 0 clean, 1 problems or no flow found, 2 usage.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -79,6 +80,7 @@ const flows = files.filter((f) => !isSubflow(f));
 if (flows.length === 0) problems.push(`no flow found in ${dir}`);
 
 const names = new Map(); // the name Maestro reports: name, else the file name
+const quarantined = new Set(); // tag quarantine (flaky-test-management): the gate leaves these out
 for (const file of files) {
   const where = path.relative(dir, file).split(path.sep).join('/');
   const bad = (message) => problems.push(`${where}: ${message}`);
@@ -87,6 +89,12 @@ for (const file of files) {
   const header = cut < 0 ? [] : lines.slice(0, cut);
   const body = cut < 0 ? lines : lines.slice(cut + 1);
   const top = (key) => header.map((l) => new RegExp(`^${key}\\s*:\\s*(.+?)\\s*$`).exec(l)?.[1]).find(Boolean);
+
+  // tags: [a, b], or one "- a" per line below tags:
+  const at = header.findIndex((l) => /^tags\s*:/.test(l));
+  const below = at < 0 ? [] : header.slice(at + 1);
+  const end = below.findIndex((l) => l.trim() && !/^\s*-/.test(l));
+  const tags = at < 0 ? [] : [...header[at].replace(/^tags\s*:/, '').replace(/[[\]]/g, '').split(','), ...below.slice(0, end < 0 ? undefined : end).map((l) => l.replace(/^\s*-/, ''))].map(bare);
 
   const appId = top('appId');
   if (top('url')) bad('this is a web flow (url); browser tests do not belong here');
@@ -100,6 +108,7 @@ for (const file of files) {
     const name = bare(top('name') ?? path.basename(file).replace(/\.ya?ml$/, ''));
     if (names.has(name)) bad(`same name "${name}" as ${names.get(name)}; the report could not tell them apart`);
     names.set(name, where);
+    if (tags.includes('quarantine')) quarantined.add(name);
   }
 
   let target = ''; // the element the last tap selected
@@ -124,15 +133,17 @@ for (const file of files) {
   });
 }
 
+if (flows.length > 0 && quarantined.size === flows.length) problems.push('every flow is in quarantine; the gate would test nothing');
+
 if (opt.junit !== undefined) {
   if (!existsSync(opt.junit)) problems.push(`no report at ${opt.junit}`);
   else {
     const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&(apos|#39);/g, "'").replace(/&amp;/g, '&');
     const ran = new Set([...readFileSync(opt.junit, 'utf8').matchAll(/<testcase\b[^>]*?\sname="([^"]*)"/g)].map((m) => decode(m[1])));
-    for (const [name, where] of names) if (!ran.has(name)) problems.push(`${where}: did not run (no "${name}" in ${opt.junit}); check flows and tags in config.yaml`);
+    for (const [name, where] of names) if (!ran.has(name) && !quarantined.has(name)) problems.push(`${where}: did not run (no "${name}" in ${opt.junit}); check flows and tags in config.yaml`);
   }
 }
 
 for (const p of problems) console.error(`FAIL ${p}`);
 if (problems.length > 0) process.exit(1);
-console.log(`OK ${flows.length} flow(s), ${files.length - flows.length} sub-flow(s)`);
+console.log(`OK ${flows.length} flow(s), ${files.length - flows.length} sub-flow(s)${quarantined.size ? `, ${quarantined.size} quarantined` : ''}`);

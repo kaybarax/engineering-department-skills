@@ -64,7 +64,8 @@ mkdir -p reports
 rm -rf .maestro-output reports/mobile-e2e.xml
 code=0
 maestro --device "${device}" test --no-ansi --format JUNIT --output reports/mobile-e2e.xml \
-  --test-output-dir .maestro-output --debug-output .maestro-output .maestro || code=$?
+  --exclude-tags=quarantine --test-output-dir .maestro-output --debug-output .maestro-output .maestro || code=$?
+# Flows tagged quarantine are left out (flaky-test-management approves them); check-flows.mjs fails when none is left.
 # Judge the report even after a failure, so the failed flow is named; then keep Maestro's own exit code.
 node "${root}/scripts/check-tests.mjs" --suite mobile-e2e --junit reports/mobile-e2e.xml
 node "${root}/scripts/check-flows.mjs" .maestro --junit reports/mobile-e2e.xml
