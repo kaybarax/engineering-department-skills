@@ -29,6 +29,21 @@ test('5: the adoption bundle brings the process skills and stays within the list
   assert.ok(!of('brownfield-adoption').includes('vitest-jest-unit-integration-testing'), 'flaky-test-management brings no runner');
 });
 
+test('the React SPA and mobile bundles fit the listing budget together with core-process', () => {
+  const all = loadSkills(REPO);
+  for (const [bundle, must] of [['react-spa-web', 'react-vite-spa-bootstrap'], ['mobile-app', 'maestro-mobile-e2e']]) {
+    const list = resolveRequires(all, ['core-process', bundle].flatMap((n) => loadBundles(REPO).find((b) => b.stem === n)?.data.skills ?? []));
+    assert.ok(list.includes(must), `${bundle} brings ${must}`);
+    const size = list.reduce((n, s) => n + s.length + all.get(s).data.description.length, 0);
+    assert.ok(size <= LISTING_BUDGET_CHARS, `${bundle}: ${size}`);
+  }
+});
+
+test('Playwright and Cypress ship the same test identity provider', () => {
+  const read = (s) => readFileSync(join(REPO, 'skills', s, 'assets/e2e/oidc.sh'));
+  assert.ok(read('cypress-web-e2e').equals(read('playwright-web-e2e')));
+});
+
 test('14: process skills hold no command in a two-word variable, which zsh does not split', () => {
   const all = loadSkills(REPO);
   const scope = skills.filter((s) => all.get(s).data.metadata?.kind === 'process' || /^engineering-(contract|department)/.test(s));
@@ -64,7 +79,16 @@ const SELF_CONTAINED = [
   'everyday-change-workflow/scripts/worktree-snapshot.test.mjs',
   'flaky-test-management/scripts/check-quarantine.test.mjs',
   'multi-agent-coordination/scripts/check-lanes.test.mjs',
+  'cypress-web-e2e/scripts/merge-junit.test.mjs',
+  'cypress-web-e2e/scripts/cypress-run.test.mjs',
+  'maestro-mobile-e2e/scripts/check-flows.test.mjs',
+  'structured-logging-pino-winston/scripts/check-log-line.test.mjs',
 ];
+test('skill tests pass: schema-validation-zod-joi/scripts/find-unvalidated-input.test.sh', () => {
+  const r = spawnSync('bash', [join(REPO, 'skills/schema-validation-zod-joi/scripts/find-unvalidated-input.test.sh')], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
 for (const f of SELF_CONTAINED) {
   test(`skill tests pass: ${f}`, { skip: Number(process.versions.node.split('.')[0]) < 22 && 'shipped modules need Node 22' }, () => {
     const env = { ...process.env };

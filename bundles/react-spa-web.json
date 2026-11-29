@@ -1,0 +1,17 @@
+{
+  "name": "react-spa-web",
+  "description": "Client-side React app (Vite) without SSR: scaffold, hygiene, lint, format, types, unit and end-to-end tests, container and CI. With core-process it fits the listing budget.",
+  "skills": [
+    "react-vite-spa-bootstrap",
+    "repository-hygiene",
+    "toolchain-version-pinning",
+    "typescript-strict-config",
+    "eslint-typescript-setup",
+    "prettier-formatting-setup",
+    "vitest-jest-unit-integration-testing",
+    "playwright-web-e2e",
+    "env-secrets-management",
+    "deployable-service-contract",
+    "github-actions-ci-cd"
+  ]
+}
