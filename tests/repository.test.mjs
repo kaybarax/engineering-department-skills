@@ -5,7 +5,8 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { loadBundles } from '../scripts/lib/catalog.mjs';
-import { LISTING_BUDGET_CHARS } from '../scripts/lib/config.mjs';
+import { DEPARTMENTS, LISTING_BUDGET_CHARS, PLUGIN_MAX_FILES, PLUGIN_SKILL_ID_MAX } from '../scripts/lib/config.mjs';
+import { planPlugins } from '../scripts/lib/plugins.mjs';
 import { listFiles, loadSkills, resolveRequires } from '../scripts/lib/skills.mjs';
 import { REPO } from './helpers.mjs';
 
@@ -74,3 +75,53 @@ for (const f of SELF_CONTAINED) {
     assert.ok(!/^# pass 0$/m.test(r.stdout), 'no tests ran');
   });
 }
+
+// Plugin packs (shared/plugin-packs.json). Compare with the generated tree: node scripts/build-plugins.mjs --check.
+const packOf = (plan, name) => plan.packs.find((p) => p.name === name);
+let cached;
+const plugins = () => (cached ??= planPlugins(REPO));
+
+test('every department belongs to exactly one plugin pack', () => {
+  assert.deepEqual(plugins().packs.flatMap((p) => p.departments).sort(), [...DEPARTMENTS].sort());
+  assert.deepEqual([...new Set(plugins().packs.flatMap((p) => p.own))].sort(), [...skills].sort(), 'every skill is in a pack');
+});
+
+test('every plugin pack fits the listing budget and the file limit', () => {
+  const plan = plugins();
+  assert.deepEqual(plan.errors, []);
+  assert.ok(plan.packs.length > 1);
+  for (const p of plan.packs) {
+    assert.ok(p.listingChars <= LISTING_BUDGET_CHARS, `${p.name}: ${p.listingChars}`);
+    const files = plan.files.filter((f) => f.path.startsWith(`plugins/${p.name}/`)).length;
+    assert.ok(files > p.skills.length && files <= PLUGIN_MAX_FILES, `${p.name}: ${files}`);
+  }
+});
+
+test('the core pack carries the orchestrator and the process skills and stays under 5000 listing characters', () => {
+  const core = packOf(plugins(), 'eng-dept-core');
+  const all = loadSkills(REPO);
+  const wanted = skills.filter((s) => ['engineering-foundations', 'engineering-process'].includes(all.get(s).data.metadata.department));
+  assert.deepEqual([...core.own], wanted.sort());
+  for (const s of ['engineering-department-orchestrator', 'systematic-debugging-workflow', 'code-review-workflow', 'test-first-development', 'completion-verification']) assert.ok(core.skills.includes(s), s);
+  assert.ok(core.listingChars < 5000, String(core.listingChars));
+});
+
+test('every relative reference between skills resolves inside its pack', () => {
+  let references = 0;
+  for (const p of plugins().packs) {
+    for (const s of p.skills) {
+      for (const f of listFiles(join(REPO, 'skills', s)).filter((x) => x.endsWith('.md'))) {
+        for (const [, target] of readFileSync(join(REPO, 'skills', s, f), 'utf8').matchAll(/\.\.\/([a-z0-9-]+)\/(?:SKILL\.md|scripts\/)/g)) {
+          if (!skills.includes(target)) continue;
+          references += 1;
+          assert.ok(p.skills.includes(target), `${p.name}: ${s}/${f} -> ${target}`);
+        }
+      }
+    }
+  }
+  assert.ok(references > 100, `only ${references} references seen`);
+});
+
+test('plugin:skill is 64 characters or fewer for every skill in every pack', () => {
+  for (const p of plugins().packs) for (const s of p.skills) assert.ok(`${p.name}:${s}`.length <= PLUGIN_SKILL_ID_MAX, `${p.name}:${s}`);
+});

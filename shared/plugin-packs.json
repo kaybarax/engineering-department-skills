@@ -1,0 +1,175 @@
+{
+  "marketplace": {
+    "name": "engineering-department",
+    "description": "Agent Skills for a software engineering department: process, build, deploy and operate, for new and existing projects.",
+    "owner": {
+      "name": "Kevin Barasa"
+    }
+  },
+  "author": {
+    "name": "Kevin Barasa",
+    "url": "https://github.com/kaybarax"
+  },
+  "repository": "https://github.com/kaybarax/engineering-department-skills",
+  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "supportUrl": "https://github.com/kaybarax/engineering-department-skills/issues",
+  "category": "development",
+  "packs": [
+    {
+      "name": "eng-dept-core",
+      "displayName": "Engineering Department: Core",
+      "tagline": "Process for software work",
+      "description": "Engineering process skills: specification, planning, test-first work, debugging, review, completion checks and shared project contracts.",
+      "departments": [
+        "engineering-foundations",
+        "engineering-process"
+      ],
+      "keywords": [
+        "engineering",
+        "process",
+        "planning",
+        "testing",
+        "debugging",
+        "code-review"
+      ],
+      "prompts": [
+        "Use the engineering department orchestrator to plan the next step in this project",
+        "Find the root cause of this failing test before changing any code",
+        "Review my uncommitted changes and list the problems by severity"
+      ]
+    },
+    {
+      "name": "eng-dept-web-mobile",
+      "displayName": "Eng Department: Web and Mobile",
+      "tagline": "Web, mobile and design systems",
+      "description": "Skills for web and mobile front ends and design systems: project setup, shared components, performance and release builds.",
+      "departments": [
+        "web-frontends",
+        "mobile-frontends",
+        "design-system-ui"
+      ],
+      "keywords": [
+        "frontend",
+        "web",
+        "mobile",
+        "react",
+        "design-system"
+      ],
+      "prompts": [
+        "Set up a Next.js web app in this repository",
+        "Start a mobile app that shares types with our API",
+        "Create a small design system for our React components"
+      ]
+    },
+    {
+      "name": "eng-dept-backend-data",
+      "displayName": "Eng Department: Backend, Data",
+      "tagline": "APIs, databases and workers",
+      "description": "Skills for APIs, gateways, databases, queues, workers and AI agent services, from setup to safe schema changes.",
+      "departments": [
+        "backend-apis-gateway",
+        "data-databases-workers",
+        "ai-agent-platform-services"
+      ],
+      "keywords": [
+        "backend",
+        "api",
+        "database",
+        "queues",
+        "workers",
+        "ai-agents"
+      ],
+      "prompts": [
+        "Add a NestJS API with health checks and tests",
+        "Plan a safe PostgreSQL migration for a large table",
+        "Add a background worker with retries for email sending"
+      ]
+    },
+    {
+      "name": "eng-dept-infra",
+      "displayName": "Eng Department: Infrastructure",
+      "tagline": "Deploy and run services",
+      "description": "Skills for containers, infrastructure as code and deployment to cloud platforms, Kubernetes and virtual servers.",
+      "departments": [
+        "infrastructure-deployment"
+      ],
+      "keywords": [
+        "infrastructure",
+        "deployment",
+        "docker",
+        "kubernetes",
+        "terraform"
+      ],
+      "prompts": [
+        "Write a production Dockerfile for this service",
+        "Prepare this service for deployment and list what needs approval",
+        "Describe our staging environment as Terraform code"
+      ]
+    },
+    {
+      "name": "eng-dept-ops-security",
+      "displayName": "Eng Department: Ops, Security",
+      "tagline": "Observe, secure and recover",
+      "description": "Skills for logging, tracing, error monitoring, secrets, threat modelling, supply-chain security, backups and incident response.",
+      "departments": [
+        "observability-security"
+      ],
+      "keywords": [
+        "observability",
+        "security",
+        "monitoring",
+        "incident-response",
+        "secrets"
+      ],
+      "prompts": [
+        "Create a threat model for the sign-in flow",
+        "Add tracing and error monitoring to this API",
+        "Write a backup and restore plan for our database"
+      ]
+    },
+    {
+      "name": "eng-dept-quality",
+      "displayName": "Eng Department: Quality and CI",
+      "tagline": "Tests, linting and CI",
+      "description": "Skills for automated tests, linting, formatting, workspace layout and continuous integration, with checks that can fail.",
+      "departments": [
+        "qa-testing-cicd",
+        "node-ts-code-quality",
+        "workspace-topologies"
+      ],
+      "keywords": [
+        "testing",
+        "ci",
+        "linting",
+        "typescript",
+        "monorepo"
+      ],
+      "prompts": [
+        "Set up unit and integration tests for this package",
+        "Add a GitHub Actions workflow that runs our checks on pull requests",
+        "Add end-to-end tests for the checkout page"
+      ]
+    },
+    {
+      "name": "eng-dept-blockchain",
+      "displayName": "Eng Department: Blockchain",
+      "tagline": "Smart contracts and chains",
+      "description": "Skills for smart contract development, testing and review on several networks, and for services that read from them.",
+      "departments": [
+        "smart-contracts-networks",
+        "modern-blockchain-capabilities"
+      ],
+      "keywords": [
+        "blockchain",
+        "smart-contracts",
+        "solidity",
+        "testing"
+      ],
+      "prompts": [
+        "Set up a Foundry project with tests for an ERC-20 contract",
+        "Review this contract for access-control mistakes",
+        "Plan a service that indexes events from our contract"
+      ]
+    }
+  ]
+}
