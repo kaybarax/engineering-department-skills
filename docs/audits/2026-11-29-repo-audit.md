@@ -1,6 +1,8 @@
 # Repository audit — 29 November 2026
 
-Full findings from a read of all 79 skills, the two scripts, the catalogue and the bundles. Nothing in the repository was changed by the audit.
+Full findings from a read of all 79 skills, the two scripts, the catalogue and the bundles. Nothing in the repository was changed by the audit itself.
+
+> **Status:** the findings below describe the repository as imported (first commit). They have since been worked through; see [2026-11-29-fix-report.md](2026-11-29-fix-report.md).
 
 ## How to read this file
 
