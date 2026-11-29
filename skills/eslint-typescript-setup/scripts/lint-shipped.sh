@@ -26,9 +26,9 @@ cp "${skills}"/nestjs-api-bootstrap/assets/test/*.ts test/
 cp "${skills}"/nestjs-api-bootstrap/assets/optional/database/*.ts src/database/
 perl -pi -e 's/^(  OPENAPI_ENABLED)/  DATABASE_URL: z.url(),\n  DB_POOL_MAX: z.coerce.number(),\n$1/' src/config/env.ts # step 5 of that skill
 cp "${skills}"/identity-provider-auth-contract/assets/typescript/*.ts "${skills}"/identity-provider-auth-contract/assets/contract/*.ts src/auth/
-cp "${skills}"/jest-unit-integration-testing/assets/vitest.config.ts .
-cp "${skills}"/jest-unit-integration-testing/assets/integration/*.ts test/integration/
-cp "${skills}"/jest-unit-integration-testing/scripts/*.mjs "${skills}"/database-migration-safety/scripts/*.mjs "${skills}"/postgresql-migrations-orm/scripts/*.mjs scripts/
+cp "${skills}"/vitest-jest-unit-integration-testing/assets/vitest.config.ts .
+cp "${skills}"/vitest-jest-unit-integration-testing/assets/integration/*.ts test/integration/
+cp "${skills}"/vitest-jest-unit-integration-testing/scripts/*.mjs "${skills}"/database-migration-safety/scripts/*.mjs "${skills}"/postgresql-migrations-orm/scripts/*.mjs scripts/
 cp "${skills}"/github-actions-ci-cd/scripts/*.mjs "${skills}"/env-secrets-management/scripts/*.mjs "${skills}"/engineering-docs-adr-runbooks/scripts/*.mjs scripts/
 cp "${skills}"/repository-hygiene/scripts/list-installed-skills.mjs "${skills}"/completion-verification/scripts/installed-skills.mjs scripts/
 cp "${skills}"/engineering-contract/assets/*.mjs scripts/

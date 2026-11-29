@@ -45,7 +45,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 - **Consumes:** `tsconfig.json` covering every linted `.ts` file.
 - **Produces:** `eslint.config.mjs`, `scripts/verify.d/20-lint.sh`, `lint` and `lint:fix` scripts.
-- **Next:** `prettier-formatting-setup`, `husky-security-hooks`, `jest-unit-integration-testing`.
+- **Next:** `prettier-formatting-setup`, `husky-security-hooks`, `vitest-jest-unit-integration-testing`.
 
 ## Prerequisites & Latest-Version Check
 

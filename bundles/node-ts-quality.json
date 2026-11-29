@@ -8,7 +8,7 @@
     "prettier-formatting-setup",
     "typescript-strict-config",
     "husky-security-hooks",
-    "jest-unit-integration-testing",
+    "vitest-jest-unit-integration-testing",
     "shellcheck-script-linting"
   ]
 }

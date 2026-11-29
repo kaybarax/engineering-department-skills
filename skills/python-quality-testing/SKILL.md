@@ -12,7 +12,7 @@ metadata:
 
 ## Purpose & When to Use
 
-One gate for a Python project: format, lint, strict types, tests with branch coverage, dependency audit. Use it for new projects, or to add a gate to an existing one without a big-bang cleanup. For JavaScript use `jest-unit-integration-testing`; for Go use `go-quality-testing`.
+One gate for a Python project: format, lint, strict types, tests with branch coverage, dependency audit. Use it for new projects, or to add a gate to an existing one without a big-bang cleanup. For JavaScript use `vitest-jest-unit-integration-testing`; for Go use `go-quality-testing`.
 
 ## Architecture & Design Pattern Mandate
 

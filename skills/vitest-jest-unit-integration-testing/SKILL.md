@@ -1,6 +1,6 @@
 ---
-name: jest-unit-integration-testing
-description: "Use when adding, fixing or reviewing unit or integration tests in a JavaScript/TypeScript project, setting up Vitest or Jest, test databases, coverage limits, or when tests look weak, skipped or assertion-free."
+name: vitest-jest-unit-integration-testing
+description: "Use when adding, fixing or reviewing unit or integration tests in JavaScript or TypeScript: Vitest or Jest setup, moving from Jest to Vitest, test databases, coverage limits, or tests that look weak, skipped or assertion-free."
 license: Apache-2.0
 metadata:
   department: qa-testing-cicd

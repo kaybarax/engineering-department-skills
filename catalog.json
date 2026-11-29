@@ -1685,7 +1685,7 @@
         "agent-working-agreement",
         "engineering-contract",
         "software-engineering-architecture-patterns",
-        "jest-unit-integration-testing"
+        "vitest-jest-unit-integration-testing"
       ],
       "bundles": [],
       "lastVerified": "2026-11-29"
@@ -1745,24 +1745,6 @@
       "lastVerified": "2026-11-29"
     },
     {
-      "name": "jest-unit-integration-testing",
-      "department": "qa-testing-cicd",
-      "description": "Use when adding, fixing or reviewing unit or integration tests in a JavaScript/TypeScript project, setting up Vitest or Jest, test databases, coverage limits, or when tests look weak, skipped or assertion-free.",
-      "path": "skills/jest-unit-integration-testing/SKILL.md",
-      "kind": "standard",
-      "requires": [
-        "agent-working-agreement",
-        "engineering-contract",
-        "software-engineering-architecture-patterns",
-        "repository-hygiene"
-      ],
-      "bundles": [
-        "minimal-fullstack-standalone",
-        "node-ts-quality"
-      ],
-      "lastVerified": "2026-11-29"
-    },
-    {
       "name": "load-performance-testing",
       "department": "qa-testing-cicd",
       "description": "Use when asked how much traffic a service can take, whether it is fast enough, to size a server, find a slow endpoint under load, check for leaks, or turn latency targets into a k6 test.",
@@ -1786,7 +1768,7 @@
         "agent-working-agreement",
         "engineering-contract",
         "software-engineering-architecture-patterns",
-        "jest-unit-integration-testing"
+        "vitest-jest-unit-integration-testing"
       ],
       "bundles": [
         "minimal-fullstack-standalone"
@@ -1824,6 +1806,24 @@
         "deployable-service-contract"
       ],
       "bundles": [],
+      "lastVerified": "2026-11-29"
+    },
+    {
+      "name": "vitest-jest-unit-integration-testing",
+      "department": "qa-testing-cicd",
+      "description": "Use when adding, fixing or reviewing unit or integration tests in JavaScript or TypeScript: Vitest or Jest setup, moving from Jest to Vitest, test databases, coverage limits, or tests that look weak, skipped or assertion-free.",
+      "path": "skills/vitest-jest-unit-integration-testing/SKILL.md",
+      "kind": "standard",
+      "requires": [
+        "agent-working-agreement",
+        "engineering-contract",
+        "software-engineering-architecture-patterns",
+        "repository-hygiene"
+      ],
+      "bundles": [
+        "minimal-fullstack-standalone",
+        "node-ts-quality"
+      ],
       "lastVerified": "2026-11-29"
     },
     {

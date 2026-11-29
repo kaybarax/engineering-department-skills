@@ -11,7 +11,7 @@
     "typescript-strict-config",
     "eslint-typescript-setup",
     "prettier-formatting-setup",
-    "jest-unit-integration-testing",
+    "vitest-jest-unit-integration-testing",
     "env-secrets-management",
     "docker-compose-local-stack",
     "deployable-service-contract",

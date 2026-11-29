@@ -4,7 +4,7 @@ description: "Use when one service's change can break another: API or client cha
 license: Apache-2.0
 metadata:
   department: qa-testing-cicd
-  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns jest-unit-integration-testing
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns vitest-jest-unit-integration-testing
   last-verified: "2026-11-29"
 ---
 

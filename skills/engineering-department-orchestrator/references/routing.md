@@ -46,7 +46,7 @@ Every skill in the repository, by the need that triggers it. Choose the fewest r
 | Formatting | `prettier-formatting-setup` | WS |
 | Shell scripts | `shellcheck-script-linting` | WS |
 | Git hooks, commit rules, secret scan | `husky-security-hooks` | BR |
-| TypeScript unit and integration tests | `jest-unit-integration-testing` | WS |
+| TypeScript unit and integration tests | `vitest-jest-unit-integration-testing` | WS |
 | Python tests, lint, types | `python-quality-testing` | WS |
 | Go tests, lint | `go-quality-testing` | WS |
 | Browser end-to-end tests | `playwright-web-e2e` | WS |

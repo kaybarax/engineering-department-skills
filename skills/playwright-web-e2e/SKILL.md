@@ -4,7 +4,7 @@ description: "Use when a web app needs browser end-to-end tests, a post-deploy s
 license: Apache-2.0
 metadata:
   department: qa-testing-cicd
-  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns jest-unit-integration-testing
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns vitest-jest-unit-integration-testing
   last-verified: "2026-11-29"
 ---
 
@@ -44,7 +44,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Handoff Contract
 
-- **Consumes:** a start command, `/health/ready`, test user, `scripts/check-tests.mjs` and `scripts/test-integrity.mjs` from `jest-unit-integration-testing`.
+- **Consumes:** a start command, `/health/ready`, test user, `scripts/check-tests.mjs` and `scripts/test-integrity.mjs` from `vitest-jest-unit-integration-testing`.
 - **Produces:** `playwright.config.ts`, `e2e/**`, optional `Dockerfile.playwright`, `scripts/verify.d/75-e2e.sh`, `reports/e2e.xml`.
 - **Next Recommended Skills:** `github-actions-ci-cd`, `accessibility-testing`, `flaky-test-management`.
 
@@ -69,7 +69,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 3. Copy [deploy-smoke.e2e.ts](assets/e2e/deploy-smoke.e2e.ts) to `e2e/` and replace the heading placeholder.
 4. Sign-in: copy [auth.setup.ts](assets/e2e/auth.setup.ts), [sign-in.page.ts](assets/e2e/pages/sign-in.page.ts) and [oidc.sh](assets/e2e/oidc.sh), and check that `.gitignore` has `**/playwright/.auth/` (it holds live cookies; a pattern without `**/` protects only the root). The config then signs in through `/login` and `/api/v1/auth/*` (`identity-provider-auth-contract`) with a throwaway user for each local run. `oidc.sh` starts a pinned Keycloak on loopback port 3018, seeds exactly that user, sets the `AUTH_*` variables and runs the start command; it refuses any `APP_ENV` but `local`/`test`. No CI secret is needed. An API behind the app reads the same variables. Stop it with `APP_ENV=test bash e2e/oidc.sh down`. Several processes, or a `next build` with `output: 'standalone'` (which `next start` does not serve): put the steps into a script and set `E2E_SERVER_COMMAND="bash <script>"`; migrations and other services start there. Without `oidc.sh`, the start command must bring its own provider. If tests change server-side state, use one account per worker.
 5. Write each journey test-first. Locator order: `getByRole`, `getByLabel`, `getByText`, then `getByTestId`. No CSS or XPath. Always `await expect(locator)...`; never `waitForTimeout`.
-6. Copy the gates if missing (`jest-unit-integration-testing` steps 3 and 4, with `each-package.mjs`) and [75-e2e.sh](assets/verify.d/75-e2e.sh) to `scripts/verify.d/`. It runs every package with a `playwright.config.ts`; a separate `e2e/` package also needs `lint` and `typecheck` scripts. Ignore `reports/`, `test-results/`, `playwright-report/`.
+6. Copy the gates if missing (`vitest-jest-unit-integration-testing` steps 3 and 4, with `each-package.mjs`) and [75-e2e.sh](assets/verify.d/75-e2e.sh) to `scripts/verify.d/`. It runs every package with a `playwright.config.ts`; a separate `e2e/` package also needs `lint` and `typecheck` scripts. Ignore `reports/`, `test-results/`, `playwright-report/`.
 7. Record the count: `node scripts/check-tests.mjs --suite e2e --junit reports/e2e.xml --write`, then commit `quality-baseline.json`.
 8. Optional: [Dockerfile.playwright](assets/Dockerfile.playwright) (npm; change the install lines for another package manager). It runs as `pwuser`, so Chromium keeps its sandbox. Build command is in its header.
 

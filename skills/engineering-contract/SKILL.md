@@ -26,7 +26,9 @@ Pattern: **shared contract with plug-in points**. Skills attach through the mani
 | API prefix | `/api/v1` (health and metrics stay unprefixed) |
 | Error body | `{"error":{"code":"STRING","message":"text","requestId":"id","details":{}}}`; `details` optional |
 | Idempotency | `Idempotency-Key` request header; `idempotent-replayed: true` on a replay; codes `IDEMPOTENCY_IN_PROGRESS` (409), `IDEMPOTENCY_KEY_REUSED` (422), `OUTCOME_UNKNOWN` (409), `RETRY_LATER` (503); see `idempotency-durable-operations` |
+| Validation failure | 422, code `VALIDATION_FAILED`, `details.fields` as `[{"path":"a.b","message":"text"}]`; unknown fields are rejected; the rejected value is never returned |
 | Request ID | `x-request-id` header matching `^[\w-]{8,128}$`, plus W3C `traceparent` |
+| Log line | one JSON object per line on stdout: `time` (ISO 8601 UTC), `level` (`debug`, `info`, `warn`, `error`), `service`, `msg`, `requestId`; `trace_id` and `span_id` inside a span; no secrets |
 | Listen address | `PORT` and `HOST`; `HOST` defaults to `127.0.0.1`, set `0.0.0.0` in containers |
 | Container | non-root user, `HEALTHCHECK` on readiness, image referenced by digest when deployed |
 
@@ -51,6 +53,7 @@ Frontends follow the same health paths (Next.js: `app/health/live/route.ts`). Id
 | 4200 | Angular web | 8000 | FastAPI |
 | 8080 | Go HTTP | 50051 | Go gRPC |
 | 9090 | Prometheus | 3019 | auth module, when run separately |
+| 5173 | React SPA (Vite) | | |
 
 Second instance of a service: take the next free port and record it in the manifest.
 
@@ -68,6 +71,7 @@ Second instance of a service: take the next free port and record it in the manif
 | `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`, `AUTH_REDIRECT_URI`, `AUTH_SCOPE`, `AUTH_SESSION_KEY`, `AUTH_SESSION_TTL_SECONDS`, `PUBLIC_BASE_URL` | auth module |
 | `TRUSTED_PROXY_HOPS` | services that read client IPs; default 0 |
 | `AUTH_SIGNING_KEY_FILE`, `AUTH_ACCESS_TTL`, `AUTH_REFRESH_TTL` | issuer only |
+| `LOG_LEVEL` | `debug`, `info`, `warn`, `error`; default `info` |
 | `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT` | endpoint is a base URL without `/v1/traces` |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | object storage; map to `AWS_*` when calling the AWS CLI |
 | `API_BASE_URL` | gateway URL for clients, with the framework's own prefix (`NEXT_PUBLIC_`, `EXPO_PUBLIC_`, …) |
@@ -110,7 +114,7 @@ Asymmetric JWT only (EdDSA, ES256 or RS256), verified through JWKS with a fixed 
 
 Workflows besides these are owned by the skill that ships them (`build-image.yml`: `deployable-service-contract`; `supply-chain.yml`: `supply-chain-security`; `codeql.yml`: `security-hardening-jwt-auth`; `infra-plan.yml`, `deploy-infra.yml`: `terraform-terragrunt-iac`; agent workflows and `.github/agent/`: `ai-agent-github-workflows`). Files holding approvals (`quality-baseline.json`, `quarantine.json`, the manifest) and everything under `scripts/verify*` and `.github/` should be CODEOWNERS-protected (`github-iac-governance`), because an agent could otherwise approve itself.
 
-Tests: unit `*.test.*`, integration `*.int.test.*`, end-to-end `e2e/**/*.e2e.*`. One unit runner per package, recorded in the manifest; Vitest is the TypeScript default.
+Tests: unit `*.test.*`, integration `*.int.test.*`, end-to-end `e2e/**/*.e2e.*`. Cypress specs keep `cypress/e2e/**/*.cy.*`; mobile flows live in `.maestro/`. One unit runner per package, recorded in the manifest; Vitest is the TypeScript default.
 
 ## Manifest
 

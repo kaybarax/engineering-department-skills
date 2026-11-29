@@ -26,7 +26,7 @@ test('5: the adoption bundle brings the process skills and stays within the list
   for (const s of ['threat-modeling', 'repository-hygiene', 'toolchain-version-pinning', 'eslint-typescript-setup', 'prettier-formatting-setup', 'engineering-docs-adr-runbooks', 'code-review-workflow']) assert.ok(slice.includes(s), s);
   assert.ok(size(adoption) <= 5000, String(size(adoption)));
   assert.ok(size(slice) <= LISTING_BUDGET_CHARS, String(size(slice)));
-  assert.ok(!of('brownfield-adoption').includes('jest-unit-integration-testing'), 'flaky-test-management brings no runner');
+  assert.ok(!of('brownfield-adoption').includes('vitest-jest-unit-integration-testing'), 'flaky-test-management brings no runner');
 });
 
 test('14: process skills hold no command in a two-word variable, which zsh does not split', () => {
@@ -45,7 +45,7 @@ const SELF_CONTAINED = [
   'smart-contract-evm/scripts/verify-addresses.test.mjs',
   'repository-hygiene/scripts/list-installed-skills.test.mjs',
   'ai-agent-github-workflows/scripts/audit-workflows.test.mjs',
-  'jest-unit-integration-testing/assets/integration/assert-test-target.test.mjs',
+  'vitest-jest-unit-integration-testing/assets/integration/assert-test-target.test.mjs',
   'notifications-email-service/assets/src/notifications.test.mjs',
   'github-app-agent-sandboxing/assets/sandbox/model-proxy.test.mjs',
   'ai-agent-github-workflows/assets/agent/agent.test.mjs',

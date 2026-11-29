@@ -42,9 +42,9 @@ Standalone and monorepo: one `quarantine.json` at the root. **Greenfield:** inst
 
 ## Handoff Contract
 
-- **Consumes:** a test command that writes JUnit, failing CI run links. Optional: `scripts/check-tests.mjs` and `quality-baseline.json`, if `jest-unit-integration-testing` is used. Nothing here installs a package.
+- **Consumes:** a test command that writes JUnit, failing CI run links. Optional: `scripts/check-tests.mjs` and `quality-baseline.json`, if `vitest-jest-unit-integration-testing` is used. Nothing here installs a package.
 - **Produces:** `scripts/detect-flakes.mjs`, `scripts/check-quarantine.mjs`, `scripts/verify.d/25-quarantine.sh`, `quarantine.json`, a cause and fix per test.
-- **Next Recommended Skills:** `systematic-debugging-workflow`, `jest-unit-integration-testing`, `playwright-web-e2e`.
+- **Next Recommended Skills:** `systematic-debugging-workflow`, `vitest-jest-unit-integration-testing`, `playwright-web-e2e`.
 
 ## Prerequisites & Latest-Version Check
 
@@ -63,7 +63,7 @@ Copy [scripts/](scripts/) to `scripts/`, [25-quarantine.sh](assets/verify.d/25-q
 
 | Runner | Set-up |
 |---|---|
-| Vitest, Jest, Playwright | done in the configs of `jest-unit-integration-testing` and `playwright-web-e2e`; other configs: exclude `*.quarantined.*` |
+| Vitest, Jest, Playwright | done in the configs of `vitest-jest-unit-integration-testing` and `playwright-web-e2e`; other configs: exclude `*.quarantined.*` |
 | node --test | pass only the other files: Node has no exclude option for test files |
 | pytest | file `test_x_quarantined.py` (or `x_quarantined_test.py`); `addopts = "--ignore-glob=*_quarantined*.py"` |
 | Go | file `x_quarantined_test.go` starting with `//go:build quarantine`; run it with `go test -tags quarantine ./...` |

@@ -66,7 +66,7 @@ export const RETIRED_NAMES = [
   'bun-elysia-api-service', 'opentelemetry-jaeger-observability', 'vps-production-deploy', 'sentry-error-monitoring',
   'observability-otel-prometheus', 'docker-containerization', 'integration-testing-suite', 'cdn-reverse-proxy-vps',
   'vps-cloud-hardening', 'k6-load-testing', 'api-gateway-elysia-bun', 'openapi-contract-governance',
-  'testing-vitest-jest', 'playwright-e2e-testing',
+  'testing-vitest-jest', 'playwright-e2e-testing', 'jest-unit-integration-testing',
 ];
 
 /** A backticked name with one of these shapes is treated as a skill reference wherever it appears. */
@@ -83,6 +83,7 @@ export const REFERENCE_ALLOWLIST = [
 /** Port registry label in engineering-contract -> skills that must use that port. null = not a skill of its own. */
 export const PORT_OWNERS = {
   'Next.js web': ['nextjs-web-bootstrap'],
+  'React SPA (Vite)': ['react-vite-spa-bootstrap'],
   'NestJS API': ['nestjs-api-bootstrap'],
   'Bun/Elysia API': ['bun-elysia-api-bootstrap'],
   'realtime': ['realtime-websockets-sse'],

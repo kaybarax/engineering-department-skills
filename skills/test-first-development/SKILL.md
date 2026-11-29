@@ -54,4 +54,4 @@ bash <skill-dir>/scripts/prove-red.sh --base <ref-before-change> --test-file <pa
   --expect '<text of the assertion failure>' --setup '<frozen install command>' -- <command that runs this test>
 ```
 
-Exit 0 only if the test fails on the old code with that text and passes on the new code. It works on a temporary copy; the working tree is not touched. Then run the full suite: the report shows a test count above zero and no fewer tests than the baseline. Runner set-up: `jest-unit-integration-testing`, `python-quality-testing`, `go-quality-testing`. Unstable test: `flaky-test-management`.
+Exit 0 only if the test fails on the old code with that text and passes on the new code. It works on a temporary copy; the working tree is not touched. Then run the full suite: the report shows a test count above zero and no fewer tests than the baseline. Runner set-up: `vitest-jest-unit-integration-testing`, `python-quality-testing`, `go-quality-testing`. Unstable test: `flaky-test-management`.
