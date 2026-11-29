@@ -1,116 +1,116 @@
 ---
 name: blockchain-ingestion-worker
-description: >-
-  Build a long-running blockchain ingestion worker with durable block checkpoints, idempotency keys,
-  reorg handling, historical backfills, RPC rate-limit retries, dead-letter queue, and /health/ready.
+description: "Use when indexing on-chain events or transactions into a database: block checkpoints, chain reorgs, duplicate or orphaned rows, RPC rate limits, re-ingestion, or a stuck indexer."
+license: Apache-2.0
+metadata:
+  department: data-databases-workers
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns database-migration-safety idempotency-durable-operations
+  last-verified: "2026-11-29"
 ---
 
 # Blockchain Ingestion Worker
 
 ## Purpose & When to Use
 
-Use this skill to build or harden a decoupled, long-running background service that indexes on-chain events/transactions (EVM, Solana, Substrate/Polkadot, or multi-chain) into your application database. Separating ingestion from the HTTP API ensures RPC latency, rate limits, and chain reorgs never degrade user-facing requests.
+A worker that copies chain events into your database and stays correct through reorgs, restarts and RPC faults. The shipped code is EVM plus PostgreSQL; other chains and stores follow the same rules.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing or modifying files, **explicitly state to the user which architecture and design patterns you are applying and why**, including key trade-offs.
+Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
 
-- **Default Architecture:** **Event-Driven Worker + Ports & Adapters (Hexagonal)** — isolate chain-specific RPC/ABI decoding behind a `ChainIndexerPort`, keeping checkpoint persistence, retry logic, and domain projection chain-agnostic.
-- **Recommended Design Patterns:**
-  - **Factory + Strategy Pattern:** `ChainAdapterFactory.create(network)` returns a network-specific adapter (EVM `viem`/`ethers`, Solana `@solana/web3.js`, Substrate `@polkadot/api`) implementing a uniform `fetchRange(fromBlock, toBlock)` contract.
-  - **Durable Checkpoint (Bookmark) Pattern:** Persist `{ network, lastProcessedBlock, lastBlockHash, updatedAt }` atomically after each batch so restarts resume cleanly without missing or duplicating events.
-  - **Idempotent Consumer Pattern:** Enforce a deterministic unique key (`${network}:${txHash}:${logIndex}`) with `upsert` so replays, backfills, and reorgs are 100% idempotent.
-  - **Exponential Backoff with Full Jitter + Circuit Breaker:** Gracefully handle RPC `429 Too Many Requests`, transient `5xx`, and failover to secondary RPC URLs.
-  - **Dead-Letter Queue (DLQ):** Route poison/unparseable events into a `ingestion_dlq` collection/table with error metadata instead of stalling the block cursor forever.
+- **Durable checkpoint plus Unit of Work:** events, projections, block hashes and checkpoint commit together, or not at all.
+- **Compensating rewind:** on a reorg, everything derived from blocks after the fork is deleted in the same transaction that moves the checkpoint back. Upserting again is not enough: it leaves rows from orphaned blocks.
+- **Natural idempotency** (`idempotency-durable-operations`): the checkpoint moves in the transaction that writes the rows, keyed by block hash and log index, so no extra key store. Effects outside the database: after finality only, a second reader inserts `(chain_id, tx_hash, log_index, kind)` under a unique constraint and calls `enqueue` in the same transaction. Never from `project()`: a rewind cannot take them back.
+- **Adapter** per chain; **dead-letter table** for events that can never be decoded.
+- Trade-off: RPC calls run inside the transaction, which keeps it open for a batch. Keep `maxRange` small.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Standalone (Default):** Independent worker repo (`src/`, `Dockerfile`, `package.json`, `.env.example`) deployable on any VPS, Kubernetes Deployment (1 replica per network/shard with leader lock), or ECS Service.
-- **Monorepo (Optional):** Lives in `apps/ingestion/` in an existing workspace, consuming shared DB or blockchain contract ABIs without hardcoding org package names.
-- **Greenfield Mode:** Scaffolds worker entrypoint, env validation, graceful shutdown (`SIGINT`/`SIGTERM`), HTTP health server (`/health/live`, `/health/ready`, `/metrics`), checkpoint store, chain adapter(s), backfill CLI, and DLQ store.
-- **Brownfield Mode:** Run a **read-only discovery audit** first (inspect existing polling loops, DB collections, RPC config, missing checkpoints, and error handling). Report gaps (e.g., in-memory cursors lost on restart, missing confirmation depth / reorg handling, no DLQ, ungraceful `process.exit`). Refactor incrementally by introducing durable checkpoints and idempotency indexes before modifying event handlers.
+Standalone (default): its own service and container on port 3011. Monorepo: `apps/ingestion/`. One writer per chain; the advisory lock makes a second replica safe but idle.
 
 ## Handoff Contract
 
-- **Consumes:**
-  - Database connection (`MONGODB_URI` or `DATABASE_URL`) and contract addresses/ABIs from smart-contract deployments.
-  - Primary + fallback RPC URLs per network (`<NETWORK>_RPC_URL`, `<NETWORK>_RPC_FALLBACK_URL`).
-- **Produces:**
-  - Standalone worker service (`src/index.ts`, `src/adapters/`, `src/services/checkpoint.ts`, `src/services/dlq.ts`, `src/services/backfill.ts`, `src/health/server.ts`, `Dockerfile`, `.env.example`).
-  - Durable `ingestion_checkpoints` and `ingestion_dlq` collections/tables + indexed domain projections.
-- **Next Recommended Skills:** `mongodb-migrations-seeding` or `postgresql-migrations-orm`, `opentelemetry-observability`, `docker-production-hardening`, `ci-cd-github-actions`.
+- **Consumes:** `DATABASE_URL`, `EVM_RPC_URL` or `RPC_URL_<chainId>`, verified contract addresses and ABIs.
+- **Produces:** `src/ingest.mjs`, a schema migration, tests, health server.
+- **Next Recommended Skills:** `postgresql-migrations-orm`, `deployable-service-contract`, `prometheus-metrics-alerting`, `opentelemetry-jaeger-tracing`.
 
 ## Prerequisites & Latest-Version Check
 
-Before installing packages, **verify the latest stable versions on the web** (npm / Docker Hub):
-- Runtime & logging: `node:22-alpine` (or Bun), `pino` / `winston`, `zod` (strict env validation)
-- Chain SDKs (install only what is needed): `viem` (or `ethers`), `@solana/web3.js` / `@solana/kit`, `@polkadot/api`
-- Database driver: `mongodb` or `pg` / `drizzle-orm`
+Pin `viem` and `pg`. Checked with viem 2.58.8, pg 8.23.1, PostgreSQL 17 and anvil 1.5.1.
 
 ## Inputs to Confirm
 
-1. **Target network(s):** Which chains (e.g., Polygon, Base, Ethereum, Solana, Polkadot) and confirmation depth (`CONFIRMATIONS`, e.g., 12 blocks for EVM, `finalized` for Solana)?
-2. **Persistence target:** MongoDB or PostgreSQL?
-3. **Ingestion mode:** Polling block ranges (recommended default for reliability + easy backfill) or WebSocket subscription with polling fallback?
-4. **Multi-replica deployment:** Single instance per network or multi-replica requiring a distributed lease/lock?
+1. Chain IDs, contract addresses (verify on chain and in official docs), first block to index.
+2. Confirmation depth, from the chain's finality documentation and the value at risk. Prefer the `finalized` tag when the product can wait.
+3. RPC providers: range limit, request cost, archive access. Two independent providers for value-bearing data.
+4. Which tables are derived from events, and whether anything outside the database (emails, payouts) reacts to them. Such effects cannot be rewound: trigger them only after finality.
+
+**Stop and get a yes** before: a manual rewind or re-ingestion on shared data, a large backfill (RPC cost), changing `startBlock`, pointing at mainnet with a paid RPC.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Bootstrap worker & strict env validation (`src/index.ts`):**
-   - Validate all required env vars at startup with `zod` (fail fast on missing DB URI or RPC URLs).
-   - Wire structured JSON logging (`pino`/`winston`) and graceful `SIGINT`/`SIGTERM` shutdown that stops the polling loop, waits for the active batch to commit, closes DB connections, and exits `0`.
-2. **Create durable checkpoint & DLQ schema (`src/services/checkpoint.ts`, `src/services/dlq.ts`):**
-   - Store `{ network, lastProcessedBlock, lastBlockHash, status, updatedAt }` with a unique index on `network`.
-   - Store poison events in `ingestion_dlq` with `{ idempotencyKey, network, blockNumber, payload, error, attempts, createdAt }`.
-   - Create a unique index on the target domain collection/table for `idempotencyKey = "${network}:${txHash}:${logIndex}"`.
-3. **Implement `ChainAdapter` with RPC resilience (`src/adapters/`):**
-   - Enforce `safeHead = latestBlock - CONFIRMATIONS` (or `finalized` commitment) to avoid indexing unconfirmed reorgs; verify `parentHash === checkpoint.lastBlockHash` and rewind `REORG_LOOKBACK` blocks if mismatched.
-   - Chunk `getLogs`/block fetches by `MAX_BLOCK_RANGE` (e.g., `1000` blocks) to respect RPC provider limits.
-   - Wrap RPC calls with exponential backoff + full jitter on `429`/timeouts and automatic failover to `<NETWORK>_RPC_FALLBACK_URL`.
-4. **Implement ingestion loop & backfill CLI (`src/services/ingestion.ts`, `src/services/backfill.ts`):**
-   - Poll on `INGESTION_INTERVAL_MS` using a non-overlapping loop (never `setInterval` without an in-flight guard).
-   - Provide a CLI command (`pnpm backfill -- --network=polygon --from=1000 --to=2000`) reusing the exact same idempotent batch processor.
-5. **Expose health & readiness server (`src/health/server.ts`):**
-   - `GET /health/live`: process alive (`200`).
-   - `GET /health/ready`: DB connected + RPC reachable + lag within `MAX_LAG_SECONDS` (`200` or `503`).
-   - Emit lag metrics (`chain_head - last_processed_block`), batch duration, RPC error count, and DLQ depth.
-6. **Containerize (`Dockerfile`):** Multi-stage Node/Bun build running as non-root user with `HEALTHCHECK` against `/health/ready`.
+1. Add [schema.sql](assets/schema.sql) as a migration. Copy [ingest.mjs](assets/ingest.mjs) and [its test](assets/ingest.int.test.mjs) to `src/`.
+2. Write `project(db, log)`: decode and write domain rows through the given `db` client. Every table it writes has `chain_id` and `block_number` columns and is listed in `projections`. Running totals cannot be rewound by deletion: compute them from rows, or store per-block deltas.
+3. Throw `PoisonEvent` only for events that can never decode. Other errors abort the batch and retry.
+4. Entrypoint: validate env, build the viem client with `fallback([http(primary), http(secondary)])`, call `run(signal, …)`; `SIGTERM` and `SIGINT` abort the signal; close the pool after it returns; exit non-zero on `ReorgTooDeep`.
+5. Health on `PORT`: `/health/live` 200 while running; `/health/ready` 503 unless the database answers, the RPC answers with the right chain ID, and lag is below `MAX_LAG_SECONDS`. Metrics: lag, `headBehind`, rewinds, batch time, RPC errors, dead-letter count. Alert on any rewind deeper than the confirmation depth.
+6. Build the image with `deployable-service-contract`.
 
-### Path B: Brownfield
+**Other chains.** Solana: read at `finalized` and key by signature plus instruction index. Substrate: follow finalized heads. These paths ship no code here and were not tested.
+**MongoDB.** Use a replica set and one `session.withTransaction` covering delete by `blockNumber`, inserts and checkpoint. Not shipped or tested here.
 
-1. **Read-only audit:** Inspect existing ingestion loop, DB writes, RPC error handling, and shutdown hooks.
-2. **Report findings:** Call out non-idempotent inserts, `setInterval` overlap risks, missing checkpoints/reorg guards, and missing health endpoints.
-3. **Incremental hardening:** Add unique idempotency indexes and `ingestion_checkpoints` first, wrap existing RPC calls with retry/failover, add `/health/ready`, and verify existing unit/integration tests pass.
+### Brownfield Path
+
+1. Discover, read-only:
+   ```bash
+   git grep -nE 'getLogs|queryFilter|watchEvent|setInterval|lastProcessedBlock|lastBlock|process\.exit' -- '*.ts' '*.js' '*.mjs'
+   psql "$DATABASE_URL" -Xc "select count(*) - count(distinct (tx_hash, log_index)) as duplicates from <events_table>"
+   ```
+   Sample recent stored block hashes and compare them with `cast block <n> --field hash --rpc-url <url>` to find orphaned rows.
+2. Report: in-memory cursors, overlapping timers, upsert-only reorg handling, rows without block number or hash.
+3. Add the missing columns and block table first (`database-migration-safety`), run the new loop into shadow tables, compare counts and sums over a fixed range, then switch readers.
+
+### Everyday operation
+
+Re-ingest from block N: stop the worker, take a backup, get approval, call `rewindTo(N - 1n)`, start it. Dead-lettered events: fix the decoder, deploy, then rewind to before the earliest one. Lowering `startBlock` does nothing once a checkpoint exists.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `package.json`, `tsconfig.json`, `Dockerfile`, `.env.example`, `src/index.ts`, `src/adapters/*`, `src/services/{checkpoint,dlq,ingestion,backfill}.ts`, `src/health/server.ts`.
-- **Environment variables:**
-  - `MONGODB_URI` / `DATABASE_URL` (required)
-  - `PORT` (health server, default `3002`), `LOG_LEVEL` (`info`)
-  - `INGESTION_INTERVAL_MS` (default `15000`), `MAX_BLOCK_RANGE` (default `1000`), `CONFIRMATIONS` (default `12`)
-  - `<NETWORK>_RPC_URL` and optional `<NETWORK>_RPC_FALLBACK_URL`, `<NETWORK>_START_BLOCK`
+`src/ingest.mjs`, `src/ingest.int.test.mjs`, the schema migration, the entrypoint and health server. Variables: `DATABASE_URL`, `PORT` (3011), `EVM_RPC_URL` (one chain) or `RPC_URL_<chainId>` (several), the second provider in `EVM_RPC_FALLBACK_URL` or `RPC_FALLBACK_URL_<chainId>`, `START_BLOCK` or `START_BLOCK_<chainId>`, `CONFIRMATIONS`, `MAX_BLOCK_RANGE`, `INGESTION_INTERVAL_MS`, `MAX_LAG_SECONDS`. RPC URLs often contain keys: treat them as secrets and never log them.
 
 ## Verification & Smoke Tests
 
+On a disposable database and node (the test works in its own schema and changes the node's chain):
+
 ```bash
-# 1. Typecheck, lint, and run unit tests (mocked RPC + reorg + 429 retry + DLQ)
-pnpm typecheck && pnpm lint && pnpm test
-
-# 2. Start worker against local node (Anvil/Hardhat/Solana test-validator) and probe health
-curl -sf http://localhost:3002/health/live
-curl -sf http://localhost:3002/health/ready
-
-# 3. Run historical backfill twice to verify idempotency (zero duplicate records)
-pnpm backfill -- --network=polygon --from=0 --to=50
-pnpm backfill -- --network=polygon --from=0 --to=50
+anvil --port 18545 &                                   # or the Foundry container
+APP_ENV=test ANVIL_RPC_URL=http://127.0.0.1:18545 node scripts/destructive-guard.mjs --url-env TEST_DATABASE_URL --url-env ANVIL_RPC_URL -- node --test src/ingest.int.test.mjs   # 10 tests
+curl -sf "http://127.0.0.1:${PORT:-3011}/health/ready"
 ```
+
+The tests force a real reorg by snapshot and revert, and cover lagging nodes, rerun, failed batch, poison event, two replicas, wrong chain, too-deep reorg, projection rewind and manual rewind. Prove they can fail: remove the `DELETE` in `rewind`, or the `head < last` line in `step`, and see tests fail.
 
 ## Common Failure Modes & Rollback
 
-- **RPC `429` or block range too large:** Reduce `MAX_BLOCK_RANGE`, increase backoff jitter, and configure `<NETWORK>_RPC_FALLBACK_URL`.
-- **Poison event stalls cursor:** Catch deterministic decode/validation errors, persist to `ingestion_dlq`, alert, and advance the cursor only after DLQ write succeeds.
-- **Duplicate processing across replicas:** Run 1 replica per network or enable a DB/Redis distributed lease before polling.
-- **Rollback:** Stop the worker (`SIGTERM`), revert to the previous container image, and if a bad projection occurred, rewind `ingestion_checkpoints.lastProcessedBlock` and re-run `pnpm backfill`.
+- **`ReorgTooDeep`:** usually the RPC serves another network or a stale node. Check the endpoint before raising `keepBlocks`.
+- **`headBehind` in step results:** the node is behind the checkpoint and nothing is rewound. Short: a lagging replica. Lasting: the endpoint is stuck or serves another history; check it, then `rewindTo` with approval if the chain really was shortened.
+- **"chain changed while reading" repeats:** a load-balanced RPC answers from nodes at different heads. Raise confirmations or pin a node.
+- **429 or range too large:** lower `MAX_BLOCK_RANGE`. Each block costs one header request.
+- **Rollback:** stop with `SIGTERM`, deploy the previous image digest. Rows written by a bad decoder stay until `rewindTo`. Remove the skill by deleting the owned files; drop tables only with approval.

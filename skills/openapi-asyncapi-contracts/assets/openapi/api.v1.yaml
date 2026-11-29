@@ -1,0 +1,117 @@
+openapi: 3.1.0
+info:
+  title: Example API
+  version: 1.0.0
+  description: Replace the example paths; keep the shared components.
+  contact: { name: API owners }
+servers:
+  - url: /
+    description: Served through the gateway
+tags:
+  - { name: items, description: Items }
+  - { name: health, description: Probes }
+security:
+  - bearer: []
+paths:
+  /health/ready:
+    get:
+      operationId: getReadiness
+      summary: Readiness
+      description: 200 only when required dependencies answer.
+      tags: [health]
+      security: []
+      responses:
+        "200": { description: Ready }
+        "503": { description: Not ready }
+  /api/v1/items:
+    get:
+      operationId: listItems
+      summary: List items
+      description: Cursor-paged list of items.
+      tags: [items]
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/After"
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ItemPage" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createItem
+      summary: Create an item
+      description: Creates one item. Repeat safely with the same Idempotency-Key.
+      tags: [items]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Unique per intended creation.
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewItem" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        default: { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: Page size.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    After:
+      name: after
+      in: query
+      description: Cursor of the previous page.
+      schema: { type: string }
+  responses:
+    Error:
+      description: Any failure
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code: { type: string, examples: [VALIDATION_FAILED] }
+            message: { type: string }
+            requestId: { type: string }
+            details: { type: object, additionalProperties: true }
+    NewItem:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+    Item:
+      type: object
+      required: [id, title]
+      properties:
+        id: { type: string }
+        title: { type: string }
+    ItemPage:
+      type: object
+      required: [nodes, endCursor]
+      properties:
+        nodes:
+          type: array
+          items: { $ref: "#/components/schemas/Item" }
+        endCursor: { type: [string, "null"] }

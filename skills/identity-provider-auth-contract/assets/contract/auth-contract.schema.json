@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "auth-contract.schema.json",
+  "title": "Auth contract",
+  "description": "The one description of the auth endpoints' bodies. Every language's /me answers match $defs.Me; tests compare against this file.",
+  "$defs": {
+    "Me": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sub", "tenant_id", "roles", "scope"],
+      "properties": {
+        "sub": { "type": "string", "minLength": 1 },
+        "tenant_id": { "type": ["string", "null"] },
+        "roles": { "type": "array", "items": { "type": "string" } },
+        "scope": { "type": "string", "description": "space-separated, empty when the provider sends none" }
+      }
+    },
+    "LogoutResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["logout_url"],
+      "properties": {
+        "logout_url": { "type": ["string", "null"], "description": "navigate here to end the provider session too; null when the provider has no end-session endpoint" }
+      }
+    }
+  }
+}

@@ -1,0 +1,39 @@
+server {
+  listen ${PORT};
+  root /usr/share/nginx/html;
+
+  add_header_inherit merge;
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${API_BASE_URL}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+  location = /health/live {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+  # Ready only when the entry page and the generated configuration exist.
+  location = /health/ready {
+    access_log off;
+    if (!-f $document_root/index.html) { return 503; }
+    if (!-f /tmp/app-config/app-config.json) { return 503; }
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+  location = /app-config.json {
+    alias /tmp/app-config/app-config.json;
+    add_header Cache-Control no-store always;
+  }
+  # Content-hashed bundles. A missing one must be 404, never index.html.
+  location ~* "-[A-Z0-9]{8}\.(?:js|css|woff2|png|svg|jpg|webp)$" {
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+  }
+  location ~* \.(?:js|css|map|json|ico|png|svg|jpg|webp|woff2)$ {
+    try_files $uri =404;
+  }
+  location / {
+    try_files $uri /index.html;
+    add_header Cache-Control no-cache always;
+  }
+}

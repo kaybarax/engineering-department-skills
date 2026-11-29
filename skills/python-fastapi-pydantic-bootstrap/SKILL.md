@@ -1,125 +1,126 @@
 ---
 name: python-fastapi-pydantic-bootstrap
-description: >-
-  Bootstrap or harden a production async Python FastAPI + Pydantic v2 REST API
-  with uv, Ruff, mypy, SQLAlchemy 2.0 async or Beanie ODM, OpenAPI,
-  OpenTelemetry, multi-stage Dockerfile, and /health/ready probes.
+description: "Use when creating or hardening a Python FastAPI service: Pydantic settings, token check, error shape, health probes, uv project, async database, graceful shutdown."
+license: Apache-2.0
+metadata:
+  department: backend-apis-gateway
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns identity-provider-auth-contract
+  last-verified: "2026-11-29"
 ---
 
-# Python FastAPI + Pydantic v2 Bootstrap
+# Python FastAPI + Pydantic Bootstrap
 
 ## Purpose & When to Use
 
-Use this skill when creating a new async Python API service (ML/AI inference gateway, data service, or domain microservice) or hardening an existing FastAPI codebase with modern Python tooling (`uv`, Ruff, mypy), Pydantic v2 strict models, async persistence, OpenTelemetry, and container readiness probes.
+Creates or hardens an async FastAPI service from tested files. Test and lint setup on its own: `python-quality-testing`.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before writing code, and explicitly report to the user **which architecture and design patterns you are applying and why**.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
 
-- **Recommended Default Architecture**: **Layered / Modular Monolith** (`api/routers` -> `services` -> `repositories` -> `models`) or **Hexagonal (Ports & Adapters)** when wrapping ML models, external APIs, or swappable storage backends.
-- **Recommended Design Patterns**:
-  - **Dependency Injection**: FastAPI `Depends()` with typed `Annotated[...]` providers for DB sessions, current user, and settings.
-  - **Repository & Unit of Work**: Encapsulate async SQLAlchemy sessions or Beanie document queries so services stay storage-agnostic and unit-testable.
-  - **DTO / Boundary Validation**: Distinct Pydantic v2 `Request`, `Response`, and `Settings` (`pydantic-settings`) models; never expose ORM models directly.
-  - **Lifespan Context Manager**: Manage DB pools, HTTP clients, and OTEL exporters cleanly via FastAPI `lifespan`.
+- Default: **layered** (`routes` -> `services` -> `repositories`); **hexagonal** when wrapping models or external APIs.
+- **Application factory**: `create_app(settings, verifier, checks)`; tests pass fakes, nothing is patched.
+- **Dependency injection** with `Annotated[..., Depends()]`; separate request, response and persistence models.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology**:
-  - **`standalone` (Default)**: Independent Python repo (`pyproject.toml`, `uv.lock`, `Dockerfile`, `.env.example`, `/health/ready`).
-  - **`monorepo` (Optional)**: Placed under `services/<service-name>` or `apps/<service-name>` with its own `pyproject.toml` and virtual environment.
-- **Execution Mode**:
-  - **`greenfield`**: Initialize with `uv`, scaffold `app/` package, async DB layer, Pydantic v2 settings, OTEL, pytest suite, and multi-stage Dockerfile.
-  - **`brownfield`**: Inspect `pyproject.toml`/`requirements.txt`, FastAPI entrypoint, Pydantic version (v1 vs v2), and test runner read-only. Report conflicts (e.g., legacy `pip` setup, sync DB blocking event loop, Pydantic v1 validators) before applying incremental upgrades.
+`standalone` (default) or `monorepo` (`services/<name>` with its own `pyproject.toml`). `greenfield` or `brownfield` below.
 
 ## Handoff Contract
 
-- **Consumes**: Service name, port (default `8000`), persistence (`sqlalchemy` + Postgres or `beanie` + MongoDB), Python version (3.12+), and optional `engineering-manifest.json`.
-- **Produces**: Runnable FastAPI service exposing `/api/v1/*`, `/openapi.json`, `/docs`, `/health` & `/health/ready`, `pyproject.toml` + `uv.lock`, `Dockerfile`, `.env.example`, and `pytest` suite.
-- **Next Recommended Skills**: `elysia-api-gateway-bootstrap`, `openapi-asyncapi-contracts`, `docker-compose-local-infra`, `opentelemetry-jaeger-setup`.
+- **Consumes**: service name, database choice, `AUTH_*` values, `engineering-manifest.json`.
+- **Produces**: API on port 8000 with `/api/v1/*`, `/health/live`, `/health/ready`, optional `/openapi.json`, `uv.lock`, pytest suite.
+- **Next Recommended Skills**: `python-quality-testing`, `postgresql-migrations-orm` or `mongodb-migrations-seeding`, `deployable-service-contract`, `opentelemetry-jaeger-tracing`.
 
 ## Prerequisites & Latest-Version Check
 
-Before scaffolding, **verify the latest stable versions on the web** (PyPI / official docs) for:
-- `uv` CLI (`uv --version`) and Python LTS (3.12 or 3.13)
-- `fastapi`, `uvicorn[standard]`, `pydantic` (v2), `pydantic-settings`
-- Persistence: `sqlalchemy[asyncio]` + `asyncpg` + `alembic` OR `beanie` + `motor`
-- Quality & testing: `ruff`, `mypy`, `pytest`, `pytest-asyncio`, `httpx`
-- Observability: `opentelemetry-sdk`, `opentelemetry-instrumentation-fastapi`, `opentelemetry-exporter-otlp`, `structlog`
+Tested with Python 3.14, FastAPI 0.165.0, pydantic-settings 2.16.3, uvicorn 0.55.0, uv 0.11. Check PyPI before pinning and python.org for supported versions.
 
 ## Inputs to Confirm
 
-1. Topology: `standalone` (default) or `monorepo` (`services/<name>`)?
-2. Database: PostgreSQL (`SQLAlchemy 2.0 async` + `alembic`) or MongoDB (`Beanie`)?
-3. Auth: JWT verification (`PyJWT` / JWKS) or delegated to API Gateway?
-4. Port & API prefix (defaults: `8000`, `/api/v1`)?
+1. Topology, name, port if 8000 is taken?
+2. PostgreSQL (SQLAlchemy async + Alembic), MongoDB (Beanie 2 or the PyMongo async API) or none? Motor is deprecated since 14 May 2025; do not add it.
+3. Issuer, audience, JWKS URL?
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
 
-1. **Initialize project with `uv`**:
-   ```bash
-   uv init --app <service-name>
-   uv add fastapi "uvicorn[standard]" pydantic pydantic-settings structlog
-   uv add --dev ruff mypy pytest pytest-asyncio httpx
-   ```
-   Add chosen DB driver (`sqlalchemy[asyncio] asyncpg alembic` or `beanie motor`) and OpenTelemetry packages.
-2. **Configure `pyproject.toml`**:
-   - Configure `[tool.ruff]` (line-length, lint rules `E,F,I,B,UP,ASYNC`, format) and `[tool.mypy]` (`strict = true`, `plugins = ["pydantic.mypy"]`).
-   - Configure `[tool.pytest.ini_options]` with `asyncio_mode = "auto"`.
-3. **Scaffold application layout (`src/<pkg>/`)**:
-   - `core/config.py`: `BaseSettings` with `SettingsConfigDict(env_file=".env", extra="ignore")`.
-   - `core/logging.py` & `core/telemetry.py`: `structlog` JSON logging + OTEL `TracerProvider` and `FastAPIInstrumentor`.
-   - `core/errors.py`: Global exception handlers returning consistent `{ "error": { "code", "message", "request_id" } }`.
-   - `db/session.py`: Async engine / session factory (or Beanie `init_beanie`) with `ping()` health check.
-   - `api/routes/health.py`: `GET /health` (liveness) and `GET /health/ready` (DB readiness).
-   - `api/routes/<domain>.py`, `schemas/<domain>.py`, `services/<domain>.py`, `repositories/<domain>.py`.
-   - `main.py`: `create_app()` factory using `@asynccontextmanager async def lifespan(app: FastAPI)` for startup/shutdown.
-4. **Add multi-stage `Dockerfile`**:
-   - Builder stage using `ghcr.io/astral-sh/uv:<latest>-python3.12-bookworm-slim` running `uv sync --frozen --no-dev --no-editable`.
-   - Runtime stage copies `.venv` and `src/` to a slim non-root image, exposes `8000`, adds `HEALTHCHECK` against `/health/ready`, and runs `uvicorn <pkg>.main:app --host 0.0.0.0 --port 8000 --proxy-headers`.
+1. Copy [assets](assets/) as the project root. This replaces `uv init`: the package is `app/`, configured in `pyproject.toml` (`module-root = ""`). To rename it, change the folder, `module-name`, `project.scripts`, `coverage.source` and the imports together. Set `project.name`.
+2. Copy token_verifier.py (`assets/python/token_verifier.py` of [identity-provider-auth-contract](../identity-provider-auth-contract/SKILL.md)) to `app/` and its test (`assets/python/test_token_verifier.py` of [identity-provider-auth-contract](../identity-provider-auth-contract/SKILL.md)) to `tests/`, importing from `app.token_verifier`.
+3. `/me` answers with `to_me`. `uv sync`; commit `uv.lock`. Run with `uv run serve`, which reads `PORT` and `HOST`.
+4. Database:
+   - PostgreSQL: `uv add 'sqlalchemy[asyncio]' asyncpg alembic`. `DATABASE_URL` needs the `postgresql+asyncpg://` scheme here.
+   - MongoDB: `uv add beanie` (2.x uses `pymongo.AsyncMongoClient`), with `MONGODB_URI` and `MONGODB_DATABASE`.
+   - Open pools in `lifespan`, add one entry per required dependency to `app.state.checks`, close them after `yield`. Migrations run as their own step, never at startup.
+5. Build one domain slice, test first. Request models: `ConfigDict(extra="forbid", strict=True)`.
+6. Tracing: `opentelemetry-jaeger-tracing`; `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL without `/v1/traces`.
+7. Image: `deployable-service-contract`. Set `HOST=0.0.0.0` in the container. Slim images have no `curl`; health check with `python -c "import os,urllib.request as u; u.urlopen('http://127.0.0.1:'+os.environ['PORT']+'/health/ready', timeout=3)"`.
+8. Add the gate from `python-quality-testing`.
 
 ### Brownfield Path
 
-1. **Read-only audit**: Check `pyproject.toml`/`requirements.txt`, FastAPI app creation, sync vs async DB drivers, Pydantic version, and existing tests.
-2. **Conflict report**: Flag blocking I/O in `async def` routes, missing `/health/ready`, unpinned deps, or Pydantic v1 patterns.
-3. **Incremental integration**:
-   - Adopt `uv` or respect existing Poetry/pip workflow if migration is declined.
-   - Add `lifespan`, `/health/ready`, `structlog`, and OTEL instrumentation without breaking existing routes.
-   - Introduce `ruff` and `mypy` scoped to new/touched files first if the legacy repo has broad lint debt.
+1. Baseline, no writes:
+   ```bash
+   ls pyproject.toml uv.lock poetry.lock requirements*.txt 2>/dev/null; rg -n "FastAPI\(|on_event|lifespan|BaseHTTPMiddleware|JWT_SECRET|algorithms=|verify_signature" -g '*.py'
+   rg -n "^(import|from) (requests|psycopg2|pymongo|motor)|time\.sleep|@validator|orm_mode|\.dict\(" -g '*.py'
+   uv run pytest -q 2>&1 | tail -3
+   ```
+2. Report: blocking calls in `async def`, Pydantic v1 patterns, Motor, missing probes, `proxy_headers` with `forwarded_allow_ips="*"`.
+3. Keep Poetry or pip if that is what the project uses.
+4. Add in this order, tests between: health router, error handlers, request context, settings, auth.
+5. **Stop for a yes** before: changing the error body, `extra="forbid"` on live request models, replacing Motor (follow MongoDB's migration guide, separate change), any migration.
+
+Day to day: a new route needs models, a 401 test, a 422 test and a happy path. CPU-bound work goes to a worker (`async-queue-workflow-service`), not into a route.
 
 ## Owned Files & Environment Contract
 
-- **Owned Files**: `pyproject.toml`, `uv.lock`, `src/<pkg>/main.py`, `src/<pkg>/core/*`, `src/<pkg>/db/*`, `src/<pkg>/api/*`, `src/<pkg>/schemas/*`, `src/<pkg>/services/*`, `tests/*`, `Dockerfile`, `.env.example`.
-- **Environment Contract (`.env.example`)**:
-  ```dotenv
-  APP_ENV=development
-  PORT=8000
-  CORS_ORIGINS=["http://localhost:3000"]
-  DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/app
-  JWT_SECRET=change-me-in-production
-  OTEL_SERVICE_NAME=fastapi-service
-  OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces
-  ```
+`pyproject.toml`, `uv.lock`, `app/{auth,errors,health,main,middleware,settings,token_verifier}.py`, `tests/test_app.py`, `tests/test_token_verifier.py`. `.env.example` block:
+```dotenv
+# >>> python-fastapi-pydantic-bootstrap
+APP_ENV=local
+PORT=8000
+HOST=127.0.0.1
+CORS_ALLOWED_ORIGINS=http://localhost:3000
+AUTH_ISSUER=
+AUTH_AUDIENCE=
+AUTH_JWKS_URL=
+OPENAPI_ENABLED=true
+OTEL_SERVICE_NAME=fastapi-service
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+# <<< python-fastapi-pydantic-bootstrap
+```
 
 ## Verification & Smoke Tests
 
 ```bash
-uv sync
-uv run ruff check .
-uv run mypy src
-uv run pytest -q
-# Start server and verify probes + OpenAPI
-curl -fsS http://localhost:8000/health
-curl -fsS http://localhost:8000/health/ready
-curl -fsS http://localhost:8000/openapi.json | head -c 200
-docker build -t fastapi-service:local .
+uv sync --locked && uv run ruff check . && uv run ruff format --check . && uv run mypy app tests && uv run pytest -q
+export PORT=<any free port>   # not the default, so this proves PORT is read
+uv run serve &                # with the other variables set
+curl -fsS localhost:$PORT/health/live && curl -fsS localhost:$PORT/health/ready
+test "$(curl -s -o /dev/null -w '%{http_code}' localhost:$PORT/api/v1/me)" = 401
+curl -s localhost:$PORT/nope | jq -e '.error | .code and .message and .requestId'
 ```
 
 ## Common Failure Modes & Rollback
 
-- **Blocking the asyncio event loop**: Never call synchronous DB drivers (`psycopg2`, `pymongo`) or `requests` inside `async def` routes; use `asyncpg`/`motor`/`httpx.AsyncClient` or `def` endpoints.
-- **Pydantic v2 migration errors**: Use `model_validate()`, `model_dump()`, and `ConfigDict(from_attributes=True)` instead of deprecated v1 `from_orm`/`dict`.
-- **Missing container healthcheck curl**: Slim Python images omit `curl`; use Python one-liner (`python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready')"`) in `HEALTHCHECK`.
-- **Rollback**: Revert added modules and `Dockerfile` via git; `uv.lock` changes can be rolled back cleanly without affecting database state.
+- **Latency spikes under load**: a blocking call inside `async def`. Use an async client or a plain `def` route.
+- **CORS errors hide a 500**: the CORS middleware must be added last so error responses pass through it.
+- **`CORS_ALLOWED_ORIGINS` parse error**: pydantic-settings expects JSON for lists; the asset uses `NoDecode` for the comma format.
+- **Client IP is the proxy's**: set uvicorn `proxy_headers` with `forwarded_allow_ips` naming the proxy, never `*`.
+- **Rollback**: restore the owned paths from the restore point, then `uv sync --locked`. Migrations are not touched by this skill.

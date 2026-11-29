@@ -1,113 +1,122 @@
 ---
 name: gateway-graphql-mobile-bff
-description: >-
-  Add a GraphQL /graphql Backend-for-Frontend (BFF) layer on an API Gateway for
-  mobile and web clients with typed SDL schema, resolvers, DataLoader N+1
-  batching, depth/complexity limits, and persisted queries.
+description: "Use when mobile or rich web screens need one GraphQL endpoint over several REST services: BFF schema, DataLoader batching, depth and cost limits, persisted operations."
+license: Apache-2.0
+metadata:
+  department: backend-apis-gateway
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns identity-provider-auth-contract
+  last-verified: "2026-11-29"
 ---
 
 # Gateway GraphQL Mobile BFF
 
 ## Purpose & When to Use
 
-Use this skill when mobile clients (React Native, Flutter, iOS/Android) or rich web dashboards suffer from over-fetching, chatty multi-roundtrip REST calls, or slow cellular networks, and need a unified `/graphql` BFF endpoint mounted on the API Gateway (or as a standalone GraphQL BFF service) that aggregates downstream REST/gRPC services efficiently.
+Adds a read-focused `/graphql` that composes REST backends for screens. If one screen needs one or two calls, plain REST is simpler; say so.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before writing code, and explicitly report to the user **which architecture and design patterns you are applying and why**.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
 
-- **Recommended Default Architecture**: **Backend for Frontend (BFF) / API Gateway Composition**. The GraphQL layer translates mobile-tailored queries into batched downstream API calls; it does **not** connect directly to domain databases.
-- **Recommended Design Patterns**:
-  - **Facade & Aggregator**: Compose multiple downstream endpoints (e.g., user profile + recent items + badges) into a single mobile screen query.
-  - **Batching & Request-Scoped Memoization (DataLoader)**: Eliminate N+1 upstream HTTP calls per request by batching keys with per-request `DataLoader` instances.
-  - **Persisted Queries / Allowlist (Security Proxy)**: Reduce mobile upload bandwidth and block arbitrary expensive ad-hoc queries in production.
-  - **Adapter**: Thin typed upstream data-source adapters forwarding `Authorization`, `x-request-id`, and `traceparent` headers.
+- **Backend for frontend**: no database access, no business rules.
+- **Request-scoped DataLoader**: created in `createContext`, never at module level.
+- **Persisted operations** as an allowlist: production clients send hashes only.
+- **Anti-corruption adapter**: only `upstream.ts` knows backend URLs.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology**:
-  - **`standalone` (Default)**: Standalone Bun/Node GraphQL BFF service (`Dockerfile`, `.env.example`, `/graphql`, `/health/ready`) pointing at downstream REST/gRPC URLs.
-  - **`monorepo` / Mounted on Gateway (Optional)**: Mounted as a plugin/route (`/graphql`) inside `apps/api-gateway` (e.g., `elysia-api-gateway-bootstrap`) sharing auth, rate limiting, and request ID middleware.
-- **Execution Mode**:
-  - **`greenfield`**: Scaffold GraphQL server (`graphql-yoga`), SDL schema, resolvers, request-scoped DataLoaders, persisted query store, depth/complexity guards, and tests.
-  - **`brownfield`**: Inspect existing gateway or GraphQL setup read-only. Report N+1 resolver hotspots, missing depth limits, or unauthenticated introspection before applying incremental improvements.
+`standalone` (default, port 4000 or the next free one) or mounted on the gateway. `greenfield` or `brownfield` below.
 
 ## Handoff Contract
 
-- **Consumes**: Downstream REST/OpenAPI endpoints (or `elysia-api-gateway-bootstrap` plugin host), auth header/JWT contract, and target mobile screen query shapes.
-- **Produces**: `/graphql` endpoint with typed schema (`schema.graphql`), request-scoped `DataLoader` registry, persisted-query support, depth/complexity protection, and resolver integration tests.
-- **Next Recommended Skills**: `react-native-expo-bootstrap`, `flutter-mobile-bootstrap`, `shared-sdk-services-package`, `openapi-asyncapi-contracts`.
+- **Consumes**: backend REST contracts including a batch endpoint (`?ids=`), screen queries, `AUTH_*` values.
+- **Produces**: `/graphql`, `schema.graphql`, limits, persisted-operation lookup, tests.
+- **Next Recommended Skills**: `shared-sdk-services-package`, `react-native-expo-bootstrap`, `flutter-mobile-bootstrap`, `deployable-service-contract`.
 
 ## Prerequisites & Latest-Version Check
 
-Before installing packages, **verify the latest stable versions on the web** (npm / The Guild docs) for:
-- `graphql`, `graphql-yoga` (works natively with Fetch API / Bun / Elysia / Node)
-- `dataloader`
-- `@envelop/depth-limit` (or `@escape.tech/graphql-armor-max-depth` + `@escape.tech/graphql-armor-cost-limit`)
-- `@graphql-yoga/plugin-persisted-operations` (or `@graphql-yoga/plugin-apq` for Automatic Persisted Queries)
-- Optional codegen: `@graphql-codegen/cli`, `@graphql-codegen/typescript`, `@graphql-codegen/typescript-resolvers`
+Tested with `graphql` 16.15.0, `graphql-yoga` 6.1.1, the four `@escape.tech/graphql-armor-*` plugins and Bun 1.3.14. Stay on `graphql` 16 while the armor plugins depend on `^16`: two copies of `graphql` in one process fail with "another module or realm". Check with `bun pm ls --all | grep ' graphql@'`; exactly one line.
 
 ## Inputs to Confirm
 
-1. Host mode: mounted inside existing `api-gateway` (at `/graphql`) or standalone BFF service?
-2. Persisted queries mode: strict allowlist (production mobile builds) or Automatic Persisted Queries (APQ)?
-3. Introspection/GraphiQL policy: enabled in `development` only, disabled in `production` (default)?
-4. Initial domain entities/screens to expose in the GraphQL schema?
+1. Mounted or standalone?
+2. First screens and their fields?
+3. Do backends offer batch reads? If not, that comes first; batching without them still makes N calls.
+4. Can the client build emit persisted operations?
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
 
-1. **Install dependencies**: `graphql`, `graphql-yoga`, `dataloader`, depth/complexity plugins, and persisted-operations plugin.
-2. **Define GraphQL schema (`src/graphql/schema.graphql`)**:
-   - Design schema around **client use cases**, not 1:1 DB tables.
-   - Use cursor-based Relay pagination (`Connection` / `Edge` / `PageInfo`) for lists.
-   - Model typed error unions or standardized GraphQL `extensions.code` (`UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `UPSTREAM_TIMEOUT`).
-3. **Create per-request context & DataLoaders (`src/graphql/context.ts`, `src/graphql/loaders.ts`)**:
-   - Extract `Authorization`, `x-request-id`, and `traceparent` from the incoming request.
-   - Instantiate **fresh** `DataLoader` instances per request (never share across requests to prevent cross-user cache leaks).
-   - Map batch keys to upstream batch endpoints (e.g., `GET /api/v1/items?ids=...`) and preserve input key order in the returned array.
-4. **Mount `createYoga` (`src/graphql/server.ts`)**:
-   - Register plugins: max query depth (e.g., `maxDepth: 6`), cost/complexity limit, persisted queries (`usePersistedOperations` or `useAPQ`), and disable GraphiQL + introspection when `NODE_ENV === 'production'`.
-   - When mounting on Elysia: forward `/graphql` (`GET`, `POST`, `OPTIONS`) to `yoga.fetch(request, serverContext)`.
-5. **Add tests**:
-   - Verify DataLoader batches N nested lookups into 1 upstream HTTP request.
-   - Verify queries exceeding max depth are rejected before execution.
-   - Verify persisted query hash resolution and unknown-hash rejection in strict mode.
+1. Copy [assets](assets/) into the project, and token-verifier.ts (`assets/typescript/token-verifier.ts` of [identity-provider-auth-contract](../identity-provider-auth-contract/SKILL.md)) into `src/auth/`. `bun install`, `bun test`.
+2. Replace the example types in `schema.graphql`, `upstream.ts`, `context.ts` and the resolvers with the real screens, test first. Lists take `first` and `after`; cap `first` in the resolver, since the cost plugin only sees literal numbers.
+3. Mounting on `elysia-api-gateway-bootstrap`: `.all('/graphql', ({ request }) => handle(request), { parse: 'none' })`, with the gateway's rate limit and body limit applied before it. For cookie sessions turn the `AUTH_COOKIE_NAME` cookie into a Bearer header first and apply `cookieWriteAllowed` (`auth-contract.ts`) to every POST.
+4. Limits: depth 6, cost 2000 as a start. Measure real screen queries and set the limit just above the most expensive one.
+5. Persisted operations: the client build writes `persisted-operations.json` (sha256 of the query to query); ship it with the BFF and keep the hashes of every client version still in use.
+6. Writes: prefer REST through the gateway. If a mutation is needed, forward one `Idempotency-Key` and never retry.
+7. Image: `deployable-service-contract`. Gate: `scripts/verify.d/20-graphql-bff.sh` running `bun install --frozen-lockfile && bun run typecheck && bun test`.
 
 ### Brownfield Path
 
-1. **Read-only audit**: Inspect existing `/graphql` endpoint, resolvers, upstream fetch calls, and error formatting.
-2. **Conflict report**: Flag shared/global DataLoaders (cache leak risk), unbatched loops inside field resolvers (N+1), open introspection in prod, or missing depth limits.
-3. **Incremental hardening**:
-   - Introduce per-request `DataLoader` factory into existing context without breaking resolver signatures.
-   - Add depth limits and APQ/persisted operations behind feature flags (`GRAPHQL_PERSISTED_ONLY=false` during mobile rollout, then enable once clients ship hashes).
+1. Baseline, no writes:
+   ```bash
+   rg -n "new DataLoader|createYoga|ApolloServer|introspection|depthLimit|graphiql" -g '!node_modules'; bun pm ls --all | grep ' graphql@'
+   curl -s -XPOST "$URL/graphql" -H 'content-type: application/json' -d '{"query":"{__schema{types{name}}}"}'   # non-production
+   ```
+2. Report: shared loaders (cross-user leak: fix first), N+1 resolvers, open introspection, missing limits, upstream error text reaching clients.
+3. Count upstream calls for the main screens before and after.
+4. **Stop for a yes** before: removing or renaming a field, lowering a limit on a live endpoint, `GRAPHQL_PERSISTED_ONLY=true`.
+
+Roll out persisted-only: ship hashes in clients, log free-text operations, wait until they come only from versions you no longer support, then switch.
 
 ## Owned Files & Environment Contract
 
-- **Owned Files**: `src/graphql/schema.graphql`, `src/graphql/server.ts`, `src/graphql/context.ts`, `src/graphql/loaders.ts`, `src/graphql/resolvers/*`, `src/graphql/datasources/*`, `src/graphql/persisted-queries.json`.
-- **Environment Contract (`.env.example`)**:
-  ```dotenv
-  GRAPHQL_PATH=/graphql
-  GRAPHQL_GRAPHIQL_ENABLED=true
-  GRAPHQL_MAX_DEPTH=6
-  GRAPHQL_PERSISTED_ONLY=false
-  PRIMARY_API_URL=http://localhost:3001
-  ```
+`src/{schema.graphql,config.ts,upstream.ts,context.ts,server.ts,index.ts,persisted-operations.json}`, `test/graphql.test.ts`. `.env.example` block:
+```dotenv
+# >>> gateway-graphql-mobile-bff
+PORT=4000
+PRIMARY_API_URL=http://127.0.0.1:3001
+AUTH_ISSUER=
+AUTH_AUDIENCE=
+AUTH_JWKS_URL=
+GRAPHQL_EXPLORE_ENABLED=false
+GRAPHQL_PERSISTED_ONLY=false
+GRAPHQL_MAX_DEPTH=6
+GRAPHQL_MAX_COST=2000
+UPSTREAM_TIMEOUT_MS=5000
+# <<< gateway-graphql-mobile-bff
+```
+A limit or flag that is not a valid value stops the start: a limit that is `NaN` would otherwise be no limit. Introspection and GraphiQL are off unless `GRAPHQL_EXPLORE_ENABLED=true`; they do not depend on `NODE_ENV`.
 
 ## Verification & Smoke Tests
 
 ```bash
-bun test src/graphql
-# Smoke test GraphQL query
-curl -fsS -X POST http://localhost:4000/graphql \
-  -H "Content-Type: application/json" \
-  -d '{"query":"{ __typename }"}'
+bun install --frozen-lockfile && bun run typecheck && bun test
+test "$(bun pm ls --all | grep -c ' graphql@')" -eq 1
+if GRAPHQL_MAX_DEPTH=six PRIMARY_API_URL=http://127.0.0.1:3001 bun src/index.ts; then echo 'started without a depth limit'; exit 1; fi
+bun src/index.ts &   # with the variables above set
+test "$(curl -s -o /dev/null -w '%{http_code}' -XPOST localhost:4000/graphql)" = 401
 ```
+The tests check call counts (ten items, three owners, two upstream calls), loader isolation between users, each limit before any upstream call, and refusal of unknown hashes.
 
 ## Common Failure Modes & Rollback
 
-- **Cross-user data leak via DataLoader**: Always construct `DataLoader` inside the per-request `context` factory, never at module scope.
-- **DataLoader length mismatch error**: Batch functions MUST return an array of the exact same length and order as `keys` (returning `null` or `new Error(...)` for missing items).
-- **Mobile clients broken by strict persisted queries**: Roll out persisted query hashes in mobile apps first, monitor unknown-hash metrics, then flip `GRAPHQL_PERSISTED_ONLY=true`.
-- **Rollback**: Unmount `/graphql` route or toggle `GRAPHQL_PERSISTED_ONLY=false` via env; REST `/api/v1/*` routes remain completely unaffected.
+- **One user sees another's data**: a loader or cache outlives the request.
+- **DataLoader length error**: the batch function must return one entry per key, in key order, `null` for missing.
+- **Old app versions break**: their hashes were removed, or a field was. Deprecate with `@deprecated` and wait.
+- **Rollback**: `GRAPHQL_PERSISTED_ONLY=false`, or remove the `/graphql` route; REST is unaffected.

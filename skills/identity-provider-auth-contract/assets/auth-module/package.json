@@ -1,0 +1,22 @@
+{
+  "name": "auth-module",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun adapters/bun-service.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --exclude '**/*.int.test.ts'",
+    "test:int": "vitest run test/session-store.int.test.ts"
+  },
+  "dependencies": {
+    "ioredis": "6.1.0",
+    "jose": "6.2.18",
+    "openid-client": "6.9.1"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "ajv": "8.20.0",
+    "typescript": "6.0.2",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,113 +1,124 @@
 ---
 name: realtime-websockets-sse
-description: >-
-  Implement production WebSockets and Server-Sent Events (SSE) with JWT
-  handshake authentication, heartbeats/reconnection, Redis pub/sub horizontal
-  fanout across replicas, and API Gateway proxy configuration.
+description: "Use when pushing live updates to clients: server-sent events, WebSockets, chat, presence, job progress, token streaming, or delivery across several replicas with Redis."
+license: Apache-2.0
+metadata:
+  department: backend-apis-gateway
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns identity-provider-auth-contract
+  last-verified: "2026-11-29"
 ---
 
-# Realtime WebSockets & Server-Sent Events (SSE)
+# Realtime WebSockets & SSE
 
 ## Purpose & When to Use
 
-Use this skill when an application needs real-time server-to-client updates (notifications, live feeds, AI token streaming, job progress) via **SSE** or low-latency bidirectional messaging (chat, collaborative state, live presence) via **WebSockets**, engineered to scale horizontally across multiple replicas behind an API Gateway or load balancer.
+Ships a tested realtime service: authenticated SSE and WebSocket, ordered delivery across replicas, replay after reconnect. If updates every 30 seconds or more are fine, polling is simpler; say so.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before writing code, and explicitly report to the user **which architecture and design patterns you are applying and why**.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
 
-- **Recommended Default Architecture**: **Event-Driven / Pub-Sub with Stateless Realtime Edge**. Individual realtime server replicas hold ephemeral client sockets in memory while Redis Pub/Sub (or Redis Streams for replayable delivery) fans out events across all replicas.
-- **Recommended Design Patterns**:
-  - **Observer / Pub-Sub Broker**: Decouple domain event producers from connected socket registries via topic channels (`user:<id>`, `room:<id>`).
-  - **Heartbeat & Backpressure Guard**: Server ping/pong (WebSockets) or `: keep-alive\n\n` comments (SSE) to reap half-open connections and keep proxies/NATs alive; drop or disconnect slow consumers exceeding bounded send buffers.
-  - **Strategy (Transport Selection)**: Default to **SSE** for unidirectional server-push (simpler HTTP/2 multiplexing, automatic browser `Last-Event-ID` reconnect, zero upgrade friction); choose **WebSockets** only when bidirectional low-latency frames are required.
-  - **Proxy Upgrade / Streaming Pass-Through**: Explicit gateway/reverse-proxy configuration for `Upgrade: websocket` and unbuffered `text/event-stream` responses.
+- **Publish/subscribe with a short log**: one Lua script stores the event in a Redis stream and announces it, so order and IDs agree.
+- **Observer** per topic on each replica; nothing durable lives in the process.
+- **Strategy**: SSE by default; WebSocket only when clients must send low-latency frames.
+- Delivery is at most once beyond the retained log (1000 events or one hour per topic). Anything that must not be lost belongs in the database; realtime says "something changed".
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology**:
-  - **`standalone` (Default)**: Dedicated realtime service (`Dockerfile`, `.env.example`, `/ws`, `/events`, `/health/ready`) subscribing to Redis Pub/Sub so domain APIs stay stateless.
-  - **`monorepo` / Co-located (Optional)**: Added as a module/plugin inside an existing NestJS, Bun/Elysia, FastAPI, or Go service, with gateway proxy rules in `apps/api-gateway`.
-- **Execution Mode**:
-  - **`greenfield`**: Scaffold SSE and/or WebSocket endpoints, JWT handshake auth, room/user subscription registry, heartbeat loop, Redis pub/sub adapter, gateway proxy config, and integration tests.
-  - **`brownfield`**: Audit existing socket/SSE handlers and reverse proxy config read-only. Report single-instance memory bottlenecks (no Redis adapter), leaked intervals on disconnect, query-string JWT logging leaks, or proxy buffering issues before fixing incrementally.
+`standalone` service (default) or module in an existing API. `greenfield` or `brownfield` below.
 
 ## Handoff Contract
 
-- **Consumes**: JWT verification config (secret or JWKS), `REDIS_URL`, event envelope schema (from `openapi-asyncapi-contracts`), and API Gateway / reverse proxy config (`elysia-api-gateway-bootstrap`, Nginx/Caddy/ALB).
-- **Produces**: Authenticated `/ws` and/or `/events` endpoints, Redis Pub/Sub fanout adapter, client reconnection contract (`Last-Event-ID` / exponential backoff), gateway proxy rules, and connection/fanout integration tests.
-- **Next Recommended Skills**: `elysia-api-gateway-bootstrap`, `docker-compose-local-infra`, `opentelemetry-jaeger-setup`, `k6-load-testing`.
+- **Consumes**: `AUTH_*` values, `REDIS_URL`, event schemas, topic rules.
+- **Produces**: `GET /api/v1/realtime/events` (SSE), `POST /api/v1/realtime/ticket`, `GET /api/v1/realtime/ws`, health probes, port 3005.
+- **Next Recommended Skills**: `elysia-api-gateway-bootstrap`, `nginx-reverse-proxy`, `load-performance-testing`, `deployable-service-contract`.
 
 ## Prerequisites & Latest-Version Check
 
-Before installing packages, **verify the latest stable versions on the web** for your target runtime:
-- **Bun / Elysia**: Native `app.ws('/ws', ...)` + standard `ReadableStream` SSE, `ioredis`, `jose`
-- **NestJS**: `@nestjs/websockets`, `@nestjs/platform-ws` (or `socket.io` + `@socket.io/redis-adapter`), `ioredis`
-- **Python FastAPI**: Native `WebSocket` + `sse-starlette`, `redis.asyncio`
-- **Go**: `github.com/coder/websocket` (or `gorilla/websocket`), `github.com/redis/go-redis/v9`
+Tested with Bun 1.3.14, `ioredis` 6.1.0, Redis 8. Needs Redis 6.2+ (`GETDEL`, exclusive ranges) or Valkey. Other stacks: FastAPI (`sse-starlette`, native WebSocket), Go (`github.com/coder/websocket`), NestJS (`@nestjs/websockets`); port the tests first, they are the specification.
 
 ## Inputs to Confirm
 
-1. Transport needed: **SSE** (unidirectional push, recommended default), **WebSockets** (bidirectional), or **both**?
-2. Topology: standalone realtime service or module inside an existing API?
-3. Auth mechanism for browser clients: `Authorization` header (via `fetch`-based SSE), HttpOnly session cookie, or short-lived one-time WS ticket (`POST /api/v1/realtime/ticket` -> `/ws?ticket=...`)?
-4. Replay requirement: fire-and-forget (Redis Pub/Sub) or missed-event replay on reconnect (Redis Streams + `Last-Event-ID`)?
+1. SSE, WebSocket or both?
+2. Topics, and who may listen to each?
+3. Browser auth: cookie through the gateway (SSE) and ticket (WebSocket)?
+4. Expected connections per replica and event rate?
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
 
-1. **Design safe handshake authentication**:
-   - **Avoid long-lived JWTs in URL query strings** (they leak into proxy/access logs).
-   - Preferred patterns: (a) HttpOnly `SameSite=Lax` cookie, (b) `Authorization: Bearer <jwt>` on `fetch`-based SSE, or (c) short-lived (30s) single-use ticket minted via authenticated `POST /api/v1/realtime/ticket` and redeemed on `/ws?ticket=...`.
-   - Validate origin (`Origin` header allowlist) on WebSocket upgrades to prevent Cross-Site WebSocket Hijacking (CSWSH).
-2. **Implement connection registry & heartbeat**:
-   - Maintain `Map<topic, Set<Connection>>` in memory per replica; clean up unconditionally on `close` / `abort` / `error`.
-   - **WebSockets**: Send `ping` every 25–30s; terminate sockets that miss 2 consecutive `pong` frames. Enforce max message payload size (e.g., 64 KB) and per-connection message rate limit.
-   - **SSE**: Return `Content-Type: text/event-stream`, `Cache-Control: no-cache, no-transform`, `Connection: keep-alive`, `X-Accel-Buffering: no`. Emit `: ping\n\n` every 15–25s and attach `id: <eventId>` to every event for `Last-Event-ID` recovery.
-3. **Wire Redis Pub/Sub horizontal fanout**:
-   - Use **two** dedicated Redis clients (`pubClient` and `subClient` — a subscribed Redis client cannot run normal commands).
-   - Subscribe dynamically to active topics on the replica (ref-counted per topic) and unsubscribe when the last local client disconnects.
-   - Publish structured JSON envelopes (`{ eventId, type, topic, occurredAt, payload }`).
-4. **Configure API Gateway / Reverse Proxy**:
-   - Disable response buffering for `/events` (`X-Accel-Buffering: no`, `proxy_buffering off`) and disable short read timeouts for streaming/WS routes (set idle timeout > heartbeat interval, e.g., 120s).
-   - Forward `Upgrade`, `Connection`, `Origin`, `Cookie`, and `x-request-id` headers on `/ws`.
-5. **Graceful shutdown**: On `SIGTERM`, broadcast a reconnect hint (or close WS with code `1001 Going Away`), stop accepting new sockets, unsubscribe Redis, and drain cleanly.
+1. Copy [assets](assets/) into the project, and token-verifier.ts (`assets/typescript/token-verifier.ts` of [identity-provider-auth-contract](../identity-provider-auth-contract/SKILL.md)) into `src/auth/`. `bun install`; run the tests against a throwaway Redis (below).
+2. Set `canSubscribe` in [index.ts](assets/src/index.ts). Default: own `user:<subject>` and `tenant:<tenant>` only. Every new topic kind gets an allow test and a deny test.
+3. Publish from domain services **after** the transaction commits (use an outbox where losing the signal matters), with the same Lua script: `new RedisBus(pub, sub).publish(topic, payload)`.
+4. Auth:
+   - SSE from a browser: HttpOnly cookie (`AUTH_COOKIE_NAME`); the gateway turns it into a Bearer header. Streams end after 15 minutes; on 401 the client refreshes once (`identity-provider-auth-contract`) and reconnects. Native `EventSource` cannot set headers; elsewhere use a `fetch`-based SSE client.
+   - WebSocket: `POST /ticket` with the token, then `/ws?ticket=...` within 30 seconds. Single use. No JWT in a URL.
+   - Listed `Origin` required when the header is present.
+5. Clients: send `Last-Event-ID` on reconnect, back off with jitter, and reload full state when the gap may exceed the retained log. Close code `4001` means get a new ticket.
+6. Proxy: no buffering or compression on `/events`, idle timeout above 60 seconds, `Upgrade` routed to this service (the gateway refuses upgrades). Use HTTP/2 or 3 at the edge: browsers allow six HTTP/1.1 connections per host.
+7. Image: `deployable-service-contract`, `HOST=0.0.0.0`, a file-descriptor limit above the expected connections. Gate: `scripts/verify.d/20-realtime.sh` running `bun install --frozen-lockfile && bun run typecheck && bun test` with `REDIS_URL` set.
 
 ### Brownfield Path
 
-1. **Read-only audit**: Inspect existing WebSocket/SSE routes, auth checks, in-memory broadcast maps, and proxy timeouts.
-2. **Conflict report**: Highlight single-replica broadcast bugs, missing origin checks, JWTs in query strings, missing heartbeats, or proxy response buffering.
-3. **Incremental rollout**: Add Redis Pub/Sub adapter behind `REALTIME_BUS=redis|memory`, add heartbeats and `X-Accel-Buffering: no`, and verify multi-replica delivery with two local instances.
+1. Baseline, no writes:
+   ```bash
+   rg -n "WebSocket|socket\.io|EventSource|text/event-stream|setInterval|SUBSCRIBE|\?token=|access_token=" -g '!node_modules'
+   rg -n "proxy_buffering|proxy_read_timeout|Upgrade" -g '*.conf' -g 'Caddyfile'
+   ```
+2. Report: tokens in URLs, missing origin check, missing per-topic authorization, in-memory broadcast with more than one replica, listeners not removed on close, unbounded send buffers.
+3. Fix in that order. Keep the old endpoint until clients have moved.
+4. **Stop for a yes** before dropping a client protocol, flushing or sharing a production Redis, or restarting replicas with many live connections (they all reconnect at once; roll one at a time).
+
+Managed Redis or Cluster: each script call uses one key, so it is slot-safe; classic `PUBLISH` reaches all nodes. Grant the ACL only `rt:*` and `rt-ticket:*`.
 
 ## Owned Files & Environment Contract
 
-- **Owned Files**: `src/realtime/ws.handler.*`, `src/realtime/sse.handler.*`, `src/realtime/registry.*`, `src/realtime/redis-bus.*`, `src/realtime/ticket.service.*`, gateway proxy route config, integration tests.
-- **Environment Contract (`.env.example`)**:
-  ```dotenv
-  PORT=3005
-  REDIS_URL=redis://localhost:6379
-  REALTIME_BUS=redis
-  REALTIME_ALLOWED_ORIGINS=http://localhost:3000
-  REALTIME_HEARTBEAT_MS=25000
-  REALTIME_MAX_PAYLOAD_BYTES=65536
-  JWT_SECRET=change-me-in-production
-  ```
+`src/{bus,server,tickets,index}.ts`, `test/realtime.int.test.ts`, edge route for realtime. `.env.example` block:
+```dotenv
+# >>> realtime-websockets-sse
+PORT=3005
+HOST=127.0.0.1
+REDIS_URL=redis://127.0.0.1:6379
+CORS_ALLOWED_ORIGINS=http://localhost:3000
+AUTH_ISSUER=
+AUTH_AUDIENCE=
+AUTH_JWKS_URL=
+# <<< realtime-websockets-sse
+```
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Verify SSE stream stays open and receives heartbeats/events
-curl -N -H "Authorization: Bearer <token>" http://localhost:4000/events
-# 2. Verify WebSocket upgrade, auth rejection (401 without token/ticket), and fanout
-# Run automated test suite simulating 2 replicas publishing via Redis Pub/Sub
-bun test src/realtime   # or pnpm test / pytest / go test
+docker run -d --rm --name rt-test-redis -p 127.0.0.1:16379:6379 redis:<verify: latest stable redis tag>
+REDIS_URL=redis://127.0.0.1:16379 bun test; bun run typecheck; docker stop rt-test-redis
+bun test; test $? -ne 0        # without REDIS_URL the suite fails, it does not skip
+bun src/index.ts &             # with the variables above set
+test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3005/api/v1/realtime/events)" = 401
+curl -sN --max-time 25 -H "Authorization: Bearer $TOKEN" localhost:3005/api/v1/realtime/events | grep -q ': ping'
 ```
+Run the last line once more through the real edge; buffering shows up only there.
 
 ## Common Failure Modes & Rollback
 
-- **SSE events arrive in chunks after 60s instead of immediately**: A reverse proxy (Nginx/Cloudflare/ALB) is buffering or compressing the stream; set `X-Accel-Buffering: no` and `Cache-Control: no-cache, no-transform`.
-- **WebSocket disconnects every 60 seconds**: Load balancer idle timeout is shorter than your heartbeat interval; send pings every 25s and configure proxy idle timeout >= 120s.
-- **Redis client hangs when publishing**: Never reuse a `SUBSCRIBE`-mode Redis connection for `PUBLISH` or `GET`; keep separate `pubClient` and `subClient` instances.
-- **Memory leak from zombie sockets**: Always remove sockets from topic sets in `close`/`abort` handlers and reap sockets that miss heartbeat pongs.
-- **Rollback**: Switch `REALTIME_BUS=memory` for single-node debugging or disable `/ws` and `/events` gateway routes while clients fall back to polling.
+- **Events arrive in bursts**: a proxy buffers or compresses.
+- **Disconnect every 60 seconds**: proxy idle timeout is below the heartbeat.
+- **Redis client refuses commands**: a subscribed connection was reused; `sub` is for subscriptions only.
+- **Duplicates or gaps after reconnect**: someone publishes with plain `PUBLISH`; all publishers use the script.
+- **Bun WebSocket client reports 1000 for a 1001 close**: check the reason in tests; other clients see 1001.
+- **Rollback**: remove the edge route; clients fall back to polling. Restore the owned paths. `rt:*` keys expire on their own.

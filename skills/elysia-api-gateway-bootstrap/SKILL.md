@@ -1,122 +1,147 @@
 ---
 name: elysia-api-gateway-bootstrap
-description: >-
-  Bootstrap or harden a Bun + Elysia API Gateway routing middleware connecting
-  web/mobile frontends to downstream backends with /api/v1/* proxying, auth
-  boundary, rate limiting, request IDs, retries/timeouts, canary/fallback,
-  OpenAPI, and /health/ready.
+description: "Use when putting one API gateway in front of several backends: /api/v1 proxying, token check, session cookies, rate limits, timeouts, canary or strangler routing, on Bun and Elysia."
+license: Apache-2.0
+metadata:
+  department: backend-apis-gateway
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns identity-provider-auth-contract
+  last-verified: "2026-11-29"
 ---
 
 # Elysia API Gateway Bootstrap
 
 ## Purpose & When to Use
 
-Use this skill when standing up a unified API Gateway / edge routing layer in Bun + Elysia to decouple frontend apps (Next.js, React Native, Angular, Flutter) from backend services, enforce cross-cutting security/rate-limiting/observability, or orchestrate zero-downtime Strangler Fig migrations (e.g., canary routing between NestJS and Bun/Go/Python backends).
+Ships a tested reverse proxy: identity boundary, limits, timeouts, safe retries, canary. For TLS and ports 80/443 use the host's edge (`nginx-reverse-proxy` or the platform). For GraphQL aggregation use `gateway-graphql-mobile-bff`. With one backend and no canary you may not need a gateway; say so.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before writing code, and explicitly report to the user **which architecture and design patterns you are applying and why**.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
 
-- **Recommended Default Architecture**: **API Gateway / BFF** combined with **Strangler Fig** for incremental backend routing and migrations. The gateway owns edge routing, auth verification, rate limits, and telemetry — **never domain database tables**.
-- **Recommended Design Patterns**:
-  - **Chain of Responsibility (Middleware Pipeline)**: Ordered Elysia plugins (`errorNormalizer` -> `requestId` -> `structuredLogging` -> `corsPolicy` -> `securityHeaders` -> `bodyLimit` -> `rateLimit` -> `authBoundary`).
-  - **Reverse Proxy / Facade**: Unified `/api/v1/*` surface hiding upstream service topologies and ports.
-  - **Strategy / Canary Router**: Route resolution by path prefix, header override, or deterministic percentage weight with automatic fallback to primary upstream.
-  - **Circuit Breaker, Timeout & Retry with Backoff**: Protect the edge from slow or failing upstreams (retry idempotent methods `GET`/`HEAD`/`OPTIONS` only).
+- **API gateway** plus **strangler fig** for moving a backend. The gateway owns no domain data.
+- **Ports**: `TokenVerifier`, `RateLimiter` and `fetch` are passed to `createApp`, so each can be swapped.
+- **Two rules that must not be relaxed** (both are tested):
+  1. Identity and forwarding headers from clients are always removed; only verified values are set.
+  2. Only `GET`, `HEAD` and `OPTIONS` are ever sent twice, whether by retry or by canary fallback. A failed write is reported to the client.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology**:
-  - **`standalone` (Default)**: Independent Bun gateway repo (`package.json`, `Dockerfile`, `.env.example`, `/health/ready`) configured via upstream URL env vars so it can sit in front of any heterogeneous microservices.
-  - **`monorepo` (Optional)**: Placed under `apps/api-gateway` when a workspace is detected or requested.
-- **Execution Mode**:
-  - **`greenfield`**: Scaffold plugin pipeline, routing config, resilient proxy client, canary/fallback logic, OpenAPI docs, tests, and `Dockerfile`.
-  - **`brownfield`**: Inspect existing gateway/proxy routes, plugins, and upstream configs read-only. Report missing safeguards (e.g., missing request ID propagation, body size limits, retry safety, or readiness aggregation) and layer them non-destructively.
+`standalone` (default) or `monorepo` (`apps/api-gateway`). `greenfield` or `brownfield` below.
 
 ## Handoff Contract
 
-- **Consumes**: Upstream backend base URLs (e.g., `PRIMARY_API_URL`, optional `CANARY_API_URL`), gateway port (default `4000`), CORS origins, JWT verification config (JWKS/secret), and optional `engineering-manifest.json`.
-- **Produces**: Runnable Bun + Elysia API Gateway exposing `/api/v1/*`, `/api/docs`, `/health`, `/health/ready`, `Dockerfile`, `.env.example`, and proxy/routing unit tests.
-- **Next Recommended Skills**: `gateway-graphql-mobile-bff`, `realtime-websockets-sse`, `openapi-asyncapi-contracts`, `docker-compose-local-infra`.
+- **Consumes**: backend URLs, public paths, allowed origins, `AUTH_*` values, `engineering-manifest.json`.
+- **Produces**: gateway on port 4000 with `/api/v1/*`, `/health/live`, `/health/ready`, tests.
+- **Next Recommended Skills**: `gateway-graphql-mobile-bff`, `realtime-websockets-sse`, `openapi-asyncapi-contracts`, `redis-caching-layer`, `deployable-service-contract`.
 
 ## Prerequisites & Latest-Version Check
 
-Before scaffolding, **verify the latest stable versions on the web** (official Elysia docs / npm / Bun releases) for:
-- `bun` runtime (`bun --version`)
-- `elysia`, `@elysiajs/cors`, `@elysiajs/openapi`, `@elysiajs/jwt` (or `jose` for JWKS verification)
-- `ioredis` (optional distributed rate-limit store with in-memory fallback)
-- `@opentelemetry/api` / `@elysiajs/opentelemetry` (traceparent header propagation)
+Tested with Bun 1.3.14, Elysia 1.4.32, `@elysiajs/cors` 1.4.3, `jose` 6.2.18. Check npm before pinning.
 
 ## Inputs to Confirm
 
-1. Topology: `standalone` (default) or `monorepo` (`apps/api-gateway`)?
-2. Upstream services & routing mode: single upstream, multi-service prefix routing, or canary/Strangler Fig split?
-3. Auth boundary: verify JWT at the gateway and forward verified claims (`x-user-id`, `x-user-roles`), or pass-through `Authorization` header?
-4. Gateway port and allowed CORS origins (default port `4000`)?
+1. Backends and prefixes?
+2. Paths reachable without a token? (Default: only login, callback, refresh and logout.)
+3. Browser clients: does the auth module run in this process or as a service behind it?
+4. How many proxies sit in front (the backend-for-frontend counts as one)? Too many lets clients forge their address; too few makes them share one limit.
+5. Canary wanted, and is the canary backend safe for writes (same database, same side effects)?
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
 
-1. **Initialize Bun project** and install `elysia`, `@elysiajs/cors`, `@elysiajs/openapi`, and `jose` (if verifying JWT/JWKS).
-2. **Build ordered plugin pipeline in `src/app.ts`**:
-   - `plugins/errors.ts`: Normalize all gateway & upstream errors (502 Bad Gateway, 504 Gateway Timeout, 429 Too Many Requests) into `{ error: { code, message, requestId } }`.
-   - `plugins/request-id.ts`: Preserve incoming `x-request-id` or generate UUIDv7/v4; echo in response headers and forward upstream.
-   - `plugins/logging.ts`: Emit structured JSON logs (`requestId`, `method`, `path`, `upstream`, `status`, `durationMs`).
-   - `plugins/cors.ts`, `plugins/security.ts`, `plugins/body-limit.ts`: Enforce strict CORS allowlist, security headers, and max payload size (e.g., 1 MB).
-   - `plugins/rate-limit.ts`: Per-IP / per-subject rate limit with `Retry-After` and `X-RateLimit-*` headers (Redis or in-memory fallback).
-   - `plugins/openapi.ts`: Mount gateway docs at `/api/docs` (excluding `/api/docs` and `/api/docs/json`).
-3. **Implement routing & resilient proxy (`src/routing/`, `src/proxy/`)**:
-   - `routing/router.ts`: Map `/api/v1/<prefix>` to upstream targets; support canary weight (`CANARY_WEIGHT=0..100`) and header override (`x-canary: true`) with fallback to primary on 5xx/network error when enabled.
-   - `proxy/http-client.ts`: Use `fetch` with `AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)`, strip hop-by-hop headers (`connection`, `keep-alive`, `transfer-encoding`, `host`), forward `x-request-id`, `x-forwarded-for`, `traceparent`, and retry **only** idempotent requests (`GET`, `HEAD`, `OPTIONS`) on network/502/503/504 with exponential backoff + jitter.
-4. **Implement health & readiness (`src/routes/index.route.ts`)**:
-   - `GET /health`: Fast liveness response (`{ status: 'ok', service: 'api-gateway' }`).
-   - `GET /health/ready`: Probe required upstream `/health/ready` endpoints with short timeout (e.g., 2s) and report per-upstream status.
-5. **Add `Dockerfile` & tests**:
-   - Multi-stage `oven/bun:<latest>-alpine` image with non-root user and `HEALTHCHECK` hitting `/health`.
-   - Unit tests (`bun test`) using `app.handle()` + mocked upstream `fetch` covering proxy forwarding, timeout -> 504, retry on GET, no retry on POST, rate limiting, and canary fallback.
+1. Copy [assets](assets/) into the project, and token-verifier.ts with its test (`assets/typescript/`) and auth-contract.ts (`assets/contract/`) of [identity-provider-auth-contract](../identity-provider-auth-contract/SKILL.md) into `src/auth/` (in the test, import from `bun:test`). `bun install`, commit `bun.lock`, `bun test`.
+2. Configure by environment only:
+   - `PRIMARY_API_URL`: everything under `/api/v1`. `GATEWAY_ROUTES=/api/v1/users=http://users:3001,...`: longest prefix wins.
+   - `GATEWAY_PUBLIC_PATHS=/api/v1/webhooks/*`: exact path or trailing `/*`. Webhooks are `/api/v1/webhooks/<provider>` everywhere; route them with `GATEWAY_ROUTES=/api/v1/webhooks/stripe=http://billing:3014`, which forwards the path unchanged.
+   - Auth: the four exact paths of `identity-provider-auth-contract` are always public; a pattern that would open `/api/v1/auth/me` stops the start. Run the auth module here (`authHandler`) or route `/api/v1/auth` to it. Auth requests are never sent twice.
+   - `AUTH_COOKIE_NAME` (default `access_token`): the cookie becomes a Bearer header upstream. A write that carries any cookie and no Bearer header needs a listed `Origin`, or `Sec-Fetch-Site: same-origin` when there is no `Origin`, on public paths too.
+   - Rate limit: per subject after verification, so users behind one backend-for-frontend do not share it; anonymous and failed requests per address. `TRUSTED_PROXY_HOPS=1` when every request comes through one proxy (edge or backend-for-frontend); the gateway must then not be reachable directly.
+3. Backends keep verifying the token themselves; `x-user-id` is for logging. Block direct network access to them.
+4. More than one replica: implement `RateLimiter` with Redis.
+5. WebSockets are refused (501): route `/api/v1/realtime/ws` from the edge directly to the realtime service. SSE passes through.
+6. Image: `deployable-service-contract`, `HOST=0.0.0.0`. Gate: `scripts/verify.d/20-gateway.sh` running `bun install --frozen-lockfile && bun run typecheck && bun test`.
+
+### Canary
+
+1. `CANARY_WEIGHT=0` first; set `CANARY_API_URL`. Callers stick to one side by subject.
+2. **Stop for a yes** before each increase on a shared environment (5, 25, 50, 100). Show error rate and latency of both sides first.
+3. Back out: `CANARY_WEIGHT=0` and restart. Writes already made on the canary stay made.
+
+`CANARY_HEADER_ENABLED=true` lets any caller pick the canary; only behind access control.
 
 ### Brownfield Path
 
-1. **Read-only audit**: Inspect existing gateway routes, proxy implementation, header forwarding, timeouts, and error handling.
-2. **Conflict report**: Identify unsafe retries (e.g., retrying `POST`), missing timeouts, leaked hop-by-hop headers, or missing `x-request-id` / `traceparent` propagation.
-3. **Incremental hardening**: Add missing plugins and timeout/fallback guards behind env flags (`CANARY_ENABLED=false` by default) and verify existing proxy tests pass.
+1. Baseline, no writes:
+   ```bash
+   rg -n "proxy|fetch\(|x-user|x-tenant|x-forwarded|retry|fallback|rewrite" -g '!node_modules' -g '!*.lock'
+   ```
+   Then probe the running non-production gateway with a forged header against an echo backend: `curl -H 'x-user-id: forged' -H 'x_user_id: forged' ...`.
+2. Report: forged headers that reach a backend, retried writes, missing timeouts, open redirects followed, unlimited bodies.
+3. Port [gateway.test.ts](assets/test/gateway.test.ts) first and see which tests fail; fix one group at a time.
+4. **Stop for a yes** before changes that reject traffic accepted today (auth, body limit, rate limit, origins); run them in report-only logging first if clients are unknown.
 
 ## Owned Files & Environment Contract
 
-- **Owned Files**: `src/app.ts`, `src/index.ts`, `src/config/*`, `src/errors.ts`, `src/plugins/*`, `src/routing/*`, `src/proxy/*`, `src/routes/*`, `src/observability/*`, `Dockerfile`, `.env.example`.
-- **Environment Contract (`.env.example`)**:
-  ```dotenv
-  NODE_ENV=development
-  PORT=4000
-  CORS_ORIGIN=http://localhost:3000
-  PRIMARY_API_URL=http://localhost:3001
-  CANARY_API_URL=http://localhost:3002
-  CANARY_WEIGHT=0
-  CANARY_FALLBACK_ENABLED=true
-  UPSTREAM_TIMEOUT_MS=5000
-  UPSTREAM_RETRIES=2
-  MAX_BODY_BYTES=1048576
-  RATE_LIMIT_MAX=120
-  RATE_LIMIT_WINDOW_MS=60000
-  ```
+`src/{app,config,errors,headers,index,proxy,rate-limit}.ts`, `src/auth/*`, `test/gateway.test.ts`, `package.json`, `tsconfig.json`. `.env.example` block:
+```dotenv
+# >>> elysia-api-gateway-bootstrap
+PORT=4000
+HOST=127.0.0.1
+CORS_ALLOWED_ORIGINS=http://localhost:3000
+AUTH_ISSUER=
+AUTH_AUDIENCE=
+AUTH_JWKS_URL=
+AUTH_COOKIE_NAME=access_token
+PRIMARY_API_URL=http://127.0.0.1:3001
+GATEWAY_ROUTES=
+GATEWAY_PUBLIC_PATHS=
+CANARY_API_URL=
+CANARY_WEIGHT=0
+CANARY_FALLBACK_ENABLED=true
+CANARY_HEADER_ENABLED=false
+TRUSTED_PROXY_HOPS=0
+UPSTREAM_TIMEOUT_MS=5000
+UPSTREAM_RETRIES=1
+MAX_BODY_BYTES=1048576
+RATE_LIMIT_MAX=120
+RATE_LIMIT_WINDOW_MS=60000
+# <<< elysia-api-gateway-bootstrap
+```
 
 ## Verification & Smoke Tests
 
 ```bash
-bun install
-bun run typecheck
-bun test
-# Verify gateway health, docs, and proxied route
-curl -fsS http://localhost:4000/health
-curl -fsS http://localhost:4000/health/ready
-curl -fsS -I http://localhost:4000/api/v1/ | grep -i x-request-id
-docker build -t api-gateway:local .
+bun install --frozen-lockfile && bun run typecheck && bun test
+bun src/index.ts &   # with the variables above set
+curl -fsS localhost:4000/health/live
+test "$(curl -s -o /dev/null -w '%{http_code}' localhost:4000/api/v1/x)" = 401
+test "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-user-id: admin' localhost:4000/api/v1/x)" = 401
+test "$(curl -s -o /dev/null -w '%{http_code}' -XPOST -H 'origin: https://evil.example' -H 'cookie: a=1' localhost:4000/api/v1/auth/logout)" = 403
+test "$(curl -s -o /dev/null -w '%{http_code}' localhost:4000/api/v1/auth/me)" = 401
+curl -s -H 'x-request-id: smoke-0001' localhost:4000/api/v1/x | jq -e '.error.requestId == "smoke-0001"'
 ```
+`/health/ready` must turn 503 when a backend stops. Show once that the tests can fail: remove the `SAFE_METHODS` condition in `chooseTargets` and the "never replayed" tests fail; restore it.
 
 ## Common Failure Modes & Rollback
 
-- **Duplicate writes on retry**: Never retry `POST`/`PATCH`/`DELETE` unless an explicit idempotency key contract exists; restrict automatic retries to `GET`/`HEAD`/`OPTIONS`.
-- **Stripped `Set-Cookie` or compressed body corruption**: Forward `Set-Cookie` headers without collapsing and avoid double-decompressing upstream responses.
-- **Canary instability**: Set `CANARY_WEIGHT=0` via env/config to instantaneously route 100% traffic back to `PRIMARY_API_URL` without redeploying code.
-- **Rollback**: Revert gateway plugin/routing changes via git or route traffic directly to the primary upstream URL.
+- **Anonymous visitors share one rate limit**: `TRUSTED_PROXY_HOPS` differs from the real number of proxies, or the backend-for-frontend does not set it.
+- **403 `ORIGIN_NOT_ALLOWED` on refresh or logout**: the app's origin is missing from `CORS_ALLOWED_ORIGINS`.
+- **`content-encoding` errors in clients**: keep `decompress: false`; otherwise Bun unpacks the body but the header stays.
+- **Gateway not ready because one minor backend is down**: every routed backend counts as required; take it out of `GATEWAY_ROUTES` or give it its own gateway.
+- **Rollback**: restore the owned paths from the restore point, or point the edge at the primary backend, which still verifies tokens.

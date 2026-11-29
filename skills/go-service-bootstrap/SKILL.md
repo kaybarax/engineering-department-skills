@@ -1,120 +1,131 @@
 ---
 name: go-service-bootstrap
-description: >-
-  Bootstrap or harden a production Go HTTP/gRPC microservice with chi or
-  net/http, structured logging (log/slog), sqlc + pgx, OpenTelemetry, graceful
-  shutdown, distroless multi-stage Dockerfile, and /health/ready probes.
+description: "Use when creating or hardening a Go HTTP or gRPC service: net/http routing, token check, error shape, health probes, slog, sqlc and pgx, graceful shutdown, distroless."
+license: Apache-2.0
+metadata:
+  department: backend-apis-gateway
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns identity-provider-auth-contract
+  last-verified: "2026-11-29"
 ---
 
 # Go Service Bootstrap
 
 ## Purpose & When to Use
 
-Use this skill when building a high-throughput, low-memory Go microservice (HTTP REST and/or gRPC) or hardening an existing Go service with idiomatic project layout, `log/slog` structured logging, type-safe PostgreSQL access (`sqlc` + `pgx/v5`), OpenTelemetry tracing, graceful shutdown, and a minimal distroless container image.
+Creates or hardens a Go service from tested files that use only the standard library plus the token verifier. Test and lint setup on its own: `go-quality-testing`.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before writing code, and explicitly report to the user **which architecture and design patterns you are applying and why**.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
 
-- **Recommended Default Architecture**: **Hexagonal (Ports & Adapters)** or **Clean Architecture** using standard Go `internal/` visibility boundaries (`internal/domain`, `internal/service`, `internal/adapter/http`, `internal/adapter/postgres`).
-- **Recommended Design Patterns**:
-  - **Constructor-Based Dependency Injection**: Explicit `NewService(repo, logger)` wiring in `cmd/server/main.go` (no hidden globals).
-  - **Middleware Chain (Decorator)**: Composable `func(http.Handler) http.Handler` middleware for request IDs, panic recovery, structured request logging, OTEL spans, and timeouts.
-  - **Repository / Consumer-Defined Interfaces**: Small Go interfaces defined in the consuming service package, satisfied by `sqlc`/`pgx` adapters.
-  - **Context Propagation & Graceful Shutdown**: `signal.NotifyContext` + `http.Server.Shutdown(ctx)` / `grpc.Server.GracefulStop()` draining in-flight requests cleanly.
+- Default: **hexagonal** with `internal/<domain>` (types, service, small consumer-defined interfaces) and adapters beside it.
+- **Constructor injection** in `cmd/server/main.go`; no globals, no framework container.
+- **Decorator chain** for request ID, access log, panic recovery, CORS and body limit.
+- Router: `net/http` patterns (method and wildcards). Use `chi` only if the project already does or needs route groups.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology**:
-  - **`standalone` (Default)**: Independent Go module (`go.mod`, `cmd/server/main.go`, `internal/`, `Dockerfile`, `.env.example`, `/health/ready`).
-  - **`monorepo` (Optional)**: Placed under `services/<service-name>` with its own `go.mod` (and optional root `go.work` workspace).
-- **Execution Mode**:
-  - **`greenfield`**: Initialize `go.mod`, scaffold `cmd/` + `internal/`, `sqlc.yaml`, OTEL, tests, and distroless `Dockerfile`.
-  - **`brownfield`**: Audit `go.mod`, `cmd/`, router/gRPC setup, logging, DB driver, and tests read-only. Report gaps (e.g., global loggers, missing `ReadHeaderTimeout`, missing graceful shutdown or `/health/ready`) and apply incrementally.
+`standalone` (default) or `monorepo` (`services/<name>` with its own `go.mod`). `greenfield` or `brownfield` below.
 
 ## Handoff Contract
 
-- **Consumes**: Module path (`github.com/<org>/<service>`), transport (`http`, `grpc`, or both), port (default `8080` / gRPC `9090`), database requirement, and optional `engineering-manifest.json`.
-- **Produces**: Runnable Go binary & distroless container exposing `/api/v1/*` (and/or gRPC), `/health` & `/health/ready`, `sqlc.yaml` + migrations dir, `Dockerfile`, `.env.example`, and `go test -race ./...`.
-- **Next Recommended Skills**: `elysia-api-gateway-bootstrap`, `openapi-asyncapi-contracts`, `docker-compose-local-infra`, `opentelemetry-jaeger-setup`.
+- **Consumes**: module path, transport, database need, `AUTH_*` values, `engineering-manifest.json`.
+- **Produces**: static binary on port 8080 (gRPC 50051) with `/api/v1/*`, `/health/live`, `/health/ready`, `-healthcheck` flag, tests.
+- **Next Recommended Skills**: `go-quality-testing`, `postgresql-migrations-orm`, `deployable-service-contract`, `opentelemetry-jaeger-tracing`.
 
 ## Prerequisites & Latest-Version Check
 
-Before scaffolding, **verify the latest stable versions on the web** (go.dev / pkg.go.dev / GitHub releases) for:
-- Go toolchain (`go version`, latest stable 1.23+ / 1.24+)
-- Router: `github.com/go-chi/chi/v5` (or stdlib `net/http` Go 1.22+ enhanced routing)
-- Database: `github.com/jackc/pgx/v5`, `sqlc` CLI, `golang-migrate` or `goose`
-- gRPC (optional): `google.golang.org/grpc`, `google.golang.org/protobuf`
-- Observability: `go.opentelemetry.io/otel`, `go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp`
-- Linter: `golangci-lint`
+Needs Go 1.25+ (`sync.WaitGroup.Go`); tested with 1.26. Check go.dev/dl; only the two newest minor releases get security fixes. Check pkg.go.dev before adding a module.
 
 ## Inputs to Confirm
 
-1. Topology: `standalone` (default) or `monorepo` (`services/<name>`)?
-2. Transport: HTTP (`chi` / `net/http`), gRPC, or dual HTTP + gRPC?
-3. Database: PostgreSQL (`pgx/v5` + `sqlc`) or stateless / external store?
-4. Module path and port (default HTTP `8080`)?
+1. Module path, topology, port if 8080 is taken?
+2. HTTP, gRPC or both?
+3. PostgreSQL or stateless?
+4. Issuer, audience, JWKS URL?
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
 
-1. **Initialize Go module**:
+1. Copy [assets](assets/) into the project, verifier.go and its test (`assets/go/` of [identity-provider-auth-contract](../identity-provider-auth-contract/SKILL.md)) into `internal/auth/`, then:
    ```bash
    go mod init <module-path>
+   grep -rl '<module-path>' cmd internal | xargs perl -pi -e 's#<module-path>#the/real/path#g'
+   go mod tidy && gofmt -w cmd internal && go vet ./... && go test -race -count=1 ./...
    ```
-   Install `github.com/go-chi/chi/v5`, `github.com/jackc/pgx/v5`, and OTEL packages as needed.
-2. **Scaffold idiomatic layout**:
-   - `cmd/server/main.go`: Composition root — parse config, initialize `slog.New(slog.NewJSONHandler(os.Stdout, ...))`, init OTEL tracer, connect `pgxpool`, wire handlers, listen with `signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)`, and shut down gracefully with a 15s deadline.
-   - `internal/config/config.go`: Typed env loader failing fast on missing required vars.
-   - `internal/telemetry/otel.go`: OTLP HTTP/gRPC trace exporter with `Shutdown(ctx)`.
-   - `internal/httpserver/`: `chi.NewRouter()` with `middleware.RequestID`, `middleware.RealIP`, `middleware.Recoverer`, `otelhttp.NewHandler`, structured `slog` request middleware, and explicit `http.Server` timeouts (`ReadHeaderTimeout: 5s`, `ReadTimeout: 15s`, `WriteTimeout: 30s`, `IdleTimeout: 60s`).
-   - `internal/httpserver/health.go`: `GET /health` (200 OK liveness) and `GET /health/ready` (`pgxpool.Ping(ctx)` with 2s timeout).
-   - `internal/db/`: `sqlc.yaml`, `migrations/`, `queries/`, and generated type-safe Go queries.
-   - `internal/<domain>/`: Pure domain types, service logic, and HTTP/gRPC handlers.
-3. **Add distroless multi-stage `Dockerfile`**:
-   - Builder stage (`golang:<latest>-alpine`): `CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /bin/server ./cmd/server`.
-   - Runtime stage (`gcr.io/distroless/static-debian12:nonroot`): copies `/bin/server`, runs as non-root UID 65532. (Add a tiny `-healthcheck` flag to the binary so `HEALTHCHECK` works without `curl`/shell inside distroless.)
+2. Add routes with `api.Handle("GET /api/v1/...", func(w, r, principal) error {...})`. Return `*httpserver.Error` for what the client may see; anything else becomes a logged 500.
+3. PostgreSQL:
+   - `pgx/v5` pool (`pgxpool`) with `MaxConns` and `MaxConnLifetime`; register `pool.Ping` in `checks`; close after `Shutdown`.
+   - `sqlc` for queries, with `sql_package: "pgx/v5"`. Generated code is committed; CI runs `sqlc diff`.
+   - **`goose`** for migrations (plain SQL files, `-- +goose NO TRANSACTION` for concurrent indexes). One tool only; keep `golang-migrate` if the project already has it. Run migrations as their own step with `DATABASE_DIRECT_URL`, never at startup. Safety rules: `database-migration-safety`.
+4. gRPC, if needed: separate listener on 50051, `grpc.health.v1` health service, an interceptor that calls the same `auth.Verifier`, `GracefulStop` with a time limit followed by `Stop`.
+5. Tracing: `opentelemetry-jaeger-tracing`; `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL without `/v1/traces`. Wrap `api.Handler()` with `otelhttp.NewHandler`.
+6. Image: `deployable-service-contract`. Build with `CGO_ENABLED=0 go build -trimpath`, distroless static nonroot base pinned by digest, `HOST=0.0.0.0`, and `HEALTHCHECK CMD ["/server", "-healthcheck"]`, since there is no shell or `curl`.
 
 ### Brownfield Path
 
-1. **Read-only audit**: Inspect `go.mod`, `main.go`, HTTP/gRPC server timeouts, logging library, DB pool config, and existing tests.
-2. **Conflict report**: Highlight missing server timeouts, non-structured logging, missing graceful shutdown, or missing `/health/ready`.
-3. **Incremental hardening**:
-   - Add `/health` and `/health/ready` handlers and `slog` JSON handler without renaming existing endpoints.
-   - Wrap existing `http.Server` with `signal.NotifyContext` shutdown and safe timeouts.
-   - Add `Dockerfile` (distroless) and run `go test -race ./...` + `go vet ./...`.
+1. Baseline, no writes:
+   ```bash
+   head -5 go.mod; go vet ./... && go test -race -count=1 ./...
+   rg -n "http\.ListenAndServe|ReadHeaderTimeout|RealIP|X-Forwarded-For|log\.(Print|Fatal)|JWT_SECRET|ParseUnverified|http\.DefaultClient" -g '*.go'
+   ls -d migrations db/migrations internal/db/migrations 2>/dev/null
+   ```
+2. Report: servers without timeouts, no drain on SIGTERM, trusted forwarding headers, missing probes.
+3. `middleware.RealIP` (chi) overwrites `RemoteAddr` with a client-supplied header. Remove it unless every path to the service goes through a proxy that sets the header itself; then accept it only from that proxy's address.
+4. Add in this order, tests between: server timeouts and drain, health, errors, auth.
+5. **Stop for a yes** before: changing the error body, renaming routes, changing the migration tool, any migration run.
+
+Day to day: a new route needs a 401 test, a bad-body test and a happy path. A handler longer than 30 seconds extends its deadline with `http.ResponseController`.
 
 ## Owned Files & Environment Contract
 
-- **Owned Files**: `go.mod`, `go.sum`, `cmd/server/main.go`, `internal/config/*`, `internal/telemetry/*`, `internal/httpserver/*`, `internal/db/*`, `sqlc.yaml`, `Dockerfile`, `.env.example`.
-- **Environment Contract (`.env.example`)**:
-  ```dotenv
-  APP_ENV=development
-  PORT=8080
-  GRPC_PORT=9090
-  DATABASE_URL=postgres://postgres:postgres@localhost:5432/app?sslmode=disable
-  LOG_LEVEL=info
-  OTEL_SERVICE_NAME=go-service
-  OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
-  ```
+`cmd/server/main.go`, `internal/{auth,config,httpserver}/*`, `sqlc.yaml`, `migrations/` when PostgreSQL is used. `.env.example` block:
+```dotenv
+# >>> go-service-bootstrap
+APP_ENV=local
+PORT=8080
+HOST=127.0.0.1
+CORS_ALLOWED_ORIGINS=http://localhost:3000
+AUTH_ISSUER=
+AUTH_AUDIENCE=
+AUTH_JWKS_URL=
+LOG_LEVEL=info
+OTEL_SERVICE_NAME=go-service
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+# <<< go-service-bootstrap
+```
 
 ## Verification & Smoke Tests
 
 ```bash
-go mod tidy
-go vet ./...
-go test -race -count=1 ./...
-go build -o ./bin/server ./cmd/server
-# Start service and verify probes
-curl -fsS http://localhost:8080/health
-curl -fsS http://localhost:8080/health/ready
-docker build -t go-service:local .
+go mod tidy -diff && go vet ./... && go test -race -count=1 ./... && go build -trimpath -o ./bin/server ./cmd/server
+./bin/server & pid=$!   # with the variables above set
+curl -fsS localhost:8080/health/live && ./bin/server -healthcheck
+test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/api/v1/me)" = 401
+curl -s localhost:8080/nope | jq -e '.error | .code and .message and .requestId'
+kill -TERM $pid; wait $pid; test $? -eq 0
+PORT=1 ./bin/server -healthcheck; test $? -eq 1     # the check can fail
 ```
 
 ## Common Failure Modes & Rollback
 
-- **Distroless healthcheck fails because `curl`/`sh` is absent**: Implement a `--healthcheck` CLI flag in `cmd/server/main.go` that performs an `http.Get("http://127.0.0.1:"+port+"/health/ready")` and exits 0/1.
-- **Slowloris / hung sockets**: Always configure `ReadHeaderTimeout` on `http.Server`; Go's zero-value `http.Server` has no timeouts.
-- **Database pool exhaustion**: Set `MaxConns`, `MinConns`, and `MaxConnLifetime` on `pgxpool.Config` and pass request `ctx` with timeouts to every query.
-- **Rollback**: Revert modified files via git and run `go mod tidy`; no destructive schema changes are executed automatically.
+- **`no Go files` or import errors after copying**: the `<module-path>` placeholder is still there.
+- **Streams cut after 30 seconds**: `WriteTimeout`; extend it per request.
+- **Pool exhaustion**: pass the request context to every query and bound the pool.
+- **Rollback**: restore the owned paths from the restore point, then `go mod tidy`. Applied migrations are not undone by this.

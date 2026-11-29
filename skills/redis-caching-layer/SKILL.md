@@ -1,110 +1,111 @@
 ---
 name: redis-caching-layer
-description: >-
-  Configure Redis caching, cache-aside and invalidation patterns, distributed rate limiting,
-  graceful in-memory fallback, and TLS/ACL security hardening for standalone services or monorepos.
+description: "Use when adding Redis or Valkey caching, cache invalidation, API rate limiting (429), Redis ACLs or eviction settings, or when the app must survive a Redis outage."
+license: Apache-2.0
+metadata:
+  department: data-databases-workers
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
-# Redis Caching & Rate-Limiting Layer
+# Redis Caching & Rate Limiting
 
 ## Purpose & When to Use
 
-Use this skill to add a resilient Redis (or Valkey-compatible) caching and distributed rate-limiting layer. It covers production `redis.conf` tuning, cache-aside with stampede protection, tag/key-prefix invalidation, sliding-window/token-bucket rate limiting, graceful in-memory fallback when Redis is unavailable, and TLS/ACL hardening.
+Cache-aside, invalidation, distributed rate limits and a least-privilege Redis or Valkey. For job queues use `async-queue-workflow-service`, on a separate instance.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing or modifying files, **explicitly state to the user which architecture and design patterns you are applying and why**, including key trade-offs.
+Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
 
-- **Default Architecture:** **Ports & Adapters (Cache & Rate-Limit Port)** — expose a thin `CacheStore` and `RateLimiter` interface so services stay decoupled from the Redis client library and can seamlessly degrade to in-memory storage during outages or local unit tests.
-- **Recommended Design Patterns:**
-  - **Cache-Aside (Lazy Loading):** Read cache → on miss, fetch source of truth → write with TTL + jitter to prevent thundering herds.
-  - **Proxy / Circuit Breaker with Graceful Fallback:** Wrap Redis calls with short timeouts and a circuit breaker that transparently falls back to a bounded in-memory LRU cache (`lru-cache`) when Redis is unreachable.
-  - **Decorator Pattern:** Apply caching and rate-limiting cleanly around service/controller boundaries without polluting domain logic.
-  - **Atomic Lua Script (Sliding Window / Token Bucket):** Execute rate-limit check-and-increment atomically inside Redis to avoid race conditions under concurrency.
+- **Cache-aside** with single-flight loading and jittered TTL. **Namespace versioning** for invalidation, so no `KEYS` or `SCAN`.
+- **Atomic Lua** for the limiter, using the server clock.
+- **Degrade to the source, not to a second cache.** On a Redis fault the loader runs. An in-memory copy per process is inconsistent across instances and cannot be invalidated; add one only if the user accepts that.
+- Trade-off: the sliding-window log is exact but stores one entry per allowed request. For limits in the thousands use a token bucket.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Standalone (Default):** Lives in `src/cache/` and `infra/redis/redis.conf` inside the service repo (or as an independent infrastructure module) with its own `.env.example` and health check.
-- **Monorepo (Optional):** Shared `packages/cache/` client + `infra/redis/redis.conf` consumed by multiple APIs/workers with per-service key namespaces (`<service>:<env>:<entity>:<id>`).
-- **Greenfield Mode:** Scaffolds `redis.conf`, Redis client wrapper with circuit breaker + LRU fallback, cache-aside helper, Lua rate limiter, and readiness check.
-- **Brownfield Mode:** Run a **read-only discovery audit** first (inspect existing `redis.conf`, client library `ioredis` vs. `node-redis`, key naming, eviction policy, and rate-limit middleware). Report risks (e.g., `protected-mode no` without auth, `FLUSHALL` enabled, unbounded keys without TTL, missing fallback). Introduce namespaced keys and fallback wrappers additively without flushing existing production keys.
+Standalone (default): `src/cache/`, `infra/redis/`. Monorepo: `packages/cache/`, with a key prefix per service.
 
 ## Handoff Contract
 
-- **Consumes:**
-  - `REDIS_URL` (or host/port/TLS/ACL credentials) from local Docker Compose or managed Redis/Valkey.
-  - Read-heavy query specs and rate-limit policies from API services.
-- **Produces:**
-  - `infra/redis/redis.conf` (and optional `users.acl`), `src/cache/redis-client.ts`, `src/cache/cache-service.ts`, `src/cache/rate-limiter.ts`, `src/cache/health.ts`.
-- **Next Recommended Skills:** `nestjs-backend-service`, `bun-elysia-api-service`, `async-queue-workflow-service`, `opentelemetry-observability`, `docker-compose-local-infra`.
+- **Consumes:** `REDIS_URL`, read-heavy queries, limit policies.
+- **Produces:** `src/cache/*`, `infra/redis/redis.conf`, `infra/redis/users.acl.example`, `scripts/check-redis.sh`.
+- **Next Recommended Skills:** `nestjs-api-bootstrap`, `bun-elysia-api-bootstrap`, `async-queue-workflow-service`, `prometheus-metrics-alerting`.
 
 ## Prerequisites & Latest-Version Check
 
-Before installing packages or pinning images, **verify the latest stable versions on the web** (npm / Docker Hub):
-- Client: `ioredis` or `redis` (`node-redis` v4+)
-- Fallback store: `lru-cache`
-- Server image: `redis:7-alpine` (or `valkey/valkey:8-alpine` for open-source BSD licensing)
+`npm view ioredis version`; pin the client and the server image by digest. Checked with ioredis 6.1.0 and Redis 8.12; the config and ACL file also load on `valkey/valkey:8-alpine`.
 
 ## Inputs to Confirm
 
-1. **Workload profile:** Pure cache (`allkeys-lru`, persistence off/light) or shared with queues/sessions (`noeviction` + AOF `everysec` — **never mix `allkeys-lru` with durable queues on the same Redis instance**)?
-2. **Deployment target:** Local Docker, self-hosted VPS (requires TLS + ACLs + firewall), or managed cloud (Upstash, ElastiCache, Redis Cloud, DO Managed Valkey)?
-3. **Failure behavior:** Fail-open with bounded in-memory fallback (recommended for read caches/non-critical rate limits) or fail-closed (required for strict financial/abuse locks)?
+1. Managed or self-hosted? Managed services usually block `CONFIG` and manage ACLs themselves.
+2. For each limit: subject (user, key, IP behind a trusted proxy), number, window, and **fail open or closed**. Closed for login, payment and abuse limits.
+3. Allowed staleness for each cached namespace. Never cache authorization decisions here.
+
+**Stop and get a yes** before: any `FLUSH*`, `DEL` by pattern or eviction-policy change on a shared instance; loading ACLs on a live one (a mistake locks every client out); restarting it.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Create hardened `infra/redis/redis.conf`:**
-   - Memory & eviction: set explicit `maxmemory` (e.g., `256mb`) and `maxmemory-policy allkeys-lru` for cache-only instances (or `noeviction` for durable state).
-   - Persistence: configure RDB snapshots + `appendonly yes` with `appendfsync everysec` when durability is desired; disable AOF/RDB for pure ephemeral caches to reduce I/O.
-   - Observability: configure `slowlog-log-slower-than 10000`, `slowlog-max-len 128`, `latency-monitor-threshold 100`.
-   - Hardening (non-dev): enable `protected-mode yes`, bind private interface only, disable dangerous commands (`rename-command FLUSHDB ""`, `rename-command FLUSHALL ""`, `rename-command CONFIG ""`), configure ACL users (`users.acl` with least-privilege key patterns `~app:*`), and enable TLS (`tls-port`, `port 0`, certs) for non-loopback traffic.
-2. **Build resilient client (`src/cache/redis-client.ts`):**
-   - Connect via `REDIS_URL` (`rediss://` for TLS) with bounded `connectTimeout`, `commandTimeout`, and exponential reconnect backoff with cap.
-   - Attach circuit-breaker state (`CLOSED` / `OPEN` / `HALF_OPEN`) and structured logs on `error`/`reconnecting`/`ready`.
-3. **Implement `CacheService` (`src/cache/cache-service.ts`):**
-   - Enforce versioned key prefixing (`${KEY_PREFIX}:v1:${key}`) and mandatory TTL with ±10% random jitter.
-   - Implement `getOrSet(key, ttlSec, loader)` with single-flight in-process deduplication to prevent cache stampedes.
-   - Implement pattern/tag-based invalidation using version tokens or Sets (never `KEYS *` in production; use `SCAN` if enumeration is unavoidable).
-   - Fallback to bounded `LRUCache` (`max: 1000`, `ttl`) when Redis circuit is open.
-4. **Implement `RateLimiter` (`src/cache/rate-limiter.ts`):**
-   - Use an atomic Lua sliding-window or token-bucket script returning `{ allowed, remaining, resetAt }`.
-   - Expose standard `RateLimit-*` / `Retry-After` headers and degrade cleanly according to chosen fail-open/fail-closed policy.
-5. **Expose health probe:** Implement `ping()` with a `500ms` timeout for `/health/ready` (report `degraded` rather than crashing if fallback mode is enabled).
+1. Copy [redis.conf](assets/redis.conf) and [users.acl.example](assets/users.acl.example) to `infra/redis/`. Make `users.acl` at deploy time from SHA-256 password hashes; do not commit it. Change `~app:*` and `&app:*` to the service prefix. Use ACLs rather than `rename-command`: renaming `CONFIG` breaks checks and tooling.
+2. Off-host traffic: TLS (`tls-port`, `port 0`) and `rediss://`.
+3. Copy [cache.mjs](assets/cache.mjs), [rate-limiter.mjs](assets/rate-limiter.mjs), [rate-limit.lua](assets/rate-limit.lua) and [the test](assets/redis.int.test.mjs) to `src/cache/`, and [check-redis.sh](scripts/check-redis.sh) to `scripts/`.
+4. Create the client with `maxRetriesPerRequest: 1`, `commandTimeout`, `connectTimeout`, a capped and jittered `retryStrategy`, and an `error` handler.
+5. Apply the limiter to business routes; health and metrics stay exempt. On refusal return 429, `Retry-After` and the contract error body.
+6. Readiness: a cache that can fail open does not make the service unready; report it as a metric. If any fail-closed limit needs Redis, it is a required dependency and `/health/ready` returns 503 without it.
 
-### Path B: Brownfield
+### Brownfield Path
 
-1. **Read-only audit:** Inspect existing `redis.conf`, client config, memory usage (`INFO memory`), eviction stats, and whether queues share the cache instance.
-2. **Report findings:** Highlight security gaps (missing auth/TLS, exposed `0.0.0.0`), `KEYS` usage, or missing TTLs.
-3. **Additive hardening:** Introduce the `CacheStore` wrapper and namespaced keys for new endpoints first, migrate existing callers incrementally, and separate cache vs. queue Redis instances if currently conflated.
+1. Discover, read-only:
+   ```bash
+   git grep -nE "\.keys\(|flush(all|db)|ioredis|createClient\(|rate.?limit" -- '*.ts' '*.js' '*.mjs' '*.py' '*.go'
+   redis-cli -u "$REDIS_URL" INFO memory | grep -E 'used_memory_human|maxmemory'
+   redis-cli -u "$REDIS_URL" INFO stats | grep -E 'evicted_keys|keyspace_(hits|misses)'
+   redis-cli -u "$REDIS_URL" INFO keyspace     # keys versus expires: keys without a TTL
+   redis-cli -u "$REDIS_URL" ACL WHOAMI
+   ```
+2. Report: default user in use, no TLS, `KEYS` calls, keys without TTL, queues sharing an evicting instance.
+3. Wrap new reads first, move callers one at a time, then separate cache from queue. Do not flush.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `infra/redis/redis.conf`, `infra/redis/users.acl.example`, `src/cache/redis-client.ts`, `src/cache/cache-service.ts`, `src/cache/rate-limiter.ts`, `src/cache/health.ts`, `.env.example`.
-- **Environment variables:**
-  - `REDIS_URL` (e.g., `redis://:password@localhost:6379/0` or `rediss://user:pass@host:6380/0`)
-  - `REDIS_KEY_PREFIX` (e.g., `api:dev`)
-  - `REDIS_FALLBACK_ENABLED` (`true` | `false`, default `true`)
-  - `CACHE_DEFAULT_TTL_SEC` (default `300`)
+`src/cache/*`, `infra/redis/redis.conf`, `infra/redis/users.acl.example`, `scripts/check-redis.sh`. Variables: `REDIS_URL`, `REDIS_KEY_PREFIX`, `CACHE_ENABLED` (implement as a bypass to the loader). Tests only: `REDIS_TEST_URL`, `REDIS_ADMIN_URL`.
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Verify Redis connectivity, memory policy, and ACL/auth
-redis-cli -u "$REDIS_URL" PING
-redis-cli -u "$REDIS_URL" CONFIG GET maxmemory-policy
+scripts/check-redis.sh allkeys-lru        # reads INFO, so it works with CONFIG denied; fails on the wrong policy or failed AUTH
+CHECK_ACL=1 REDIS_KEY_PREFIX=app REDIS_ADMIN_URL=… scripts/check-redis.sh allkeys-lru   # ACL DRYRUN: nothing is executed
+REDIS_TEST_URL=redis://app:…@127.0.0.1:6379 node --test src/cache/redis.int.test.mjs    # 4 tests; a limit of 10 is hit by 25 parallel calls
+```
 
-# 2. Run unit & integration tests (including simulated Redis outage -> LRU fallback)
-pnpm test -- cache
+Then prove it over HTTP: set the limit of one real business route to 5 in the test environment, send 10 requests, and require at least one 429 with `Retry-After`:
 
-# 3. Smoke-test rate limiting (burst requests past limit -> expect HTTP 429 + Retry-After)
-for i in $(seq 1 15); do curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3001/health; done
+```bash
+for _ in $(seq 10); do curl -s -o /dev/null -w '%{http_code}\n' "$API_BASE_URL/api/v1/<limited-route>"; done | grep -c '^429$'   # exits 1 if none
 ```
 
 ## Common Failure Modes & Rollback
 
-- **Cache eviction breaks BullMQ/sessions:** Never run durable queues on an `allkeys-lru` instance; split into dedicated Redis DB/instances with `noeviction` for queues.
-- **Event loop stalls from `KEYS *` or huge values:** Replace `KEYS` with `SCAN` or versioned namespace keys; cap cached payload size (e.g., `< 256 KB`).
-- **Connection storm on restart:** Add jitter to reconnect backoff and set `maxRetriesPerRequest: 1` for request-path cache reads so HTTP handlers fail fast to fallback.
-- **Rollback:** Toggle `REDIS_FALLBACK_ENABLED=true` or bypass cache via feature flag (`CACHE_ENABLED=false`) to serve directly from the primary database while reverting `redis.conf`.
+- **`redis-cli` looks connected with a wrong password:** it prints `AUTH failed` and carries on as the default user. The check script treats that as failure.
+- **NOPERM after tightening ACLs:** the limiter needs `+time` and `+@scripting`; the health check needs `+info` and `+acl|whoami`.
+- **Queue jobs vanish:** the instance evicts. Queues need `noeviction`; database numbers on one instance share the policy.
+- **Stale after a write:** invalidate after the database commit. A load that started before can still store under the old version, which the new version does not read.
+- **Rollback:** `CACHE_ENABLED=false`, check the database can take the load, then revert the owned files. Keep the previous `users.acl` and a second admin session open while changing ACLs.

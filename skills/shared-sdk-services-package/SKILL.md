@@ -1,107 +1,102 @@
 ---
 name: shared-sdk-services-package
-description: >-
-  Create or standardize a reusable TypeScript SDK and services package with
-  typed REST/GraphQL API clients, auth/retry interceptors, normalized error
-  handling, and an optional multi-network blockchain service factory.
+description: "Use when several apps need one typed TypeScript API client: token refresh, timeouts, safe retries, error type, dual ESM/CJS package that also works in React Native."
+license: Apache-2.0
+metadata:
+  department: backend-apis-gateway
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
 # Shared SDK & Services Package
 
 ## Purpose & When to Use
 
-Use this skill when web, mobile, and backend consumers need a single, strongly typed client SDK for REST/GraphQL APIs (and optionally a unified multi-network Web3/blockchain service layer) — published either as an independent npm package for decoupled repos or as a workspace package (`packages/services`) in a monorepo.
+Creates one client package for web, mobile and backend consumers, optionally with a multi-network blockchain layer. For pure helpers use `shared-utils-package`. With a single consumer, generate types with `openapi-asyncapi-contracts` and skip the package.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before writing code, and explicitly report to the user **which architecture and design patterns you are applying and why**.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
 
-- **Recommended Default Architecture**: **Hexagonal (Ports & Adapters)** for client transports and external network adapters, keeping domain DTOs and interfaces decoupled from HTTP/RPC libraries and browser/Node globals.
-- **Recommended Design Patterns**:
-  - **Factory Method / Abstract Factory**: `BlockchainServiceFactory.create(network, config)` (or `createApiClient(config)`) returning network- or environment-specific implementations behind a common interface.
-  - **Adapter & Template Method**: Shared `BaseHttpClient` / `BaseBlockchainService` encapsulating auth headers, timeouts, retries, and error normalization while concrete classes implement endpoint/chain specifics.
-  - **Facade**: Clean domain service clients (`AuthClient`, `ItemClient`, `TransactionMonitor`) hiding raw HTTP/GraphQL/RPC plumbing from UI components.
-  - **Dependency Injection (Runtime-Agnostic)**: Accept `baseUrl`, `getAccessToken()`, and `fetch` implementation via config so the package works identically in Next.js, React Native, Bun, and Node.
+- **Ports passed by configuration**: `fetch`, token source, refresh and clock come from the host; the package reads no globals and no environment.
+- **Facade** per domain over one `HttpClient`; endpoint types are generated, not typed by hand.
+- **Factory** for networks, only if blockchain support is really needed.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology**:
-  - **`standalone` (Default)**: Publishable TypeScript package (`package.json` with `exports`, `tsup`/`tsc` dual ESM+CJS+`.d.ts` build, unit tests, semver release scripts) installable from npm/GitHub Packages by any independent service or frontend repo.
-  - **`monorepo` (Optional)**: Workspace package under `packages/services` (or `packages/sdk`) consumed via `workspace:*`.
-- **Execution Mode**:
-  - **`greenfield`**: Scaffold package build (`tsup`), HTTP/GraphQL client core, domain clients, optional multi-network blockchain factory, explicit barrel exports, and tests.
-  - **`brownfield`**: Inspect existing `packages/services` or scattered `fetch`/`axios` calls read-only. Report duplicated request logic, hardcoded `process.env` reads that break React Native/browser bundles, or barrel export conflicts before refactoring incrementally.
+`standalone` (default, published package) or `monorepo` (`packages/sdk`, `workspace:*`). `greenfield` or `brownfield` below.
 
 ## Handoff Contract
 
-- **Consumes**: OpenAPI/GraphQL schema or generated types (from `openapi-asyncapi-contracts`), API Gateway base URL contract, and optional target blockchain networks (EVM, Solana, Substrate/Polkadot).
-- **Produces**: Runtime-agnostic TypeScript SDK package with typed REST/GraphQL clients, normalized `ApiError` / `BlockchainError` types, optional `BlockchainServiceFactory` + `NETWORK_CONFIGS`, dual ESM/CJS build, and unit tests.
-- **Next Recommended Skills**: `openapi-asyncapi-contracts`, `nextjs-web-bootstrap`, `react-native-expo-bootstrap`, `angular-web-bootstrap`.
+- **Consumes**: OpenAPI file or generated types, gateway URL, list of target runtimes.
+- **Produces**: package with `createHttpClient`, `ApiError`, domain clients, checked exports map, tests.
+- **Next Recommended Skills**: `openapi-asyncapi-contracts`, `release-versioning-publishing`, `nextjs-web-bootstrap`, `react-native-expo-bootstrap`.
 
 ## Prerequisites & Latest-Version Check
 
-Before installing packages, **verify the latest stable versions on the web** (npm registry) for:
-- Build & test: `tsup`, `typescript`, `vitest`
-- HTTP / GraphQL client: native `fetch` (preferred zero-dep) or `ky`/`axios`, `openapi-fetch` (if using OpenAPI codegen), `graphql-request` (optional for GraphQL)
-- Optional Web3 adapters (install only what is needed, as optional peer deps): `viem` (or `ethers`), `@solana/kit` (or `@solana/web3.js`), `@polkadot/api`
+Tested with tsdown 0.23.7, TypeScript 6.0.2, Vitest 5.1.2, publint 0.3.25, `@arethetypeswrong/cli` 0.18.5; tsdown needs Node 22.18+ or 24.11+. `tsup` states that it is no longer actively maintained and points to tsdown; keep it only in projects that already use it. Check npm before pinning.
 
 ## Inputs to Confirm
 
-1. Topology: `standalone` publishable npm package (default) or `monorepo` (`packages/services`)?
-2. Client transports needed: REST (`fetch`/`openapi-fetch`), GraphQL, and/or multi-network Blockchain Factory?
-3. Target runtimes: Browser + Node/Bun + React Native (requires avoiding Node-only builtins)?
-4. Package scope/name (e.g., `@acme/sdk` or `@acme/services`)?
+1. Package name and registry, owned by the user?
+2. Runtimes: browser, React Native, Node, Bun? Is CommonJS still needed? If not, drop the `require` branch.
+3. Browser auth: HttpOnly cookie through the gateway (`credentials: 'include'`, no `getToken`) or tokens (mobile)?
+4. Blockchain layer: which networks, or none?
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
 
-1. **Initialize package & build config**:
-   - Configure `package.json` with `"type": "module"`, `"exports"` map (`.`, `./api`, `./blockchain`), `"sideEffects": false`, and `tsup` generating ESM (`.mjs`), CJS (`.cjs`), and `.d.ts` declarations.
-2. **Build runtime-agnostic HTTP/GraphQL core (`src/api/`)**:
-   - `http-client.ts`: Accepts `{ baseUrl, getToken, onUnauthorized, timeoutMs, fetchImpl }`. Injects `Authorization: Bearer <token>` and `x-request-id`, aborts on timeout, and retries idempotent `GET` requests with backoff.
-   - `errors.ts`: Typed `SdkError` (`status`, `code`, `message`, `requestId`, `details`) parsing standard gateway/backend error envelopes.
-   - Domain clients (`src/api/<domain>.client.ts`): Typed methods consuming generated OpenAPI/GraphQL types.
-3. **Optional multi-network Blockchain Factory (`src/blockchain/`)**:
-   - `types.ts`: Common `BlockchainService` interface, `BlockchainNetwork` enum, `TransactionStatus`, `BlockchainError`.
-   - `networkConfig.ts`: Declarative `NETWORK_CONFIGS` map (chain ID, RPC URLs injected via config/env helper, explorer URLs, testnet flags).
-   - `BaseBlockchainService.ts`: Shared retry/error-mapping/receipt-polling logic.
-   - Concrete adapters (`EvmBlockchainService`, `SolanaBlockchainService`, etc.) + `BlockchainServiceFactory.create(network, config)` with instance caching/overrides.
-   - `TransactionMonitor.ts`: Polling/subscription helper for transaction finality.
-4. **Curate explicit root exports (`src/index.ts`)**:
-   - Use explicit named exports (avoid blind `export *` across modules with overlapping names) and `export type` for type-only symbols so tree-shaking works cleanly.
-5. **Write unit tests**: Mock `fetch` / RPC providers with `vitest` to verify auth header injection, 401 refresh hook, timeout handling, error normalization, and factory network resolution.
+1. Copy [assets](assets/); set `name`; install; commit the lockfile.
+2. Generate endpoint types from the contract: `npx openapi-typescript <spec> -o src/generated/api.d.ts`. Domain clients (`src/<domain>.client.ts`) take an `HttpClient` and use those types.
+3. Exports: every path has `types` and `default` under both `import` and `require` ([package.json](assets/package.json)). With `"type": "module"` and tsup, ESM is `.js` and not `.mjs`; tsdown's `fixedExtension` gives `.mjs` and `.cjs`, matching the map. Name exports one by one in `src/index.ts`.
+4. Rules built into [http-client.ts](assets/src/http-client.ts): only `GET` and `HEAD` are retried on failure; one shared refresh on 401; one request ID across attempts; timeout covers the body; errors keep `code` and `requestId`.
+5. Blockchain layer (optional): `src/blockchain/` with one interface, one adapter per network as an **optional peer dependency** under its own export path, RPC URLs passed in. Read-only and unsigned-transaction building only; signing stays with the user's wallet.
+6. Gate: `scripts/verify.d/30-sdk.sh` running `typecheck`, `test`, `build`, `check:package`.
+7. **Stop for a yes** before publishing; publishing belongs to `release-versioning-publishing`.
 
 ### Brownfield Path
 
-1. **Read-only audit**: Inspect existing API client files, env var usage (`process.env` vs `NEXT_PUBLIC_*` vs `EXPO_PUBLIC_*`), and consumers.
-2. **Conflict report**: Flag runtime-unsafe globals (e.g., `window` or `process.env` hardcoded inside shared code) and conflicting barrel exports.
-3. **Incremental extraction**:
-   - Introduce `createApiClient(config)` alongside legacy singletons so callers can migrate incrementally without breaking builds.
-   - Run consumer typechecks (`pnpm typecheck`) after each extraction.
+1. Baseline, no writes:
+   ```bash
+   rg -n "axios|fetch\(|ky\(" -g '*.ts' -g '*.tsx' -l; rg -n "process\.env|window\.|localStorage" packages src -g '*.ts'
+   jq '{type,main,module,types,exports,sideEffects}' package.json; npx publint; npx attw --pack .
+   ```
+2. Report: retried writes, missing timeouts, tokens in `localStorage`, environment reads in shared code, export-map errors.
+3. Add `createHttpClient` next to the old client; move one domain at a time; run each consumer's typecheck and tests after each.
+4. **Stop for a yes** before removing an export or changing a type that consumers import: that is a major version.
 
 ## Owned Files & Environment Contract
 
-- **Owned Files**: `package.json`, `tsconfig.json`, `tsup.config.ts`, `src/index.ts`, `src/api/*`, `src/blockchain/*` (optional), `src/utils/*`, `tests/*`.
-- **Runtime Config Contract** (passed by host app; SDK never hardcodes secrets):
-  - `baseUrl` (e.g., `API_GATEWAY_URL`)
-  - `getAccessToken: () => Promise<string | null>`
-  - Optional per-network `rpcUrls` map for blockchain adapters.
+`package.json`, `tsdown.config.ts`, `tsconfig.json`, `src/*`, `test/*` of this package. No environment variables: the host passes `API_BASE_URL` in.
 
 ## Verification & Smoke Tests
 
 ```bash
-pnpm install
-pnpm typecheck
-pnpm test
-pnpm build
-# Verify declaration files and ESM/CJS exports exist
-ls -la dist/
+npm ci && npm run typecheck && npm test && npm run build && npm run check:package
+node -e "if (typeof require('<package>').createHttpClient !== 'function') process.exit(1)"
+node --input-type=module -e "import { createHttpClient } from '<package>'; if (typeof createHttpClient !== 'function') process.exit(1)"
 ```
+Show once that it can fail: point `import.default` at `./dist/index.js` (`check:package` exits 1); add `import 'node:fs'` to a source file with a used binding (`typecheck` fails). Undo both. Typecheck one real consumer.
 
 ## Common Failure Modes & Rollback
 
-- **React Native / Edge runtime crash on `process.env` or Node builtins**: Never import `fs`/`crypto`/`http` in shared SDK core; inject config and `fetch` via factory options.
-- **Circular imports or barrel name collisions**: Keep `src/api/*` and `src/blockchain/*` isolated and re-export explicitly in `src/index.ts`.
-- **Bloated frontend bundles**: Mark heavy chain SDKs (`@polkadot/api`, `@solana/*`) as optional peer dependencies and expose subpath exports (`@acme/sdk/api`, `@acme/sdk/blockchain`).
-- **Rollback**: Revert package changes via git or pin consumers back to the previous semver version.
+- **"Masquerading as CJS/ESM"**: one `types` entry is shared by both formats; keep `.d.mts` and `.d.cts`.
+- **Refresh storm**: several refresh calls race and rotate each other's token; keep the shared promise.
+- **React Native crash on `crypto.randomUUID`**: pass `newRequestId`.
+- **Rollback**: consumers pin the previous version; a published version is superseded by a new one, not overwritten.

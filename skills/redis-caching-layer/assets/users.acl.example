@@ -1,0 +1,3 @@
+user default off
+user app on #REPLACE_WITH_SHA256_OF_APP_PASSWORD ~app:* resetchannels &app:* -@all +@read +@write +@connection +@transaction +@scripting -@dangerous -@admin +info +time +acl|whoami
+user ops on #REPLACE_WITH_SHA256_OF_OPS_PASSWORD ~* &* +@all -flushall -flushdb -swapdb -debug

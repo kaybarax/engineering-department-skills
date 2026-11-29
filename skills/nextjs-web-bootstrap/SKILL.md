@@ -1,92 +1,108 @@
 ---
 name: nextjs-web-bootstrap
-description: >-
-  Bootstrap or modernize a production Next.js App Router web application wired
-  to a design system and API Gateway REST endpoints (/api/v1/*), with auth flows,
-  FOUC-free theme switching, optional WalletConnect, health endpoint, and Docker/Vercel configs.
+description: "Use when creating, modernizing or auditing a Next.js App Router site: login-protected pages, calling the API gateway, dark mode, runtime config, health checks or a Docker image that runs in every environment."
+license: Apache-2.0
+metadata:
+  department: web-frontends
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns identity-provider-auth-contract
+  last-verified: "2026-11-29"
 ---
 
 # Next.js Web Application Bootstrap
 
 ## Purpose & When to Use
-Use this skill to create a customer-facing Next.js App Router web application consuming an API Gateway (`/api/v1/*`) and a shared design system. Ready for containerized deployment (Docker standalone output on any cloud/VPS) or Vercel.
+Create or improve a customer-facing Next.js App Router application that talks to an API gateway and consumes a shared design system. One image runs in every environment. For internal tools use `admin-dashboard-bootstrap`.
 
 ## Architecture & Design Pattern Mandate
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) before authoring files, and explicitly state your architectural choices to the user:
-- **Architecture**: **Feature-Sliced / Server-First App Router Architecture** — co-locate feature UI, validation schemas, and API hooks under `src/features/<domain>/`; default to React Server Components (RSC) and push `'use client'` boundaries to interactive leaves.
-- **Design Patterns**: **Container / Presentational (Server / Client Components)** for clean data/UI separation, **Facade / Adapter** for the typed Gateway REST client (consistent error envelopes, auth headers, trace propagation), **Proxy / Middleware** (`middleware.ts`) for route protection, and **Optimistic UI with Rollback** for snappy mutations.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why:
+- **Server-first, feature-sliced**: features in `src/features/<domain>/`, React Server Components by default, `'use client'` only at interactive leaves. Trade-off: request-time data needs `<Suspense>` boundaries.
+- **Backend for frontend**: the browser calls its own origin; a route handler forwards to the gateway. Tokens stay in HttpOnly cookies and no URL is compiled into the bundle. Trade-off: one extra network hop.
+- **Data access layer**: authorization happens next to the data (`requireSession()`), never only in `proxy.ts` or a layout.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
-- **Topology**: Defaults to **standalone** independent service repo (own `package.json`, `Dockerfile`, `.env.example`, `/api/health`, CI workflow). Supports **monorepo** mode (`apps/web`) with `transpilePackages` for workspace libraries when detected.
-- **Execution Mode**:
-  - **Greenfield**: Scaffolds Next.js App Router, design system integration, typed Gateway client, auth flows, theme switching, optional Web3/WalletConnect provider, `/api/health`, Dockerfile, and Playwright smoke tests.
-  - **Brownfield**: Audits existing `app/` or `pages/` router, Next.js version, auth mechanism, and CSS setup; reports gaps/conflicts; adopts App Router features, Gateway client, and design tokens incrementally via Strangler Fig routes.
+- **Standalone** (default): own repository. **Monorepo**: `apps/web`; add `transpilePackages` for workspace packages that ship TypeScript, and `outputFileTracingRoot` at the workspace root for `standalone` output. **Several services in one repository without a workspace**: `services/<name>` (for example `services/api`, `services/web`), each with its own `package.json`, lockfile, `pnpm-workspace.yaml` and `Dockerfile`; `e2e/` with its own lockfile, `scripts/`, Compose file and manifest stay at the root. CI installs every lockfile it finds; each `verify.d` script starts with `cd services/<name>`.
+- **Greenfield** scaffolds everything below. **Brownfield** adds one piece at a time, next to what exists.
 
 ## Handoff Contract
-- **Consumes**:
-  - `ui-web-component-library` (or `design-tokens-pipeline` CSS/Tailwind artifacts)
-  - API Gateway REST contract (`NEXT_PUBLIC_API_GATEWAY_URL`, `/api/v1/*`, OpenAPI spec)
-- **Produces**:
-  - Deployable Next.js App Router service (`Dockerfile` with `output: 'standalone'`, optional `vercel.json`)
-  - Health endpoint (`GET /api/health`), `.env.example`, auth flows, theme switcher, and unit + Playwright smoke tests
-- **Next Recommended Skills**: `playwright-e2e-visual-testing`, `opentelemetry-jaeger-observability`, `ci-cd-github-actions`.
+- **Consumes**: `ui-web-component-library` or `design-tokens-pipeline` CSS; gateway origin and OpenAPI document; `identity-provider-auth-contract` (token verifier, auth contract, login module).
+- **Produces**: application, backend-for-frontend route, health routes, Dockerfile, smoke script.
+- **Next Recommended Skills**: `playwright-web-e2e`, `accessibility-testing`, `internationalization`, `deployable-service-contract`, `github-actions-ci-cd`, one deployment skill.
 
 ## Prerequisites & Latest-Version Check
-- Node.js LTS (`>= 20`), `pnpm`, and target API Gateway URL (or mock server via MSW).
-- **Mandatory version check**: Verify latest stable `next`, `react`, `react-dom`, `tailwindcss`, `zod`, and (if enabled) `@walletconnect/ethereum-provider` or `wagmi`/`viem` versions on the web before scaffolding.
+- Node.js at the version the installed Next.js requires (`npm view next engines`), and the project's package manager.
+- Run `npm view next version`. After installing, read the matching guide in `node_modules/next/dist/docs/` before writing code: it ships with the package and fits the installed version.
+- Checked on 2026-11-29 with Next.js 16.4: `middleware.ts` is deprecated and renamed `proxy.ts`; Turbopack is the default bundler, so `webpack`/`resolve.fallback` settings are ignored; the generated lint script is plain `eslint`; `typescript-eslint` accepts TypeScript below 6.1, so do not install TypeScript 7 yet.
 
 ## Inputs to Confirm
-1. **Topology**: Standalone repo or monorepo (`apps/web`)?
-2. **Design system**: Consume `ui-web-component-library` or `design-tokens-pipeline` directly?
-3. **Auth strategy**: HttpOnly session cookies via Gateway BFF, JWT bearer + refresh, or OAuth/OIDC?
-4. **Optional features**: Enable Web3/WalletConnect provider? Enable browser OpenTelemetry tracing?
-5. **Deployment target**: Containerized (`Dockerfile` standalone for any cloud/VPS), Vercel, or both?
+1. Topology, package manager, deployment target.
+2. Auth: HttpOnly cookies from the login module of `identity-provider-auth-contract` (default), and where it runs: behind the gateway, or in this app when there is no gateway.
+3. Design system package or tokens only; locales (`internationalization`).
+4. Optional modules (wallet, realtime) and whether they are switched by runtime flags (`search-analytics-feature-flags`).
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
-1. **Scaffold Next.js App Router**: Initialize with TypeScript strict mode, `src/app/` layout, and `next.config.mjs` configured with `output: 'standalone'` (for lean Docker images) and `transpilePackages` (if consuming workspace UI packages).
-2. **Wire Design System & FOUC-Free Theme Switching**:
-   - Import design tokens (`variables.css`) and UI library stylesheet in `src/app/layout.tsx`.
-   - Inject a minimal blocking script or cookie-backed `data-theme` attribute on `<html>` so `light`/`dark`/brand themes render on SSR with zero flash of unstyled content.
-3. **Build Typed Gateway API Client (`src/lib/api-client.ts`)**:
-   - Validate public/server env vars at startup with `zod`.
-   - Route all REST calls to `${NEXT_PUBLIC_API_GATEWAY_URL}/api/v1/*` with correlation/trace headers, typed `ApiError` normalization, and automatic 401 refresh/redirect handling.
-4. **Implement Auth Flows & Route Protection**:
-   - Scaffold `/login`, `/register`, and `/logout` routes with Zod-validated forms.
-   - Add `src/middleware.ts` to protect authenticated routes and attach security headers (CSP, `X-Frame-Options`, `Referrer-Policy`).
-5. **Optional WalletConnect / Web3 Adapter**: Isolate wallet providers behind a lazy-loaded client boundary (`src/features/wallet/`) gated by `NEXT_PUBLIC_ENABLE_BLOCKCHAIN=true` so non-Web3 pages pay zero bundle cost.
-6. **Add Health Endpoint & Deployment Artifacts**:
-   - Create `src/app/api/health/route.ts` returning `{ status: 'ok', service, version, timestamp }` (200 OK).
-   - Add multi-stage `Dockerfile` (non-root `nextjs` user, `.next/standalone` + `.next/static`) and optional `vercel.json`.
+1. **Scaffold** with the pinned version you looked up: `npx create-next-app@<version> web --ts --eslint --tailwind --app --src-dir --import-alias '@/*' --use-<npm|pnpm> --disable-git --yes`. Merge the keys of [next.config.ts](assets/next.config.ts) into the generated one; keep generated keys such as `cacheComponents` and `turbopack.rules`.
+2. **Copy** [assets/src](assets/src) into `src/`. Copy `assets/typescript/token-verifier.ts` and `assets/contract/auth-contract.ts` from `identity-provider-auth-contract` to `src/lib/auth/`. Install `jose` and `server-only`. With pnpm set `packageManager` to the exact version (`npm pkg set packageManager="pnpm@$(pnpm -v)"`). pnpm 11 refuses to run any script while a dependency's build script is undecided (`ERR_PNPM_IGNORED_BUILDS`). After installing: `perl -pi -e 's/: set this to true or false/: false/' pnpm-workspace.yaml`, read the list, set `true` only for a package that fails without its script, commit the file, and repeat after adding dependencies.
+3. **Auth**
+   - `src/lib/server/session.ts`: call `requireSession()` or `requireRole()` in every protected page, Server Action, Route Handler and data function. With Cache Components put the call inside `<Suspense>`; a signed-out visitor then gets a 200 shell plus a client redirect, so never render private data outside it.
+   - `src/proxy.ts`: list protected prefixes. It only checks that a cookie exists, to redirect early.
+   - The cookie name is `AUTH_COOKIE_NAME`, read in one function (`authCookieName`); set it to the same value at the gateway.
+   - `/login` is the sign-in page: it continues an existing session, otherwise links to `/api/v1/auth/login`. `safeReturnPath` accepts only a path on this origin. `signOut()` ends the session here and at the provider.
+   - No gateway: mount the login module with its `adapters/next-route.ts`; it needs `ioredis` and `openid-client`.
+4. **API calls**: the browser uses `api('/items')` from `src/lib/api-client.ts`. Server components call the gateway with `apiBaseUrl()` and the cookie token. The backend-for-frontend route forwards an allowlist of headers, so `x-user-id` and similar are dropped, and rejects cross-site writes. It sends the visitor's address to the gateway only when `TRUSTED_PROXY_HOPS` says how many proxies in front append to `x-forwarded-for` (0 sends none, because the entry could be forged). It times out at 30 s; give streaming endpoints their own route.
+5. **Runtime configuration**: never use `NEXT_PUBLIC_*` for anything that differs between environments, because `next build` freezes it. Add browser-visible values to `publicConfig()` and read `/runtime-config`.
+6. **Theme**: import `@<scope>/design-tokens/variables.css` and `tailwind-theme.css` in `globals.css`. Without `data-theme` the system preference applies with no script. For a saved choice follow `preventing-flash-before-hydration.md` in the bundled docs: inline script plus `suppressHydrationWarning` on `<html>`.
+7. **Accessibility**: `<html lang>`, one `<main>`, one `<h1>` per page, a skip link, labels tied to inputs, form errors linked with `aria-describedby` and announced, focus moved on dialog open and close, no removed focus outlines. Then apply `accessibility-testing`.
+8. **Tests**: install Vitest for units (`*.test.ts`). Async Server Components are covered by end-to-end tests. Add scripts: `"typecheck": "next typegen && tsc --noEmit"`, `"test": "vitest run"`.
+9. **Container**: copy [nextjs.Dockerfile](assets/nextjs.Dockerfile) to `Dockerfile` and the `dockerignore` from `deployable-service-contract`, adding `node_modules` and `.next`.
+10. **Wire checks**: copy [smoke.sh](scripts/smoke.sh) to `scripts/`, add `scripts/verify.d/50-web-smoke.sh` that builds and runs it. Record service, port 3000 and evidence in the manifest.
 
 ### Brownfield Path
-1. **Audit (read-only)**: Inspect `next.config.*`, `pages/` vs. `app/`, auth cookies/tokens, and existing API fetchers. Report breaking upgrades or CSS conflicts.
-2. **Incremental integration**: Add `/api/health`, env validation, and the typed Gateway client alongside existing fetchers; migrate routes one feature at a time while keeping existing tests green.
+1. **Discover (read-only)**:
+   ```bash
+   cat package.json next.config.* 2>/dev/null; ls app src/app pages src/pages middleware.* src/middleware.* proxy.* src/proxy.* 2>/dev/null
+   grep -rnE "NEXT_PUBLIC_[A-Z_]+" --include='*.ts' --include='*.tsx' --include='*.js' . --exclude-dir=node_modules --exclude-dir=.next | head -50
+   grep -rnE "localStorage.*[tT]oken|dangerouslySetInnerHTML|use server" src app 2>/dev/null | head -50
+   ```
+2. **Baseline**: run the existing lint, typecheck, test and build scripts; keep exit codes and counts.
+3. **Report before changing**: protected routes and Server Actions without their own check; tokens in `localStorage`; environment values baked at build; major-version gap.
+4. **Increment**: health routes, then the backend-for-frontend next to existing fetchers, then one feature at a time. For a major upgrade, propose the official codemod (for example `npx @next/codemod@<version> middleware-to-proxy .`) and **wait for a yes**.
+5. **Every day**: a new protected page or Server Action needs `requireSession()` and a test that calls it signed out; a new page goes into the accessibility page list.
 
 ## Owned Files & Environment Contract
-- **Owned files**: `src/app/**`, `src/features/**`, `src/lib/api-client.ts`, `src/middleware.ts`, `next.config.*`, `Dockerfile`, `.env.example`, `e2e/smoke.spec.ts`.
-- **Environment variables** (`.env.example`):
-  - `NEXT_PUBLIC_API_GATEWAY_URL=http://localhost:3003`
-  - `NEXT_PUBLIC_WS_GATEWAY_URL=ws://localhost:3003`
-  - `NEXT_PUBLIC_ENABLE_BLOCKCHAIN=false`
-  - `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=` (optional)
-  - `NEXT_PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT=` (optional)
+- **Owns**: `src/app/**`, `src/features/**`, `src/lib/**`, `src/proxy.ts`, `next.config.*`, `scripts/smoke.sh`, `scripts/verify.d/50-web-smoke.sh`.
+- **Shared**: `Dockerfile` follows `deployable-service-contract`; `.env.example` block between `# >>> nextjs-web-bootstrap` markers.
+- **Environment**: `PORT=3000`, `APP_ENV`, `API_BASE_URL=http://localhost:4000` (server only, origin without path), `CORS_ALLOWED_ORIGINS`, `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `AUTH_COOKIE_NAME=access_token`, `TRUSTED_PROXY_HOPS=0`.
 
 ## Verification & Smoke Tests
 ```bash
-pnpm run typecheck
-pnpm run lint
-pnpm run test
-pnpm run build
-# Runtime & health smoke check
-pnpm run start &
-curl -fsS http://localhost:3000/api/health
-# Container build check
-docker build -t web-app:local .
+npm run typecheck && npm run lint && npm test && npm run build   # or the project's package manager
+bash scripts/smoke.sh . 3999        # starts the built server and a stub gateway, checks 22 behaviours, stops both; third argument: a protected path, default the first in src/proxy.ts
+docker build -t web:local .
+bash <deployable-service-contract>/scripts/smoke-image.sh web:local 3000 -e API_BASE_URL=<reachable gateway or stub>
 ```
+Expect all `PASS`. Also request a protected page with an invalid cookie and confirm the response contains no private data.
 
 ## Common Failure Modes & Rollback
-- **Hydration mismatch on theme or auth state**: Read initial theme from cookies or use `suppressHydrationWarning` on `<html>`; never read `localStorage` during SSR render.
-- **Node builtins (`fs`, `net`, `tls`) pulled in by Web3 SDKs**: Keep Web3 adapters client-only and set `resolve.fallback` in `next.config.*` if using webpack.
-- **Rollback**: Redeploy previous container image tag or Vercel deployment; feature flags (`NEXT_PUBLIC_ENABLE_*`) allow instant runtime disabling of optional modules.
+- **Wrong API URL after promotion**: a `NEXT_PUBLIC_*` value was frozen at build. Move it to `publicConfig()`.
+- **Node built-in in a client bundle**: the import crossed a client boundary. Mark the module `import 'server-only'`, load it with `next/dynamic`, or use `turbopack.resolveAlias`; do not stub it blindly.
+- **`Date.now()` error while prerendering**: something reads the clock before `await connection()`; `getSession()` already awaits it.
+- **Hydration mismatch**: no `localStorage`, time zone or `Date.now()` during render.
+- **403 `CSRF_REJECTED`**: the client sent neither `Sec-Fetch-Site: same-origin` nor an `Origin` in `CORS_ALLOWED_ORIGINS`.
+- **Rollback**: redeploy the previous image digest (ask first). Optional modules are switched off through runtime flags, never through build-time variables. In the repository, revert only the owned paths above.
