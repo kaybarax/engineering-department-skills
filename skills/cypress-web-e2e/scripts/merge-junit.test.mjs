@@ -86,6 +86,37 @@ test('works through a symbolic link', (t) => {
   assert.equal(spawnSync(process.execPath, [path.join(dir, 'scripts', 'merge-junit.mjs'), path.join(dir, 'in'), path.join(dir, 'x.xml')]).status, 1);
 });
 
+test('a report that is malformed inside fails', (t) => {
+  const bad = {
+    'unclosed failure': '    <testcase name="a" classname="a"><failure message="x"></testcase>',
+    'unclosed case': '    <testcase name="a" classname="a">',
+    'broken tag': '    <testcase name="a" classname="a"><failur',
+    'crossed tags': '    <testcase name="a"><failure></testcase></failure>',
+    'bare <': '    <testcase name="a" classname="a">1 < 2</testcase>',
+    'quote missing': '    <testcase name="a classname="a"></testcase>',
+    '< in an attribute': '    <testcase name="a<failure>" classname="a"></testcase>',
+    'open CDATA': '    <testcase name="a"><failure><![CDATA[x</failure></testcase>',
+    'open comment': '    <!-- <testcase name="a"></testcase>',
+    'failure outside a case': '    <failure message="x"/>',
+    'case in a case': '    <testcase name="a"><testcase name="b"/></testcase>',
+  };
+  for (const [what, cases] of Object.entries(bad)) {
+    const r = run({ 'a.xml': report('a.cy.ts', cases) }, t);
+    assert.equal(r.code, 1, what);
+    assert.match(r.stderr, /a\.xml/, what);
+    assert.equal(r.xml, null, what);
+  }
+});
+
+test('a total that names more failures or tests than the cases show fails', (t) => {
+  for (const attrs of ['tests="1" failures="1"', 'tests="1" errors="2"', 'tests="5" failures="0"', 'tests="1" failures="x"']) {
+    assert.equal(run({ 'a.xml': report('a.cy.ts', passed('one'), attrs) }, t).code, 1, attrs);
+  }
+  assert.equal(run({ 'a.xml': report('a.cy.ts', failed('before each hook'), 'tests="3" failures="1"') }, t).code, 0, 'a failed hook leaves tests out');
+  const suite = report('a.cy.ts', passed('one')).replace('time="1.500" failures="0"', 'time="1.500" failures="1"').replace('tests="1" time="1.500" failures="0"', 'tests="1" time="1.500" failures="1"');
+  assert.equal(run({ 'a.xml': suite }, t).code, 1);
+});
+
 test('wrong usage exits 2', (t) => {
   assert.equal(spawnSync(process.execPath, [script]).status, 2);
   assert.equal(run({}, t, ['extra']).code, 2);
