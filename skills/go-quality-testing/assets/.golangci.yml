@@ -1,0 +1,31 @@
+version: "2"
+run:
+  tests: true
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - nolintlint
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - usetesting
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    generated: strict
+    rules:
+      - path: _test\.go
+        linters: [bodyclose, errcheck, gosec, noctx]
+formatters:
+  enable: [gofmt, goimports]
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

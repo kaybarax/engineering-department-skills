@@ -1,111 +1,127 @@
 ---
 name: jest-unit-integration-testing
-description: >-
-  Configure Jest or Vitest unit tests, real-dependency integration tests
-  (globalSetup/teardown or Testcontainers), API/gateway contract parity suites,
-  coverage thresholds, and deterministic CI test reporting.
+description: "Use when adding, fixing or reviewing unit or integration tests in a JavaScript/TypeScript project, setting up Vitest or Jest, test databases, coverage limits, or when tests look weak, skipped or assertion-free."
+license: Apache-2.0
+metadata:
+  department: qa-testing-cicd
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns repository-hygiene
+  last-verified: "2026-11-29"
 ---
 
-# Unit, Integration & Contract Parity Testing (Jest / Vitest)
+# Unit and Integration Testing (Vitest / Jest)
 
 ## Purpose & When to Use
 
-Use this skill to establish a fast, trustworthy **testing pyramid** using **Jest** or **Vitest**—covering isolated unit tests, real-datastore integration tests (with `globalSetup`/`globalTeardown` or Testcontainers), and **API/gateway contract parity tests** that verify dual backends or gateway rewrites return identical shapes, status codes, and headers.
+Set up or extend unit and integration tests whose result can be trusted, and install gates that reject weak tests. Folder name is historical: **Vitest is the default, Jest is kept where a project already uses it**. Contracts between services: `contract-testing`. Browser journeys: `playwright-web-e2e`. Unstable tests: `flaky-test-management`. Python and Go: `python-quality-testing`, `go-quality-testing`.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before creating or refactoring test harnesses, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
 
-- **Default Architecture:** **Testing Pyramid + Hexagonal Test Boundaries** — fast, pure unit tests (`< 5s`) exercise domain logic via in-memory fakes at ports; integration tests exercise real adapters (DB, Redis, HTTP controllers) with isolated test databases; contract parity tests validate HTTP/OpenAPI equivalence across services or gateways.
-- **Primary Design Patterns:**
-  - **Test Data Builder / Factory Pattern** — composable builders (`buildUser({ role: 'admin' })`) keep tests readable and resilient to schema evolution.
-  - **In-Memory Fake over Over-Mocking** — mock only true external network boundaries; prefer real DB/Redis containers for repository and integration suites so query/index bugs are caught before production.
-  - **Contract / Parity Verification** — run the same behavioral test suite against multiple implementations (e.g., NestJS API vs. Bun/Elysia API, or direct API vs. Gateway) to guarantee zero drift.
+- **Hexagonal test boundaries.** Unit tests exercise domain code through its public interface with in-memory fakes at ports. Integration tests exercise real adapters against a real, disposable datastore.
+- **Test data builders** keep the one relevant value visible in each test.
+- **Neutral report as the interface.** Every runner writes JUnit XML; one script judges it. Changing the runner does not change the gate.
+- **Ratchet.** `quality-baseline.json` records the current level; it may rise, not fall. Trade-off: removing a feature needs a recorded, approved decrease.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** Co-located `src/**/*.spec.ts` (unit), `test/integration/**/*.test.ts` (integration), `jest.config.ts` (or `vitest.config.ts`), and `test/integration/jest.config.js` with `globalSetup`/`globalTeardown`.
-  - **Monorepo (optional):** Per-package unit configs + root `test/integration/` cross-service & parity suite orchestrated via `turbo.json` (`test`, `test:unit`, `test:integration`).
-- **Execution Mode:**
-  - **Greenfield:** Installs Jest (`ts-jest`) or Vitest, configures TypeScript path aliases, coverage thresholds, `env-setup.ts`, `global-setup.ts`/`global-teardown.ts`, JUnit XML reporter, and starter unit + integration + parity specs.
-  - **Brownfield:** Audits existing test runners, coverage gaps, flaky tests, and slow DB setup; adds missing integration/parity suites and enforces coverage ratchets on modified files without rewriting passing legacy tests.
+- **Standalone (default):** files at the repository root. **Monorepo:** one config and baseline per package, run by the task runner; the integrity scan runs once at the root.
+- **Greenfield:** everything below. **Brownfield:** keep the runner, locations and passing tests; adopt the gates one at a time.
 
 ## Handoff Contract
 
-- **Consumes:** Service source layout, `tsconfig.json` path aliases, OpenAPI/JSON schemas (if present), and local/CI datastore URIs (PostgreSQL/MongoDB/Redis).
-- **Produces:**
-  - Unit test config (`jest.config.ts` or `vitest.config.ts`) with strict mock cleanup (`clearMocks`, `restoreMocks`) and coverage thresholds
-  - Integration harness (`test/integration/jest.config.js`, `env-setup.ts`, `global-setup.ts`, `global-teardown.ts`)
-  - API/gateway contract parity test template (`test/integration/api-parity.test.ts`)
-  - Package scripts: `test`, `test:unit`, `test:integration`, `test:coverage`
-- **Next Recommended Skills:** `playwright-web-e2e`, `load-performance-testing`, `github-actions-ci-cd`.
+- **Consumes:** source layout, `engineering-manifest.json` (runner per package), datastore choice, acceptance criteria from `requirements-intake-and-spec` if present.
+- **Produces:** runner config, `scripts/test-integrity.mjs`, `scripts/check-tests.mjs`, `quality-baseline.json`, `scripts/verify.d/{20-test-integrity,40-unit-tests,70-integration-tests}.sh`, scripts `test:unit` and `test:integration`, JUnit in `reports/`.
+- **Next Recommended Skills:** `test-first-development`, `contract-testing`, `playwright-web-e2e`, `flaky-test-management`, `github-actions-ci-cd`.
 
 ## Prerequisites & Latest-Version Check
 
-- Node.js LTS (or Bun) and Docker (if using Testcontainers or Compose test services).
-- Before scaffolding, **verify latest stable versions** of `vitest` (or `jest`, `ts-jest`, `@types/jest`), `supertest`, `testcontainers`, and `jest-junit`.
+- Node 22.18+ (Vitest 5 needs 22.12+, `@babel/parser` 8 needs 22.18+; on older Node use `@babel/parser` 7, which the scan also supports). Docker for Testcontainers.
+- Look up current versions with `npm view <package> version engines`; read the runner's migration guide before a major upgrade. Checked 2026-11-29: Vitest 5.1.2, Jest 30.5.2, `@babel/parser` 8.1.3 and 7.29.15.
 
 ## Inputs to Confirm
 
-1. **Test runner:** `Vitest` (default for modern ESM/Vite/TypeScript repos) or `Jest` (default for NestJS or existing Jest codebases)?
-2. **Integration backing services:** Ephemeral Testcontainers (zero manual setup), Docker Compose test DBs, or GitHub Actions `services:`?
-3. **Coverage policy:** Baseline thresholds (e.g., `80%` lines/statements on domain/services) and whether to enforce globally or via incremental ratchet.
+1. Runner: keep the existing one; otherwise Vitest.
+2. Datastores for integration tests: Testcontainers (default) or a local Compose database.
+3. Who approves a baseline decrease. Put `quality-baseline.json`, `scripts/` and `.github/` under that person in `CODEOWNERS`.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Install Runner & Helpers:**
-   - **Jest:** `pnpm add -D jest ts-jest @types/jest supertest @types/supertest jest-junit`
-   - **Vitest:** `pnpm add -D vitest @vitest/coverage-v8 supertest @types/supertest`
-2. **Configure Unit Test Suite:**
-   - Map `tsconfig.json` `paths` cleanly (`pathsToModuleNameMapper` in Jest or `vite-tsconfig-paths` in Vitest).
-   - Enable `clearMocks: true`, `restoreMocks: true`, and `errorOnDeprecated: true`.
-   - Exclude `test/integration/` and `e2e/` from `test:unit` so unit tests stay sub-second.
-   - Configure coverage reporters (`text`, `lcov`, `html`) with explicit thresholds on business logic.
-3. **Configure Integration Harness (`test/integration/`):**
-   - `env-setup.ts`: loads `.env.test` and enforces safe test DB names (abort if `DATABASE_URL` or `MONGODB_URI` does not contain `test` to prevent accidental prod wipes).
-   - `global-setup.ts` / `global-teardown.ts`: runs DB migrations/seed (or starts Testcontainers), verifies health, and tears down cleanly.
-   - Set realistic `testTimeout: 30000` and bounded `maxConcurrency` (e.g., `3`) for DB-backed suites.
-4. **Add API / Gateway Contract Parity Suite (`test/integration/api-parity.test.ts`):**
-   - Parameterize `describe.each(targets)` across target base URLs (e.g., direct API vs. Gateway, or primary vs. shadow runtime).
-   - Assert identical HTTP status codes, JSON response schemas, error envelope formats, and correlation/CORS headers.
+1. **Install.** Add as dev dependencies: `vitest @vitest/coverage-v8 @babel/parser`, plus `@testcontainers/postgresql` or the module for your datastore (Jest: `jest jest-junit @babel/parser` and the TypeScript transform the project uses).
+2. **Copy** [vitest.config.ts](assets/vitest.config.ts) or [jest.config.mjs](assets/jest.config.mjs) and add the package scripts given in its header comment. It replaces a `vitest.config.ts` from a service scaffold (for example `nestjs-api-bootstrap`); carry over that file's plugins. `*.test.*` runs as unit, `*.int.test.*` as integration, in `src/` and `test/`. `test:merged` is for projects whose controllers or adapters are reached only by integration tests: coverage is then judged on both suites together. Moving an existing `unit` coverage baseline to `merged` needs `approvedDecreases` entries with `"to": null`. For `tsconfig` path aliases set Vite's `resolve.tsconfigPaths: true` (Vite 8+), Jest `moduleNameMapper`.
+3. **Copy the gates** into `scripts/`: [test-integrity.mjs](scripts/test-integrity.mjs), [check-tests.mjs](scripts/check-tests.mjs), [selftest.mjs](scripts/selftest.mjs); and [assets/verify.d/](assets/verify.d/) into `scripts/verify.d/`. With skills installed in the project, also copy the two installed-skills scripts (`repository-hygiene` step 2), otherwise the skills' own tests are scanned. Copy `scripts/verify.sh` from `engineering-contract` if missing. Ignore `reports/` and `coverage/` in Git.
+4. **Prove the gates** before trusting them: `node scripts/selftest.mjs` must end with `0 wrong`.
+5. **Write tests first** (`test-first-development`): write one test, run it, show it failing for the expected reason, write the code, show it passing. For a bug fix, the test must fail on the unfixed code.
+6. **Integration harness.** Copy [assert-test-target.ts](assets/integration/assert-test-target.ts) and [global-setup.ts](assets/integration/global-setup.ts) to `test/integration/`; set the datastore image to production's major version. Call `assertTestTarget` before every reset, seed, truncate or migration. It refuses unless `APP_ENV` is `local`/`test`, every host is loopback or in `DESTRUCTIVE_ALLOWED_HOSTS`, and the database is named `*_test`. After changing it, run [its test](assets/integration/assert-test-target.test.mjs) from the skill folder.
+7. **Isolation.** One schema or database per worker, or a transaction rolled back per test. If files share a database, set `fileParallelism: false` (Vitest) or `--runInBand`/`--maxWorkers=1` (Jest). `maxConcurrency` does not help: it only limits `test.concurrent` inside one file.
+8. **Record the baseline** once both suites pass: run `check-tests.mjs` with `--write` for each suite, including `merged` if used (see Verification), review the numbers, commit the file. Coverage `include` must cover all source, otherwise unimported files are not counted.
 
-### Path B: Brownfield
+### Brownfield Path
 
-1. **Read-Only Audit:** Inspect existing Jest/Vitest configs, `package.json` scripts, and CI test jobs. Report missing `restoreMocks`, tests hitting live external APIs, or absent integration tests.
-2. **Incremental Adoption:** Preserve the existing runner unless migration is explicitly approved; add `test/integration/` harness and contract parity specs additively; introduce coverage thresholds at current baseline + ratchet upward.
+1. **Discover (read-only):**
+   ```bash
+   git ls-files | grep -E '(vitest|jest)[^/]*config|\.(test|spec)\.' | head -50
+   node -p "JSON.stringify(require('./package.json').scripts, null, 2)"
+   git grep -nE '\.(only|skip|todo|fails)\(|\b(xit|xdescribe|fit)\(|passWithNoTests|\|\| true' -- '*.ts' '*.tsx' '*.js' package.json .github
+   ```
+2. Run the existing suite; record counts, failures and time. Report existing failures; do not hide them.
+3. Run `node <skill>/scripts/test-integrity.mjs --root .` and show the list. **Stop:** agree the order of fixing. Fix the tests; do not add exclusions. Install `20-test-integrity.sh` when the list is empty.
+4. Add a JUnit reporter and write the baseline at today's level, even if low. Raise it with each change.
+5. Installed earlier? Delete the old `scripts/verify.d/50-integration-tests.sh` and move `TEST_DATASTORE_HOSTS` entries to `DESTRUCTIVE_ALLOWED_HOSTS`. Keep existing file names. New files use `*.test.*` and `*.int.test.*`. Migrating runner or renaming needs approval.
+
+### Everyday Work
+
+- Change behaviour: test first, then code, then `bash scripts/verify.sh`.
+- A test fails: the code or the test is wrong. Find out which before editing either. If an assertion is to change, state which requirement changed.
+- Coverage rises: rerun `check-tests.mjs --write` and commit the raised baseline.
+- What makes a test good and how to review one: [test-quality.md](references/test-quality.md).
+
+### Approval Stops
+
+Show the exact change and wait for a yes before: lowering a baseline value (add an `approvedDecreases` entry naming the person who approved; never fill in a name yourself), deleting or disabling a test, quarantining a test (`flaky-test-management`), adding to `DESTRUCTIVE_ALLOWED_HOSTS`, loosening a gate script, or changing runner.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `jest.config.*` / `vitest.config.ts`, `test/integration/*`, `src/**/*.spec.ts`.
-- **Environment contract (`.env.test` / `.env.example`):**
-  ```env
-  NODE_ENV=test
-  TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/app_test
-  TEST_REDIS_URL=redis://localhost:6379/1
-  PARITY_PRIMARY_URL=http://localhost:3000
-  PARITY_SECONDARY_URL=http://localhost:3001
-  ```
+- **Owned:** runner config, `test/integration/*`, `scripts/{test-integrity,check-tests,selftest}.mjs`, `scripts/verify.d/{20-test-integrity,40-unit-tests,70-integration-tests}.sh`, `quality-baseline.json`. Test files belong to the code they test.
+- **`.env.example` block:** `TEST_DATABASE_URL=`, `TEST_MONGODB_URI=`, `DESTRUCTIVE_ALLOWED_HOSTS=` (compose service names, normally blank; keep one entry if another skill added it). Tests never read `DATABASE_URL` or `MONGODB_URI`.
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Run fast unit test suite with coverage
-pnpm run test:unit -- --coverage
-
-# 2. Run integration & parity suite against local test services
-pnpm run test:integration
-
-# 3. Verify open-handle detection (Jest)
-pnpm exec jest --detectOpenHandles --runInBand
+node scripts/selftest.mjs                  # gates reject every bad fixture
+node scripts/test-integrity.mjs            # no focused/disabled/assertion-free/tautological/self-mocking tests
+node --run test:unit
+node scripts/check-tests.mjs --suite unit --junit reports/unit.xml --coverage coverage/coverage-summary.json
+APP_ENV=test node --run test:integration
+node scripts/check-tests.mjs --suite integration --junit reports/integration.xml
+VERIFY_BASE_REF=origin/main bash scripts/verify.sh   # also rejects a lowered baseline
+APP_ENV=production node --run test:integration 2>&1 | grep 'refusing: APP_ENV'   # fails if the guard is missing
 ```
+
+Also break the code under test on purpose (flip a condition), show a test go red, and undo it. Report that output. A test that stays green proves nothing.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** Jest hangs after tests finish (`Jest did not exit one second after the test run has completed`).
-  - **Mitigation:** Close DB pools, Redis clients, HTTP servers, and OTEL SDKs in `afterAll`/`globalTeardown`, and diagnose leaks with `--detectOpenHandles`.
-- **Failure Mode:** Integration tests pass locally but collide in parallel CI runs.
-  - **Mitigation:** Isolate each test file with its own schema/database prefix or wrap each test in a rolled-back transaction.
-- **Rollback:** Revert test config changes or temporarily separate flaky integration specs into a non-blocking nightly job while fixing root cause.
+- **`zero tests ran` / `no report`:** include pattern or project name is wrong, or the runner crashed. Never add `passWithNoTests`.
+- **Integrity false positive:** rewrite the test plainly (inline body, no conditional assertions). If the rule itself is wrong, report it with the example.
+- **Jest does not exit:** close pools, servers and telemetry in teardown; diagnose with `jest --detectOpenHandles --runInBand`. Do not use `--forceExit`.
+- **`Could not find a working container runtime`:** set `DOCKER_HOST` from `docker context inspect`; with Colima also `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
+- **What the gates cannot see:** a wrong expected value, or an over-mocked test. Those need review and the deliberate-break check.
+- **Rollback:** revert only the owned paths above, from the restore point taken at the start. Failing tests stay in the blocking run; quarantine goes through `flaky-test-management` with approval.

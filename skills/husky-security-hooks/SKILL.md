@@ -1,134 +1,114 @@
 ---
 name: husky-security-hooks
-description: >-
-  Configure Husky v9+ Git hooks (pre-commit, commit-msg, pre-push) with
-  lint-staged, commitlint conventional commits, local secret scanning
-  (gitleaks/trufflehog), dependency vulnerability audits, and branch protection
-  guardrails.
+description: "Use when adding or fixing Git hooks: block secrets before commit, enforce commit messages, stop direct pushes to main (including HEAD:main), lint staged files, upgrade Husky."
+license: Apache-2.0
+metadata:
+  department: node-ts-code-quality
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
-# Husky Security & Quality Git Hooks
+# Husky Security Hooks
 
 ## Purpose & When to Use
 
-Use this skill to shift quality, commit hygiene, and security left onto every developer workstation using **Husky v9+**—blocking leaked secrets, unformatted/lint-failing staged files, non-conventional commit messages, high-severity dependency vulnerabilities, and accidental direct pushes to protected branches (`main`/`master`/`production`).
+Local hooks for JavaScript/TypeScript repositories that catch secrets, bad commit messages and pushes to protected branches, with the same checks in CI. Hooks are convenience: anyone can skip them, so CI checks and server-side branch rules (`github-iac-governance`) are the real control.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before creating or modifying Git hooks, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
 
-- **Default Architecture:** **Defense-in-Depth Shift-Left Gate** — fast local hooks (`pre-commit` < 5s, `commit-msg` < 1s) paired with heavier pre-push checks (`pre-push`) and mirrored mandatory CI enforcement (since local hooks can be bypassed with `--no-verify`).
-- **Primary Design Patterns:**
-  - **Chain of Responsibility (Hook Pipeline)** — ordered, fail-fast checks where the cheapest checks (branch guard, commitlint, secret scan) run before slower checks (lint-staged, audit, typecheck).
-  - **Graceful Degradation with Explicit Warning** — optional native binaries (`gitleaks`/`trufflehog`) fail closed in CI and warn clearly with install instructions locally if missing (or fail closed when strict security mode is enabled).
+- **Defence in depth**: hook, CI, server rule. Trade-off: every contributor must install gitleaks.
+- **Fail closed**: a missing scanner, a scan that errors, or a scan of zero commits is a failure. gitleaks exits 0 when its git call fails; the shipped files check for that.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** Root `.husky/`, `.commitlintrc.cjs`, `.lintstagedrc.json` (or `lint-staged` in `package.json`), and `.gitleaks.toml` (optional allowlist).
-  - **Monorepo (optional):** Single root `.husky/` orchestrating workspace-aware `lint-staged`, scoped `commitlint` (`scope-enum` matching workspace apps/packages), and root `pnpm audit`.
-- **Execution Mode:**
-  - **Greenfield:** Installs Husky v9+, `lint-staged`, `@commitlint/cli`, `@commitlint/config-conventional`, and configures `pre-commit`, `commit-msg`, and `pre-push` hooks.
-  - **Brownfield:** Audits existing `.husky/` (detects legacy Husky v8 `#!/usr/bin/env sh` + `_. "$(dirname -- "$0")/_/husky.sh"` boilerplate), `.git/hooks`, and existing commitlint/lint-staged configs; upgrades cleanly without clobbering custom team scripts.
+- **Standalone and monorepo:** one root `.husky/`. Non-JavaScript repositories: use the CI scripts only, or their own hook manager.
+- **Greenfield:** copy. **Brownfield:** merge into existing hooks line by line.
 
 ## Handoff Contract
 
-- **Consumes:** Package manager (`pnpm`/`npm`/`bun`), ESLint/Prettier scripts, protected branch names (`main`, `master`), and workspace scopes (optional).
-- **Produces:**
-  - `.husky/pre-commit` (secret scan on staged diff + `lint-staged`)
-  - `.husky/commit-msg` (`commitlint --edit "$1"`)
-  - `.husky/pre-push` (protected branch guard + `pnpm audit --audit-level=high` + fast typecheck/lint)
-  - `.commitlintrc.cjs` and `.lintstagedrc.json`
-  - `package.json` `"prepare": "husky"` script
-- **Next Recommended Skills:** `eslint-typescript-setup`, `prettier-formatting-setup`, `shellcheck-script-linting`, `ci-github-actions-pipeline`.
+- **Consumes:** `lint-staged` tools from `eslint-typescript-setup` and `prettier-formatting-setup`; optional `scripts/verify.d/30-typecheck.sh`.
+- **Produces:** `.husky/{pre-commit,commit-msg,pre-push}`, `.lintstagedrc.json`, `.commitlintrc.json`, `.gitleaks.toml`, `scripts/verify.d/05-secrets.sh`, `scripts/verify.d/06-commits.sh`.
+- **Next:** `github-actions-ci-cd`, `github-iac-governance`, `supply-chain-security`.
 
 ## Prerequisites & Latest-Version Check
 
-- Git repository initialized (`.git/` exists) and Node.js LTS.
-- Before installing, **verify latest stable versions** of `husky` (v9+), `lint-staged`, `@commitlint/cli`, `@commitlint/config-conventional`, and `gitleaks` (or `trufflehog`) via `npm view` / official release pages.
+```bash
+for p in husky lint-staged @commitlint/cli; do npm view "$p" version engines.node; done
+gitleaks version
+```
+
+Check `engines.node`: current lint-staged and commitlint need a recent Node 22 or later. gitleaks is installed by each contributor; the CI script falls back to a digest-pinned image.
 
 ## Inputs to Confirm
 
-1. **Secret scanner:** `gitleaks` (default, fast Go binary) or `trufflehog`? Fail closed if binary is missing locally, or warn locally + fail closed in CI?
-2. **Commit scopes:** Free-form Conventional Commits or strict `scope-enum` list (e.g., `api`, `web`, `infra`, `deps`, `docs`, `ci`)?
-3. **Protected branches:** Branches blocked from direct `pre-push` (default: `main`, `master`, `production`).
+1. Protected branches (default `main master production`, edit the list in `pre-push`).
+2. Allowed commit scopes, if any.
+3. Is gitleaks acceptable for all contributors? If not, record that secrets are caught only in CI.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Install Dev Dependencies & Initialize Husky v9+:**
+1. Install, then `npx husky init` (adds `"prepare": "husky"`):
    ```bash
    pnpm add -D husky lint-staged @commitlint/cli @commitlint/config-conventional
-   pnpm exec husky init
    ```
-   Verify `"prepare": "husky"` is present in `package.json` (in CI/Docker builds, skip via `HUSKY=0`).
-2. **Configure `.lintstagedrc.json`:**
-   ```json
-   {
-     "*.{ts,tsx,js,jsx,mjs,cjs}": ["eslint --fix --max-warnings=0", "prettier --write"],
-     "*.{json,md,yml,yaml,css,scss}": ["prettier --write"],
-     "*.sh": ["shellcheck -x"]
-   }
+2. Copy from `assets/`: [husky/](assets/husky) to `.husky/`, [lintstagedrc.json](assets/lintstagedrc.json) to `.lintstagedrc.json`, [commitlintrc.json](assets/commitlintrc.json) to `.commitlintrc.json`, [gitleaks.toml](assets/gitleaks.toml) to `.gitleaks.toml`, [verify.d/](assets/verify.d) to `scripts/verify.d/`. Remove lint-staged entries for tools the project does not have.
+3. Tell the CI owner: the checkout needs full history (`fetch-depth: 0`) and `origin/<base>`; `05-secrets.sh` refuses a shallow clone.
+4. Scan existing history now: `bash scripts/verify.d/05-secrets.sh`. A finding means **rotate the secret first**, then report. Never allowlist a real secret. Rewriting history needs approval and does not replace rotation.
+
+How `pre-push` works: it reads the **remote** refs Git sends on standard input, so `git push origin HEAD:main`, `x:refs/heads/main` and `:main` are all blocked. Only the first push to an empty remote may create a protected branch.
+
+Dependency audits are not in the hook: they need the network and block pushes for issues with no fix. They belong to `supply-chain-security`.
+
+### Brownfield Path
+
+1. Discover:
+   ```bash
+   git config --get core.hooksPath; ls -la .husky .git/hooks 2>/dev/null | grep -v sample
+   cat .husky/* 2>/dev/null; ls -a | grep -E 'lintstaged|commitlint|gitleaks|lefthook|pre-commit'
    ```
-   *(Include `*.sh` only when `shellcheck` is installed or enabled.)*
-3. **Configure `.commitlintrc.cjs`:**
-   - Extend `@commitlint/config-conventional`, enforce `header-max-length: 100`, `body-max-line-length: 100`, and optional `scope-enum` matching the repo's domains/apps.
-4. **Author Husky v9 Hooks (no legacy v8 header needed):**
-   - **`.husky/pre-commit`:**
-     ```sh
-     if command -v gitleaks >/dev/null 2>&1; then
-       gitleaks protect --staged --redact --verbose
-     else
-       echo "WARNING: gitleaks not installed; install via 'brew install gitleaks' for local secret scanning."
-     fi
-     pnpm exec lint-staged
-     ```
-   - **`.husky/commit-msg`:**
-     ```sh
-     pnpm exec commitlint --edit "$1"
-     ```
-   - **`.husky/pre-push`:**
-     ```sh
-     branch="$(git rev-parse --abbrev-ref HEAD)"
-     if [ "$branch" = "main" ] || [ "$branch" = "master" ] || [ "$branch" = "production" ]; then
-       echo "ERROR: Direct push to protected branch '$branch' is blocked. Open a PR instead."
-       exit 1
-     fi
-     pnpm audit --audit-level=high
-     pnpm run typecheck
-     ```
-5. **Ensure Executable Permissions:** `chmod +x .husky/pre-commit .husky/commit-msg .husky/pre-push`.
+   Another hook manager in use (lefthook, pre-commit)? Stop and ask; port the checks into it instead of adding Husky.
+2. Husky 8 files: remove the `. "$(dirname -- "$0")/_/husky.sh"` line, keep the team's own lines.
+3. Show the diff of each hook. **Stop for a yes** before removing or weakening any existing check.
+4. Existing findings: create a baseline only with the user's approval (`gitleaks git --report-path <file>`, then `--baseline-path`), after the real ones are rotated.
 
-### Path B: Brownfield
-
-1. **Read-Only Audit:** Inspect `.husky/`, `package.json` (`prepare`, `husky`, `lint-staged`), and `.commitlintrc.*`. Report legacy Husky v8 syntax or overly slow `pre-commit` hooks (e.g., running full test suites on every commit).
-2. **Incremental Upgrade:** Migrate to Husky v9 hook format, move heavy checks (`audit`, `typecheck`) to `pre-push`, add `gitleaks protect --staged`, and preserve existing custom hook lines.
+Daily use: a blocked commit is a result to act on. Never use `--no-verify`, `HUSKY=0` or an allowlist entry to get past it.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `.husky/pre-commit`, `.husky/commit-msg`, `.husky/pre-push`, `.commitlintrc.cjs`, `.lintstagedrc.json`, optional `.gitleaks.toml`, `package.json` (`prepare`).
-- **Environment contract:** `HUSKY=0` disables hook installation in CI/Docker builds (`HUSKY=0 pnpm install --frozen-lockfile`).
+The files in Produces plus the `prepare` script. `HUSKY=0` disables hooks; for CI install steps only. `06-commits.sh` checks `VERIFY_BASE_REF..HEAD`; without it, `origin/$GITHUB_BASE_REF`, then `origin/main`. An all-zero base (first push of a branch) checks the last commit.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Test commitlint against a valid and invalid message
-echo "feat(api): add health endpoint" | pnpm exec commitlint
-echo "bad commit msg" | pnpm exec commitlint && exit 1 || echo "Rejected invalid commit as expected"
-
-# Test lint-staged dry run / secret scanner availability
-pnpm exec lint-staged --help > /dev/null
-command -v gitleaks && gitleaks version || echo "gitleaks not installed locally"
-
-# Confirm Git core.hooksPath is set to .husky/_
-git config --get core.hooksPath
+bash <skill-dir>/scripts/test-hooks.sh     # blocks HEAD:main, missing gitleaks, a planted token and a bad message
+bash scripts/verify.d/05-secrets.sh
+bash scripts/verify.d/06-commits.sh
 ```
+
+`test-hooks.sh` works in temporary repositories and pushes nothing real. A `FAIL` for missing gitleaks means the scan itself is untested; report it so.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** Hooks silently do not execute after `git clone`.
-  - **Mitigation:** Ensure `"prepare": "husky"` is in root `package.json` and `pnpm install` has been run so `git config core.hooksPath` points to `.husky/_`.
-- **Failure Mode:** `pnpm install` fails inside Docker build because `.git` is absent.
-  - **Mitigation:** Set `ENV HUSKY=0` in `Dockerfile` or use `"prepare": "husky || true"`.
-- **Rollback:** Remove `.husky/` and restore `git config --unset core.hooksPath`, plus revert `package.json`, `.commitlintrc.cjs`, and `.lintstagedrc.json`.
+- **Hooks do not run after cloning:** install was not run, so `core.hooksPath` is unset.
+- **Production image build fails with `husky: not found`:** dev dependencies are omitted. Husky's docs suggest `"prepare": "husky || true"`. It also hides a real install failure, so `test-hooks.sh` is what proves hooks are active.
+- **`05-secrets.sh` says nothing was scanned:** the Docker engine cannot see the folder. Install gitleaks natively.
+- **Rollback:** remove only the owned files, delete the `prepare` key, then `git config --unset core.hooksPath`.

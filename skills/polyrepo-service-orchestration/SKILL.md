@@ -1,108 +1,113 @@
 ---
 name: polyrepo-service-orchestration
-description: >-
-  Orchestrate independent standalone service repositories into a cohesive local
-  dev environment, hardened self-hosted VPS (DigitalOcean/Hetzner/bare-metal),
-  or multi-service cloud stack with private networking, TLS edge, and env
-  contracts.
+description: "Use when running several service repositories together with Docker Compose: private networks, one TLS edge, deploy by image digest, migrations, smoke test and safe rollback."
+license: Apache-2.0
+metadata:
+  department: workspace-topologies
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
 # Polyrepo Service Orchestration
 
 ## Purpose & When to Use
 
-Use this skill when you have **independent, standalone service repositories** (e.g., `api-gateway`, `identity-service`, `core-api`, `worker`, `web-app`) and need to assemble them into a reproducible, secure multi-service deployment—either locally via Docker Compose or on a self-hosted VPS / multi-service cloud—without forcing everything into a monorepo.
+Assemble independently built services on one host (or locally from sibling checkouts) with Docker Compose. Use `kubernetes-deployment` for several hosts, `docker-compose-local-stack` for one repository's dependencies, `self-managed-vps-cloud` to prepare the host.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before creating orchestration manifests, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
 
-- **Default Architecture:** **Decoupled Polyrepo Microservices** behind a single **TLS Edge / Reverse Proxy** on an isolated private network.
-- **Primary Design Patterns:**
-  - **API Gateway / Edge Proxy** — single public ingress (`80/443`) terminating TLS (Caddy or Traefik) and forwarding only approved routes to private internal services.
-  - **Externalized Configuration (12-Factor)** — strict `.env.example` contracts + secret injection per environment; immutable container images promoted across dev/staging/prod.
-  - **Health Check & Readiness Gate** — standardized `/health/live` and `/health/ready` probes gating traffic and rolling restarts.
-  - **Sidecar / Shared Telemetry Pipeline** — centralized OTel Collector and log aggregation across independent containers.
+- **Single TLS edge** in front of a private network. Trade-off: one host is one failure domain.
+- **Build once, promote by digest**; **expand and contract** migrations, because code rolls back and data does not.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone Polyrepo (default):** A dedicated `platform-deploy` (or `infra-compose`) repository pins immutable container image digests/tags from each independent service repo and orchestrates networking, TLS, stateful backing services, and backups.
-  - **Monorepo (optional):** Same Compose/TLS/network contract placed at the workspace root (`deploy/compose/`), referencing local build contexts in dev and registry images in prod.
-- **Execution Mode:**
-  - **Greenfield:** Scaffolds `compose.base.yml`, `compose.dev.yml`, `compose.prod.yml`, `Caddyfile` (or Traefik config), `.env.example`, firewall/hardening checklist, and deploy/rollback scripts.
-  - **Brownfield:** Audits existing `docker-compose*.yml`, NGINX/Caddy configs, exposed ports, and env files; flags public DB/internal port leaks and migrates services onto a private network incrementally.
+- **Standalone (default):** a deploy repository holding these files. **Monorepo:** the same files in `deploy/compose/`.
+- **Greenfield:** copy the assets. **Brownfield:** move one service at a time behind the edge.
 
 ## Handoff Contract
 
-- **Consumes:** Service `Dockerfile`s or published OCI image references, per-service `.env.example` contracts, port/health mappings (from `engineering-manifest.json` or `docs/service-catalog.yaml`).
-- **Produces:**
-  - `compose.base.yml`, `compose.dev.yml`, `compose.prod.yml`
-  - `edge/Caddyfile` (or `edge/traefik.yml`) for automatic TLS & security headers
-  - `.env.example` (aggregated deployment contract)
-  - `scripts/deploy.sh` and `scripts/smoke-test.sh`
-- **Next Recommended Skills:** `docker-containerization`, `vps-cloud-hardening`, `ci-github-actions-pipeline`, `observability-otel-prometheus`, `engineering-docs-adr-runbooks`.
+- **Consumes:** images with a readiness `HEALTHCHECK` (`deployable-service-contract`), digests from CI, ports from the manifest.
+- **Produces:** `compose.{base,dev,prod}.yml`, `edge/Caddyfile`, `env/*.env.example`, `releases/*.env`, `scripts/deploy.sh`, `scripts/smoke-test.sh`.
+- **Next:** `self-managed-vps-cloud`, `backup-restore-disaster-recovery`, `prometheus-metrics-alerting`, `dns-domain-cutover`.
 
 ## Prerequisites & Latest-Version Check
 
-- Docker Engine + Docker Compose v2 (`docker compose version`).
-- Container registry access (GHCR, Docker Hub, ECR, DOCR) for immutable image pulls.
-- Before pinning base images (`caddy`, `traefik`, `mongo`, `postgres`, `redis`, `otel/opentelemetry-collector-contrib`), **check latest stable tags** via web search or Docker Hub/GHCR.
+- Docker Engine with Compose v2.24 or later (`env_file` with `required`), `jq`, `curl`.
+- Pin third-party images by digest: `docker buildx imagetools inspect caddy:<verify: latest stable>`.
+- `edge` in `engineering-manifest.json` must be empty or this stack. Never put a second proxy on 80/443.
 
 ## Inputs to Confirm
 
-1. **Services to orchestrate:** Names, image repos (or local paths), internal ports, and health endpoints.
-2. **Edge TLS proxy:** Caddy (default—zero-config Let's Encrypt) or Traefik?
-3. **Backing datastores:** Managed cloud DB/Redis (recommended for prod) or containerized on-host with encrypted off-host backups?
-4. **Target host(s):** Single hardened VPS (DigitalOcean/Hetzner/Ubuntu) or multi-host private VPC?
+1. Services, ports, readiness, and which call external APIs (those alone join `egress_net`).
+2. Domains and who controls DNS. 3. Managed or self-hosted database, and where backups go.
+4. Where secret files live on the host, and the user ID containers run as.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Define Network & Port Isolation (`compose.base.yml`):**
-   - Create two networks: `edge_net` (proxy ↔ gateway/web) and `internal_net` (`internal: true` for gateway ↔ APIs ↔ workers ↔ datastores).
-   - **Never** publish database, Redis, or internal API ports to `0.0.0.0` in production; bind only `80:80` and `443:443` on the TLS edge.
-2. **Standardize Service Contracts:**
-   - Every service container MUST define: `image: ${REGISTRY}/<svc>:${TAG}`, `restart: unless-stopped`, `healthcheck` hitting `/health/ready`, `deploy.resources.limits` (CPU/RAM), structured JSON logging with `max-size`/`max-file` rotation, and `env_file`.
-3. **Configure Automatic TLS Edge (`edge/Caddyfile`):**
-   - Route public domains (`app.example.com`, `api.example.com`) to internal container names (`web:3000`, `gateway:4000`).
-   - Add strict security headers (`Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy`) and request ID propagation.
-4. **Create Environment Overlays:**
-   - `compose.dev.yml`: mounts local sibling repos or dev targets, binds local debug ports on `127.0.0.1` only.
-   - `compose.prod.yml`: pins immutable tags/digests, enforces `read_only: true` where possible, sets `no-new-privileges: true`.
-5. **Add One-Shot Migration & Deploy Script (`scripts/deploy.sh`):**
-   - Pull target images → record current image tags for rollback → run DB migration container as one-shot job (`docker compose run --rm migrator`) → `docker compose up -d --remove-orphans` → run `scripts/smoke-test.sh` against `/health/ready` → auto-rollback on failure.
+1. Copy [assets/](assets). Replace the example services. Append [env.example](assets/env.example) to `.env.example`; rename [release.env.example](assets/release.env.example) to `releases/example.env`. Add `.env`, `env/*.env` and `.deploy/` to `.gitignore`.
+2. Networks: `edge_net` (edge and public services), `internal_net` (`internal: true`, no route out), `egress_net` (outbound only). A service on `internal_net` alone cannot call external APIs or chain RPCs.
+3. Firewall: Docker publishes ports through its own rules, so **`ufw` does not protect a published port**. Publish nothing except 80/443 on the edge; bind debugging ports to `127.0.0.1`; use a cloud firewall in front, or the `DOCKER-USER` chain if a published port must be filtered.
+4. Secrets: files in `SECRETS_DIR` (0700, outside the repository), read through `<NAME>_FILE`. Compose mounts them with host ownership, so they must be readable by the container user.
+5. CI writes `releases/<name>.env` with digests and `MIGRATION_KIND`: `none`, `expand` (old code still works) or `breaking`.
+6. Deploy. **Stop for a yes** with the target host, release file and migration kind, then the person sets the confirmation:
+   ```bash
+   CONFIRM_DEPLOY=<release-name> scripts/deploy.sh releases/<release-name>.env
+   ```
 
-### Path B: Brownfield
+`deploy.sh` refuses unpinned images, pulls, migrates, starts and waits for health, runs the smoke test, and records the release. On failure it returns to the previous release **only** when the schema still fits (`none`, `expand`). After a `breaking` migration, or a failed one, it stops with exit 3 for a person. Exit codes: 0 deployed, 1 refused, 2 rolled back, 3 needs a person.
 
-1. **Read-Only Audit:** Inspect existing Compose files, reverse proxy configs, open ports (`ss -tulpn`), and `.env` files. Report exposed internal/DB ports, missing healthchecks, `latest` mutable tags, and missing resource limits.
-2. **Non-Destructive Hardening:** Introduce `internal_net`, move internal services off host port bindings behind the TLS edge, pin explicit image tags, and validate with `docker compose config` before applying.
+### Brownfield Path
+
+1. Read-only audit:
+   ```bash
+   docker compose ls; docker ps --format '{{.Names}}\t{{.Image}}\t{{.Ports}}'
+   ss -tulpn; sudo iptables -S DOCKER-USER; sudo ufw status verbose
+   docker compose config --images | grep -v '@sha256:'
+   ```
+2. Report exposed database and internal ports first. Test from **another machine** (`nc -vz <host> 5432`).
+3. Take a verified backup before touching any stateful container. Never run `docker compose down -v`.
+4. Move one service per change: `docker compose config`, show the diff, **stop for a yes**, apply, smoke test. Expect a short restart; say so.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `compose.base.yml`, `compose.dev.yml`, `compose.prod.yml`, `edge/Caddyfile`, `.env.example`, `scripts/deploy.sh`, `scripts/smoke-test.sh`.
-- **Environment contract (`.env.example`):**
-  - `APP_DOMAIN`, `API_DOMAIN`, `ACME_EMAIL`
-  - `IMAGE_REGISTRY`, `<SERVICE>_IMAGE_TAG`
-  - Per-service secret references injected via host secret store or CI/CD (never committed).
+Files in Produces, plus `.deploy/` on the host. Variables: `APP_ENV`, `API_DOMAIN`, `ACME_EMAIL`, `SECRETS_DIR`, `IMAGE_REGISTRY`, `<SERVICE>_IMAGE_DIGEST`, `CADDY_IMAGE`, `MIGRATION_KIND`, `CONFIRM_DEPLOY`, `CONFIRM_BREAKING_MIGRATION`.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Validate merged Compose config without starting containers
-docker compose -f compose.base.yml -f compose.prod.yml config --quiet
-
-# Verify Caddyfile syntax
-docker run --rm -v "$PWD/edge/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
-
-# Post-deploy health smoke check
-curl -fsS "https://${API_DOMAIN}/health/ready"
+dc() { docker compose --env-file .env --env-file releases/<name>.env -f compose.base.yml -f compose.prod.yml "$@"; }
+dc config --quiet
+# every image pinned: exits 1 and lists the unpinned ones, or if compose prints no image at all
+images="$(dc --profile migrate config --images)" && [ -n "$images" ] && ! grep -v '@sha256:' <<<"$images"
+docker run --rm -e API_DOMAIN=a.example.com -e ACME_EMAIL=o@example.com \
+  -v "$PWD/edge/Caddyfile:/etc/caddy/Caddyfile:ro" "$CADDY_IMAGE" caddy validate --config /etc/caddy/Caddyfile
+RELEASE_FILE=releases/<name>.env scripts/smoke-test.sh   # after deploy
 ```
+
+Rehearse in staging: deploy a release whose service fails readiness and confirm exit 2 and the old release answering.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** Database or internal API accidentally exposed on public IP due to `ports: ["5432:5432"]`.
-  - **Mitigation:** Remove `ports` in `compose.prod.yml` (use `expose` only) and enforce host firewall (`ufw` allowing only `22` from allowlist + `80`/`443`).
-- **Failure Mode:** Migration fails or new image fails readiness probe during deploy.
-  - **Rollback:** Re-export previous `<SERVICE>_IMAGE_TAG` values from `.deploy-history` and run `docker compose -f compose.base.yml -f compose.prod.yml up -d`.
+- **`not healthy: svc=running/`:** the image has no `HEALTHCHECK`.
+- **`another deploy holds .deploy/lock`:** confirm nothing is running, then remove that directory.
+- **Certificate not issued:** DNS does not point here yet, or 80/443 is filtered.
+- **Rollback:** redeploy an earlier file from `.deploy/history/` with `MIGRATION_KIND=none`, only if its code fits the current schema. Keep old images; do not prune before the next good release. Data changes are undone only by restoring a backup.

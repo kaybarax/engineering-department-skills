@@ -1,117 +1,114 @@
 ---
 name: shared-utils-package
-description: >-
-  Scaffold or refactor a pure, tree-shakeable TypeScript utilities package
-  (dual ESM/CJS exports, subpath entrypoints, generated .d.ts types, Vitest
-  suite) usable either as a standalone published package or an internal
-  workspace library.
+description: "Use when creating or repairing a shared TypeScript utilities package: ESM and CommonJS exports, subpath imports, wrong or missing types for consumers, tsup to tsdown, tree-shaking."
+license: Apache-2.0
+metadata:
+  department: workspace-topologies
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
 # Shared Utils Package
 
 ## Purpose & When to Use
 
-Use this skill to create a clean, zero-domain-coupling TypeScript utility library (date/string/validation helpers, typed Result/Error envelopes, logging/formatting primitives, UI class-name helpers) with strict subpath exports, full `.d.ts` declarations, and unit tests.
+A small pure TypeScript library, standalone or in a workspace, with correct types for ESM and CommonJS consumers. No ORM models, business workflows, secrets or environment reads.
 
-> **Boundary Guardrail:** Never put service-specific ORM models, database repositories, business workflows, or runtime secrets into a shared utils package. Keep it pure, stateless, and framework-minimal.
+Create one only when at least two real consumers need the same code.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before scaffolding or modifying the package, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
 
-- **Default Architecture:** **Modular Pure Library Architecture** with explicit subpath entrypoints (`./common`, `./api`, `./ui`, `./testing`) and `"sideEffects": false` for aggressive tree-shaking.
-- **Primary Design Patterns:**
-  - **Facade / Barrel Subpaths** — expose curated public APIs per domain-neutral capability while hiding internal helper files.
-  - **Result / Discriminated Union Pattern** — type-safe error/value returns for fallible pure functions without throwing surprises across service boundaries.
-  - **Dependency Inversion (Peer Dependencies)** — keep optional runtime integrations (e.g., React, Tailwind merge, logger transports) isolated in dedicated subpaths with optional `peerDependencies` so Node APIs never pull in React.
+- **Facade per subpath**: `.`, `./common`, `./testing`; add `./api` or `./ui` only when needed, and keep `./ui` out of the root export. Trade-off: each subpath is public API.
+- **Result type** for expected failures. **Optional peer dependencies** for framework code, in its own subpath.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** Independent repository publishable to npm / GitHub Packages / private registry with semver versioning, `prepublishOnly` build gate, and standalone `tsconfig.json` + `eslint.config.*`.
-  - **Monorepo (optional):** Placed at `packages/utils` (e.g., `@<scope>/utils`), consumed via `workspace:*` by apps and built ahead of dependents via Turborepo `^build`.
-- **Execution Mode:**
-  - **Greenfield:** Scaffolds `package.json` with `exports` map, `tsup` or `vite` library build + `dts` generation, `vitest.config.ts`, `src/` subpaths, and starter unit tests.
-  - **Brownfield:** Audits existing shared utility folder for circular imports, missing `exports` map, leaked heavy dependencies, or missing `.d.ts` files; migrates incrementally while preserving existing import paths.
+- **Standalone (default):** own repository, published. **Monorepo:** `packages/utils`, consumed with `workspace:*`.
+- **Greenfield:** copy the template. **Brownfield:** keep every existing import path working.
 
 ## Handoff Contract
 
-- **Consumes:** Package name (`@<scope>/utils`), target runtimes (Node, Browser, Edge, React Native), and optional workspace `config-ts` / `config-eslint` presets.
-- **Produces:**
-  - `package.json` (`type: "module"`, dual ESM/CJS `exports` map, `"sideEffects": false`, `"files": ["dist/**"]`)
-  - Library build config (`tsup.config.ts` or `vite.config.ts` with `.d.ts` emission)
-  - `src/{index,common,api,testing}/index.ts` and colocated `*.test.ts` Vitest suites
-- **Next Recommended Skills:** `typescript-strict-config`, `eslint-typescript-setup`, `prettier-formatting-setup`, `testing-vitest-jest`.
+- **Consumes:** package name, target runtimes, who consumes it.
+- **Produces:** `package.json` exports, `tsdown.config.ts`, `vitest.config.ts`, `tsconfig.json`, `src/{index,common,testing}` with tests.
+- **Next:** `typescript-strict-config`, `eslint-typescript-setup`, `release-versioning-publishing`.
 
 ## Prerequisites & Latest-Version Check
 
-- Node.js LTS and `pnpm` (or repo package manager).
-- Before installing build/test tools, **verify latest stable versions** of `typescript`, `tsup` (or `vite` + `vite-plugin-dts`), `vitest`, and `@vitest/coverage-v8` via `npm view <pkg> version` or official docs.
+```bash
+for p in tsdown typescript vitest @arethetypeswrong/cli publint; do npm view "$p" name version engines.node; done
+```
+
+`tsup` states in its README that it is not actively maintained and points to `tsdown`. Keep a working `tsup` build in an existing project; use `tsdown` for new ones.
 
 ## Inputs to Confirm
 
-1. **Topology:** Standalone publishable npm/private package (default) or monorepo `packages/utils`?
-2. **Subpaths needed:** Which neutral subpaths are required now (e.g., `./common`, `./api`, `./ui`, `./logging`, `./testing`)?
-3. **Bundler preference:** `tsup` (fast zero-config ESM+CJS+DTS via esbuild) or `vite` + `vite-plugin-dts`?
+1. Are there CommonJS consumers? If not, ship ESM only: drop `cjs` and the `require` blocks.
+2. Subpaths needed now. 3. Registry and visibility, if published.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Initialize Package Manifest (`package.json`):**
-   - Set `"type": "module"`, `"sideEffects": false`, `"files": ["dist/**"]`.
-   - Define explicit `"exports"` with `types` **first** in every conditional block:
-     ```json
-     "exports": {
-       ".": {
-         "types": "./dist/index.d.ts",
-         "import": "./dist/index.js",
-         "require": "./dist/index.cjs"
-       },
-       "./common": {
-         "types": "./dist/common/index.d.ts",
-         "import": "./dist/common/index.js",
-         "require": "./dist/common/index.cjs"
-       }
-     }
-     ```
-   - Add scripts: `build`, `dev`, `test`, `test:coverage`, `typecheck`, `lint`, `clean`, `prepublishOnly`.
-2. **Configure Library Build (`tsup.config.ts` or `vite.config.ts`):**
-   - Emit both `esm` (`.js`) and `cjs` (`.cjs`), source maps, and `.d.ts` declarations per subpath entry.
-   - Mark all `dependencies` and `peerDependencies` as external so they are never bundled into `dist/`.
-3. **Scaffold Pure Subpath Modules (`src/`):**
-   - `src/common/`: pure helpers (Result type, retry/backoff, safe JSON parse, object/string guards).
-   - `src/api/`: standardized error envelope types, pagination cursor/offset helpers, correlation header constants.
-   - `src/testing/`: deterministic test factories and clock/UUID helpers (kept out of production bundles via separate subpath).
-4. **Configure Vitest (`vitest.config.ts`):**
-   - Set coverage thresholds (e.g., ≥ 80% lines/branches on pure utilities) and fast Node test environment.
-5. **Validate Package Exports:**
-   - Run `pnpm build`, `pnpm typecheck`, `pnpm test`, and optionally `npx --yes @arethetypeswrong/cli --pack` to catch ESM/CJS/type resolution bugs before consumers hit them.
+1. Copy [assets/](assets) into the package. Rename `@acme/utils`. Remove `"private": true` only when publishing is approved.
+2. Install the tools:
+   ```bash
+   pnpm add -D tsdown typescript vitest @vitest/coverage-v8 @arethetypeswrong/cli publint
+   ```
+3. `exports` rule: types are nested **inside** each condition, `import` to `.d.ts` and `require` to `.d.cts`. One shared `types` entry gives CommonJS consumers ESM types (`attw`: "Masquerading as ESM").
+4. One `entry` in `tsdown.config.ts` per subpath. Pass configuration as arguments; do not read the environment.
+5. **Stop for a yes** before any `npm publish`; the procedure is in `release-versioning-publishing`.
 
-### Path B: Brownfield
+### Brownfield Path
 
-1. **Read-Only Audit:** Inspect existing utility exports, consumers' import paths, bundle size, and any accidental imports of DB/ORM/framework internals.
-2. **Non-Destructive Refactor:** Add explicit `"exports"` map (preserving `.` root re-exports for backward compatibility), split heavy/UI helpers into dedicated subpaths, add `.d.ts` emission, and verify all consumer typechecks pass.
+1. Discover consumers and imports:
+   ```bash
+   git grep -nhoE "from ['\"]@<scope>/utils[^'\"]*['\"]" | sort | uniq -c
+   cat package.json | jq '{type,main,module,types,exports,sideEffects,dependencies,peerDependencies}'
+   npm pack --dry-run; npx attw --pack . --profile node16
+   ```
+2. Adding an `exports` map blocks every path it does not list. List all paths found in step 1 first.
+3. Set `"sideEffects": false` only after checking for polyfills, CSS imports and module-level registration.
+4. Change one thing, then build and type-check each consumer.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `package.json`, `tsconfig.json`, `tsup.config.ts` (or `vite.config.ts`), `vitest.config.ts`, `src/**`.
-- **Environment contract:** Pure utilities MUST NOT read `process.env` directly; accept configuration as explicit function parameters for testability and Edge/Browser compatibility.
+Inside the package folder: `package.json`, `tsconfig.json`, `tsdown.config.ts`, `vitest.config.ts`, `src/`. No environment variables.
 
 ## Verification & Smoke Tests
 
 ```bash
-pnpm run clean && pnpm run build
-pnpm run typecheck
-pnpm run test
-# Verify packed tarball contents and TypeScript export resolution
-pnpm pack --dry-run
+npm run build && npm run typecheck && npm run test:coverage && npm run check:package
 ```
+
+Then install the packed tarball in an empty folder and load it both ways:
+
+```bash
+d=$(mktemp -d) && npm pack --pack-destination "$d" && cd "$d" && npm init -y >/dev/null && npm i ./*.tgz
+node -e 'console.log(require("@acme/utils/common").ok(1))'
+node --input-type=module -e 'import { ok } from "@acme/utils/common"; console.log(ok(1))'
+```
+
+Vitest fails when it finds no tests. Coverage thresholds stay at 80%; do not lower them.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** TypeScript consumers fail to resolve subpath imports (`Cannot find module '@acme/utils/common'`).
-  - **Mitigation:** Ensure `"types"` is the **first** key in every `exports` entry and consumer `tsconfig.json` uses `"moduleResolution": "bundler"` or `"NodeNext"`.
-- **Failure Mode:** Server APIs crash because a browser/React helper was re-exported from the root `.` entrypoint.
-  - **Mitigation:** Isolate UI/browser helpers under `./ui` and avoid re-exporting them from root `src/index.ts`.
-- **Rollback:** Revert `package.json`, build config, and `src/` changes via Git (`git checkout -- .`) and rebuild `dist/`.
+- **`attw` reports NoResolution for `node10`:** expected with subpath exports; the template uses `--profile node16`.
+- **Server code pulls in React:** a UI helper was re-exported from the root.
+- **Rollback:** check `git status` in the package folder, then restore only the files this skill changed there. Published versions cannot be recalled; deprecate them after approval.

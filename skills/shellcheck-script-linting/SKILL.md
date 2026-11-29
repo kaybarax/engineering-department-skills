@@ -1,130 +1,98 @@
 ---
 name: shellcheck-script-linting
-description: >-
-  Add static analysis for Bash/POSIX shell scripts and CI automation using
-  ShellCheck (.shellcheckrc, local npm/pnpm scripts, pre-commit integration,
-  and GitHub Actions CI gates).
+description: "Use when a repository has Bash or sh scripts (deploy, backup, entrypoints, hooks) to lint, quote safely or make portable to macOS: adds ShellCheck locally and in CI."
+license: Apache-2.0
+metadata:
+  department: node-ts-code-quality
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns repository-hygiene
+  last-verified: "2026-11-29"
 ---
 
 # ShellCheck Script Linting
 
 ## Purpose & When to Use
 
-Use this skill whenever a repository contains shell scripts (`scripts/*.sh`, deploy/backup/migration scripts, Docker entrypoints, or Husky/CI helpers) and you want to prevent silent quoting bugs, word-splitting vulnerabilities, undefined variable expansions, and portability errors via **ShellCheck**.
+Static analysis for every shell script in a repository: unquoted variables, masked failures, portability. Any language stack.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before configuring ShellCheck or refactoring scripts, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
 
-- **Default Architecture:** **Defensive Automation & Fail-Fast Static Analysis** — treat operational scripts as production code subject to strict mode (`set -euo pipefail`) and automated static linting in both local dev and CI.
-- **Primary Design Patterns:**
-  - **Policy-as-Code (`.shellcheckrc`)** — centralized severity, external-source resolution, and optional strict checks applied uniformly across all scripts.
-  - **Container/Binary Portability Wrapper** — run native `shellcheck` when installed, with a deterministic Docker (`koalaman/shellcheck`) fallback for contributors without local installation.
+- **Policy as code**: one runner used by people, hooks and CI. Trade-off: a Docker fallback is slower than a native binary.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** Root `.shellcheckrc`, `scripts/` lint target, and CI workflow step inside the service repo.
-  - **Monorepo (optional):** Single root `.shellcheckrc` scanning root `scripts/**`, `infra/**/*.sh`, and workspace `apps/**/*.sh` / `packages/**/*.sh` (excluding `node_modules`, `dist`, `.git`).
-- **Execution Mode:**
-  - **Greenfield:** Creates `.shellcheckrc`, adds `lint:shell` script, wires optional `lint-staged` / CI step, and enforces Bash strict headers on all new scripts.
-  - **Brownfield:** Runs a read-only ShellCheck audit across all existing `*.sh` files, groups findings by severity (`error`, `warning`, `info`, `style`), fixes high-risk quoting/expansion bugs first, and uses scoped `# shellcheck disable=SCXXXX` comments with a justification only where genuinely required.
+- **Standalone and monorepo:** one root runner covering all scripts Git knows about, including extensionless files with a shell shebang.
+- **Greenfield:** fail from the first commit. **Brownfield:** fix errors first, then warnings, then info.
 
 ## Handoff Contract
 
-- **Consumes:** Existing `*.sh` scripts, `Dockerfile` entrypoints, `package.json` (if Node/TS repo), and CI workflow files.
-- **Produces:**
-  - `.shellcheckrc`
-  - `scripts/lint-shell.sh` (portable runner with native/Docker detection)
-  - `package.json` script `"lint:shell": "bash scripts/lint-shell.sh"` (for JS/TS repos)
-  - Optional GitHub Actions CI job snippet using `ludeeus/action-shellcheck` or native Ubuntu `shellcheck`
-- **Next Recommended Skills:** `husky-security-hooks`, `ci-github-actions-pipeline`, `docker-containerization`.
+- **Consumes:** tracked scripts.
+- **Produces:** `.shellcheckrc`, `scripts/lint-shell.sh`, `scripts/verify.d/20-shell.sh`.
+- **Next:** `husky-security-hooks`, `github-actions-ci-cd`.
 
 ## Prerequisites & Latest-Version Check
 
-- macOS (`brew install shellcheck`), Debian/Ubuntu (`apt-get install shellcheck`), or Docker (`koalaman/shellcheck:stable`).
-- Before pinning CI actions or Docker image tags, **verify the latest stable version** of ShellCheck (`shellcheck --version`, GitHub releases for `koalaman/shellcheck`) and `ludeeus/action-shellcheck` (or equivalent).
+`shellcheck --version`, or Docker. The runner pins ShellCheck v0.11.0 by digest; check newer releases at github.com/koalaman/shellcheck/releases.
 
 ## Inputs to Confirm
 
-1. **Minimum severity to fail CI:** `warning` (recommended default) or `style` (strictest)?
-2. **Script scope:** Root `scripts/` only, or all `*.sh` across the repo (including `infra/`, `db/`, Docker entrypoints)?
-3. **Hook/CI integration:** Wire into `lint-staged` + GitHub Actions CI immediately?
+1. Must scripts run on macOS system Bash 3.2? If yes: no `mapfile`, associative arrays, `${x,,}` or `wait -n`.
+2. Minimum severity. Default `info`: the unquoted-variable finding (SC2086) is info, so `warning` hides it.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Create `.shellcheckrc` at Repo Root:**
-   ```ini
-   # Follow sourced files relative to script location
-   external-sources=true
-   source-path=SCRIPTDIR
+1. Copy [assets/shellcheckrc](assets/shellcheckrc) to `.shellcheckrc`, [assets/lint-shell.sh](assets/lint-shell.sh) to `scripts/`, [assets/verify.d/20-shell.sh](assets/verify.d/20-shell.sh) to `scripts/verify.d/`. If skills are installed in the project, copy the two installed-skills scripts (`repository-hygiene` step 2).
+2. If `.lintstagedrc.json` exists, add `"*.sh": "shellcheck -x -S info"`, keeping other entries.
+3. Scripts start with `#!/usr/bin/env bash` and `set -euo pipefail`. Sourced libraries need a shebang or `# shellcheck shell=bash`.
 
-   # Fail on warnings and errors (tighten to 'style' if desired)
-   severity=warning
+`severity` is **not** a valid `.shellcheckrc` key: ShellCheck 0.11.0 ignores it silently. Severity is set with `-S`.
 
-   # Opt-in high-value checks
-   enable=require-variable-braces,quote-safe-variables
-   ```
-2. **Create Portable Runner (`scripts/lint-shell.sh`):**
+### Brownfield Path
+
+1. If this skill was installed earlier, delete its old `scripts/verify.d/40-shell.sh` (renumbered to match the contract). Baseline, without edits:
    ```bash
-   #!/usr/bin/env bash
-   set -euo pipefail
-
-   mapfile -t scripts < <(
-     find . -type f -name '*.sh' \
-       -not -path './node_modules/*' \
-       -not -path './.git/*' \
-       -not -path './dist/*' \
-       -not -path './build/*' \
-       -not -path './.next/*' | sort
-   )
-
-   if [[ ${#scripts[@]} -eq 0 ]]; then
-     echo "No shell scripts found."
-     exit 0
-   fi
-
-   if command -v shellcheck >/dev/null 2>&1; then
-     shellcheck -x "${scripts[@]}"
-   elif command -v docker >/dev/null 2>&1; then
-     docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:stable -x "${scripts[@]}"
-   else
-     echo "ERROR: shellcheck not found. Install via 'brew install shellcheck' or 'apt-get install shellcheck'."
-     exit 1
-   fi
+   git ls-files -z '*.sh' | xargs -0 shellcheck -x -f json1 > /tmp/sc-before.json; echo "exit $?"
+   jq -r '.comments[] | "\(.level) SC\(.code)"' /tmp/sc-before.json | sort | uniq -c | sort -rn
    ```
-   *(Note: on macOS default Bash 3.2, use a `while IFS= read -r` loop instead of `mapfile` for full macOS/Linux portability.)*
-3. **Make Executable & Wire Scripts:**
-   - `chmod +x scripts/lint-shell.sh`
-   - Add `"lint:shell": "bash scripts/lint-shell.sh"` to `package.json` (if present).
-   - Optionally add `"*.sh": ["shellcheck -x"]` to `.lintstagedrc.json` and a `shellcheck` job in CI.
-
-### Path B: Brownfield
-
-1. **Read-Only Audit:** Run `shellcheck -x` across discovered `*.sh` files and summarize findings by rule code (`SC2086` unquoted vars, `SC2155` masked return values, `SC2046` unquoted command substitution).
-2. **Prioritized Remediation:** Fix `error` and `warning` findings first (especially in deploy/DB/migration scripts). Avoid blanket global disables in `.shellcheckrc`; use inline `# shellcheck disable=SCXXXX -- <reason>` only when intentional.
+2. Fix by severity. Adding quotes or `set -e` changes behaviour: scripts may rely on word splitting. Run each changed script, or its dry-run mode, before and after.
+3. **Stop for a yes** before editing deploy, backup, restore or migration scripts.
+4. Disable inline only, with a reason: `# shellcheck disable=SC2086 # flags must split`. No global disables.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `.shellcheckrc`, `scripts/lint-shell.sh`, optional `package.json` (`lint:shell`), optional CI job step.
-- **Environment contract:** None.
+`.shellcheckrc`, `scripts/lint-shell.sh`, `scripts/verify.d/20-shell.sh`. `SHELLCHECK_SEVERITY` overrides the level (`error`, `warning`, `info`, `style`); CI must not lower it.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Lint the runner itself and all repository shell scripts
-bash scripts/lint-shell.sh
-
-# Confirm non-zero exit on an intentional quoting bug
-printf '#!/usr/bin/env bash\necho $UNQUOTED_VAR\n' | shellcheck -s bash - && exit 1 || echo "ShellCheck caught unquoted variable"
+bash scripts/verify.d/20-shell.sh
+/bin/bash -n scripts/lint-shell.sh          # parses on the system Bash
+# the runner must report an unquoted variable: exits 1 if it is missing, crashes or stays silent
+( f=scripts/canary-$$.sh; trap 'rm -f "$f"' EXIT; printf '#!/usr/bin/env bash\nls $1\n' > "$f"
+  out="$(bash scripts/lint-shell.sh 2>&1)"; grep "In $f line 2" <<<"$out" && grep 'SC2086' <<<"$out" )
 ```
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** `mapfile: command not found` on macOS default `/bin/bash` (Bash 3.2).
-  - **Mitigation:** Use a POSIX/Bash-3.2-safe `while IFS= read -r file; do scripts+=("$file"); done < <(...)` loop in `scripts/lint-shell.sh`.
-- **Failure Mode:** `SC1091: Not following sourced file` on dynamic paths.
-  - **Mitigation:** Enable `external-sources=true` + `source-path=SCRIPTDIR` in `.shellcheckrc` and pass `-x`, or add an explicit `# shellcheck source=path/to/lib.sh` directive.
-- **Rollback:** Remove `.shellcheckrc`, `scripts/lint-shell.sh`, and the `lint:shell` entry from `package.json` / CI.
+- **SC1091 not following:** add `# shellcheck source=path/to/lib.sh`.
+- **`mapfile: command not found`:** Bash 3.2; use a `while IFS= read -r -d ''` loop as the runner does.
+- **Zero scripts:** the runner fails on purpose; remove the check if the project has none.
+- **Rollback:** remove the owned files and the lint-staged entry.

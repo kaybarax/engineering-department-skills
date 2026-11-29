@@ -1,100 +1,130 @@
 ---
 name: typescript-strict-config
-description: >-
-  Configure strict, modern TypeScript (tsconfig.json) presets for Node.js,
-  Bun, NestJS, React, Next.js, React Native, and reusable libraries with safe
-  incremental brownfield adoption.
+description: "Use when creating or fixing tsconfig.json: strict mode, module resolution errors, NestJS decorators, Bun types, library builds, TypeScript 6/7 upgrades, or turning strictness on gradually."
+license: Apache-2.0
+metadata:
+  department: node-ts-code-quality
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
 # TypeScript Strict Config
 
 ## Purpose & When to Use
 
-Use this skill to establish strict, predictable TypeScript compilation and type-checking across standalone services or monorepo workspaces—catching nullability bugs, unchecked indexed access, module-resolution mismatches, and unsafe implicit `any` before runtime.
+Strict `tsconfig` presets for Node, Bun, NestJS, React/Next.js and libraries, plus a gradual path for existing code.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before authoring or modifying `tsconfig*.json`, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
 
-- **Default Architecture:** **Base + Runtime Preset Inheritance** — one strict base configuration extended by runtime-specific presets (`node`, `bun`, `nestjs`, `react`, `nextjs`, `react-native`, `library`) so compiler guarantees never drift.
-- **Primary Design Patterns:**
-  - **Template Method / Config Inheritance (`extends`)** — centralizes strictness invariants (`strict: true`, `noUncheckedIndexedAccess`, `isolatedModules`) while letting each runtime override only `module`, `moduleResolution`, `jsx`, and `types`.
-  - **Fail-Fast Type Gate** — dedicated `typecheck` (`tsc --noEmit`) script separated from bundler builds so type errors block CI even when transpilers (esbuild/SWC/Bun) strip types without checking.
+- **Config inheritance**: one strict base, small runtime presets. Trade-off: a base change affects every package.
+- **Type gate separate from the bundler**: bundlers strip types without checking them.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** Root `tsconfig.json` (plus optional `tsconfig.build.json` excluding tests for emitting `dist/`).
-  - **Monorepo (optional):** Shared internal preset package (`packages/config-ts/` containing `base.json`, `node.json`, `bun.json`, `nestjs.json`, `react.json`, `nextjs.json`, `react-native.json`, `library.json`) extended by each workspace via `"extends": "@<scope>/config-ts/<preset>.json"`.
-- **Execution Mode:**
-  - **Greenfield:** Enables full strict mode (`strict: true`, `noUncheckedIndexedAccess: true`, `noFallthroughCasesInSwitch: true`, `verbatimModuleSyntax: true`) from commit 1.
-  - **Brownfield:** Audits existing `tsconfig*.json` and runs `tsc --noEmit` to count current errors; enables strict flags incrementally (one flag per PR or per-folder `tsconfig.strict.json`) so existing builds stay green.
+- **Standalone (default):** copy `base.json` and one preset (`node-cjs.json` also needs `node.json`) to `config/ts/`; root `tsconfig.json` extends the preset. **Monorepo:** put them in `packages/config-ts` and extend `@<scope>/config-ts/<preset>.json`.
+- **Greenfield:** everything strict from the first commit. **Brownfield:** one flag per change.
 
 ## Handoff Contract
 
-- **Consumes:** Target runtime(s) (Node ESM/CJS, Bun, NestJS decorators, React/Vite, Next.js, React Native, npm library) and `package.json` `"type"` field.
-- **Produces:**
-  - `tsconfig.json` (and optional `tsconfig.build.json`) or `packages/config-ts/*.json` in monorepo mode
-  - `package.json` `"typecheck": "tsc --noEmit"` script
-- **Next Recommended Skills:** `eslint-typescript-setup`, `shared-utils-package`, `turborepo-monorepo-bootstrap`, `ci-github-actions-pipeline`.
+- **Consumes:** runtime, `"type"` in `package.json`.
+- **Produces:** `tsconfig.json`, optional `tsconfig.build.json`, `scripts/verify.d/30-typecheck.sh`, `typecheck` script.
+- **Next:** `eslint-typescript-setup`, `shared-utils-package`, `turborepo-monorepo-bootstrap`.
 
 ## Prerequisites & Latest-Version Check
 
-- Node.js LTS or Bun.
-- Before configuring `tsconfig.json`, **verify the latest stable TypeScript version** (`npm view typescript version`) and any new compiler flags or deprecations (e.g., `ignoreDeprecations`, `erasableSyntaxOnly` in TS 5.8+, `moduleResolution: "bundler"` vs. `"NodeNext"`).
+```bash
+npm view typescript version; npm view typescript-eslint peerDependencies.typescript
+```
+
+If the project lints with `typescript-eslint`, stay inside its peer range (`<6.1.0` on 2026-11-29). All presets here compiled clean with 6.0.3 and 7.0.2.
 
 ## Inputs to Confirm
 
-1. **Topology:** Standalone repo (`tsconfig.json`) or monorepo preset package (`packages/config-ts`)?
-2. **Target runtime(s):** Node.js (`NodeNext`), Bun (`bundler`), NestJS (`emitDecoratorMetadata: true`), Next.js, React/Vite, React Native, or dual-format library?
-3. **Brownfield strictness:** Full strict immediately or staged ratchet (`noImplicitAny` → `strictNullChecks` → `noUncheckedIndexedAccess`)?
+1. Runtime, and for Node or NestJS: ES modules or CommonJS (`"type"` decides under `NodeNext`)?
+2. Existing project: which strict flags now, which later?
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Install TypeScript & Runtime Types:**
-   ```bash
-   pnpm add -D typescript @types/node
+1. Install `typescript` and the runtime types. The base sets `"types": []`, so every ambient type package must be installed **and** listed:
+
+   | Preset | Install | Notes |
+   |---|---|---|
+   | [node.json](assets/node.json) | `@types/node` | `"type": "module"`; `NodeNext`; relative imports need `.js` |
+   | [node-cjs.json](assets/node-cjs.json) + node.json | `@types/node` | no `"type"`, or `"type": "commonjs"`; `verbatimModuleSyntax` **off** |
+   | [bun.json](assets/bun.json) | `@types/bun` | `.ts` extensions allowed, no emit |
+   | [nestjs.json](assets/nestjs.json) | `@types/node` | decorators on, `verbatimModuleSyntax` **off** |
+   | [react.json](assets/react.json) | `@types/react`, `@types/react-dom` | Vite; Next.js: see below |
+   | [library.json](assets/library.json) | none | declarations on |
+
+2. Root `tsconfig.json`:
+   ```json
+   { "extends": "./config/ts/node.json", "include": ["src", "test", "*.config.ts"], "compilerOptions": { "noEmit": true } }
    ```
-2. **Establish Strict Base Options:**
-   - Core strictness: `"strict": true`, `"noUncheckedIndexedAccess": true`, `"noFallthroughCasesInSwitch": true`, `"noUnusedLocals": true`, `"noUnusedParameters": true`, `"forceConsistentCasingInFileNames": true`, `"isolatedModules": true`, `"skipLibCheck": true`, `"resolveJsonModule": true`.
-   - Set `"target": "ES2022"` (or `"ESNext"` for Bun) and `"incremental": true` (add `*.tsbuildinfo` to `.gitignore`).
-3. **Apply Runtime-Specific Preset Overrides:**
-   - **Node.js (ESM/Modern):** `"module": "NodeNext"`, `"moduleResolution": "NodeNext"`, `"lib": ["ES2022"]`, `"outDir": "dist"`.
-   - **Bun / Elysia:** `"target": "ESNext"`, `"module": "ESNext"`, `"moduleResolution": "bundler"`, `"allowImportingTsExtensions": true`, `"noEmit": true`, `"types": ["bun"]`.
-   - **NestJS:** `"module": "CommonJS"` (or `"NodeNext"` if ESM-configured), `"emitDecoratorMetadata": true`, `"experimentalDecorators": true`, `"strictPropertyInitialization": false` (only if DTO/entity decorators require it—keep `strict: true`, `strictNullChecks: true`, and `noImplicitAny: true` enabled).
-   - **React / Vite / Next.js:** `"module": "ESNext"`, `"moduleResolution": "bundler"`, `"jsx": "react-jsx"` (or `"preserve"` for Next.js), `"lib": ["ES2022", "DOM", "DOM.Iterable"]`, `"noEmit": true`.
-   - **Library:** `"declaration": true`, `"declarationMap": true`, `"sourceMap": true`.
-4. **Add `tsconfig.build.json` (when emitting `dist/`):**
-   - Extends `./tsconfig.json`, sets `"noEmit": false`, and excludes `**/*.test.ts`, `**/*.spec.ts`, `test/**`, `__tests__/**`.
-5. **Add `typecheck` Script:**
-   - `"typecheck": "tsc --noEmit"` in `package.json`.
+   Every folder with TypeScript must be included, tests too: files outside are not type-checked, and tools that match files against `include` may not apply the decorator options to them. Browser tests (`e2e/`) need DOM types; give them their own `tsconfig.json` and check it in the same script.
+3. When `tsc` emits, also copy [tsconfig.build.json](assets/tsconfig.build.json).
+4. Add `"typecheck": "tsc --noEmit"` if missing and copy [verify.d/30-typecheck.sh](assets/verify.d/30-typecheck.sh) to `scripts/verify.d/`.
 
-### Path B: Brownfield
+**CommonJS Node packages.** Under `node.json` every `import` and `export` in a CommonJS file fails (TS1295, TS1287), because `verbatimModuleSyntax` forbids rewriting them to `require`. Use `node-cjs.json`; keep the package's `"type"` unless the user approves a move to ES modules. Only files named `.mts` stay ES modules there.
 
-1. **Read-Only Audit:** Inspect existing `tsconfig*.json`, check for `"strict": false`, deprecated `moduleResolution: "node"`, or missing `typecheck` script. Run `pnpm exec tsc --noEmit` to establish baseline error count.
-2. **Staged Strictness Ratchet:** Enable flags one by one in dedicated PRs (`noImplicitAny` → `strictNullChecks` → `strict: true` → `noUncheckedIndexedAccess`) without breaking existing production builds.
+**NestJS.** `verbatimModuleSyntax` with CommonJS output makes every `import` a compile error (TS1295), and it would forbid the import elision decorators rely on. The preset switches it off and works for both `"type": "module"` and CommonJS packages. Never write `import type` for an injected class.
+
+**Next.js and Expo** generate and rewrite their own `tsconfig.json`. Keep theirs and add only `strict`, `noUncheckedIndexedAccess` and `noImplicitOverride`.
+
+Unused variables are reported by ESLint only.
+
+### Brownfield Path
+
+1. Discover and take a baseline:
+   ```bash
+   git ls-files '*tsconfig*.json'; npx tsc --showConfig
+   npx tsc --noEmit --pretty false > /tmp/tsc-before.txt; grep -c 'error TS' /tmp/tsc-before.txt
+   grep -oE 'TS[0-9]+' /tmp/tsc-before.txt | sort | uniq -c | sort -rn
+   ```
+2. Turn on one flag at a time: `noImplicitAny`, `strictNullChecks`, rest of `strict`, `noUncheckedIndexedAccess`.
+3. Fix by correcting types. No `any`, `!`, `@ts-ignore` or `skipLibCheck` changes just to lower the count; list every `@ts-expect-error` with its reason in the report.
+4. **Stop for a yes** before changing `module`, `moduleResolution`, `target` or `verbatimModuleSyntax`: these change emitted code.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `tsconfig.json`, optional `tsconfig.build.json` (or `packages/config-ts/*.json`), `.gitignore` (`*.tsbuildinfo`), `package.json` (`typecheck` script).
-- **Environment contract:** None.
+`tsconfig.json`, `tsconfig.build.json`, `config/ts/` (or `packages/config-ts/`), `scripts/verify.d/30-typecheck.sh`, `typecheck` script. No environment variables.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Print resolved compiler options to verify extends chain
-pnpm exec tsc --showConfig | head -n 45
-
-# Run strict typecheck
-pnpm run typecheck
+npx tsc --showConfig | jq -e '.compilerOptions | .strict and .noUncheckedIndexedAccess'
+bash scripts/verify.d/30-typecheck.sh
+# the gate must report this exact error; exits 1 if tsc is missing, broken or does not see the file
+( f=src/canary-$$.ts; trap 'rm -f "$f"' EXIT; echo 'export const s: string = [""][0];' > "$f"
+  node_modules/.bin/tsc --noEmit --pretty false | grep "^$f.*TS2322" )
 ```
+
+If `tsc` emits, also run the built entry point; a type check does not prove imports resolve at run time.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** `moduleResolution: "bundler"` breaks Node.js runtime imports because `.js` extensions were omitted in ESM output.
-  - **Mitigation:** Use `"module": "NodeNext"` + `"moduleResolution": "NodeNext"` for unbundled Node ESM services, or bundle with `tsup`/`esbuild`.
-- **Failure Mode:** NestJS dependency injection fails at runtime with `Cannot read properties of undefined`.
-  - **Mitigation:** Verify `"emitDecoratorMetadata": true` and `"experimentalDecorators": true` are set and never use `import type` for injected NestJS service classes.
-- **Rollback:** Restore prior `tsconfig*.json` via `git checkout -- tsconfig*.json` and re-run `pnpm run typecheck`.
+- **`Cannot find type definition file for 'bun'`:** `@types/bun` is not installed.
+- **TS1287 or TS1295 (`export`/`import` in a CommonJS module):** CommonJS package on the `node` preset; use `node-cjs`.
+- **`FAIL: tsconfig.json selects no project files`:** a solution file (`"files": []` with `references`); point the script at each project, or use `tsc -b`.
+- **`Cannot find name 'process'`:** `types` is `[]`; use the `node` preset.
+- **Node cannot find a module at run time:** `bundler` resolution used for unbundled code. Use `NodeNext`.
+- **`Cannot read properties of undefined` in NestJS:** decorator metadata is off or a type-only import was used for an injected class.
+- **Rollback:** restore only the files listed above and re-run the type check.

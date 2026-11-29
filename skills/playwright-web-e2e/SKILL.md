@@ -1,113 +1,120 @@
 ---
 name: playwright-web-e2e
-description: >-
-  Set up Playwright end-to-end (E2E) web testing with Page Object Models,
-  authenticated storageState fixtures, trace/video/screenshot artifacts on
-  failure, post-deploy smoke suites, and a reproducible Dockerized runner.
+description: "Use when a web app needs browser end-to-end tests, a post-deploy smoke test, sign-in reuse in tests, or when existing Playwright or Cypress tests are slow, brittle or failing in CI."
+license: Apache-2.0
+metadata:
+  department: qa-testing-cicd
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns jest-unit-integration-testing
+  last-verified: "2026-11-29"
 ---
 
-# Playwright Web End-to-End (E2E) Testing
+# Playwright Web End-to-End Testing
 
 ## Purpose & When to Use
 
-Use this skill to build a fast, flake-resistant **Playwright E2E test suite** for any web application (Next.js, Angular, React/Vite, Remix, SvelteKit), including Page Object Models, reusable authentication fixtures, CI sharding with trace/screenshot artifacts, post-deploy smoke specs, and a deterministic `Dockerfile.playwright` runner.
+Test the few journeys a user cannot do without (sign in, main task, payment, sign out) in a real browser, plus a read-only smoke suite for deployed environments. Logic belongs in unit tests; service shapes in `contract-testing`; WCAG checks in `accessibility-testing`; unstable tests in `flaky-test-management`.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before creating or refactoring E2E test suites, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
 
-- **Default Architecture:** **Layered Test Automation Architecture (Specs → Page Objects / Fixtures → Playwright Browser Drivers)** — test specifications express user journeys in domain terms, while Page Object Models encapsulate resilient accessibility-first locators (`getByRole`, `getByLabel`, `getByTestId`) so UI refactors never ripple across dozens of spec files.
-- **Primary Design Patterns:**
-  - **Page Object Model (POM)** — isolates DOM selectors and multi-step UI interactions behind typed methods.
-  - **Fixture & Dependency Injection (`test.extend`)** — shares pre-authenticated `storageState`, seeded test data, and API clients across tests without redundant UI login flows.
-  - **Hermetic Test Isolation** — each test creates its own unique data (or runs against isolated state) and uses Playwright auto-waiting assertions (`await expect(locator).toBeVisible()`) instead of brittle `waitForTimeout()`.
+- **Layers: specs → page objects/fixtures → browser.** Page objects hold locators and actions; specs hold assertions.
+- **Fixtures (`test.extend`)** supply signed-in state, seeded data and API clients.
+- **Hermetic tests.** Each test creates its own data and runs alone or in any order. Trade-off: more setup code, far fewer order-dependent failures.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** `e2e/` (or `tests/e2e/`), `playwright.config.ts`, `Dockerfile.playwright`, and `test:e2e` / `test:e2e:smoke` scripts in `package.json`.
-  - **Monorepo (optional):** App-scoped `apps/web/e2e/` + `apps/web/playwright.config.ts` wired into root `turbo.json` (`test:e2e`) and root/app `Dockerfile.playwright`.
-- **Execution Mode:**
-  - **Greenfield:** Installs `@playwright/test`, generates `playwright.config.ts` (multi-browser projects, `trace: 'on-first-retry'`, `webServer` hook), Page Objects, auth setup project, `deploy-smoke.spec.ts`, and `Dockerfile.playwright`.
-  - **Brownfield:** Audits existing Cypress/Playwright/Selenium specs, flags hardcoded sleeps (`waitForTimeout`), fragile CSS/XPath selectors, or missing trace artifacts, and adds/migrates critical-path specs incrementally without breaking existing CI.
+- **Standalone (default):** `playwright.config.ts` and `e2e/` at the root. **Monorepo:** inside the web app's package.
+- **Greenfield:** full path below. **Brownfield:** smoke suite and gates first, then migrate one journey at a time.
 
 ## Handoff Contract
 
-- **Consumes:** Web app `BASE_URL` (local dev or preview/prod URL), health endpoint (`/api/health`), and test user seed credentials (if auth is enabled).
-- **Produces:**
-  - `playwright.config.ts` (retries in CI, HTML + JUnit reporters, `trace: 'on-first-retry'`, `screenshot: 'only-on-failure'`)
-  - `e2e/pages/*.page.ts` (Page Object Models) & `e2e/fixtures/auth.setup.ts`
-  - `e2e/deploy-smoke.spec.ts` (fast read-only/synthetic post-deploy smoke suite) & core journey specs
-  - `Dockerfile.playwright` (pinned official `mcr.microsoft.com/playwright` image matching installed `@playwright/test` version)
-- **Next Recommended Skills:** `jest-unit-integration-testing`, `github-actions-ci-cd`, `load-performance-testing`.
+- **Consumes:** a start command, `/health/ready`, test user, `scripts/check-tests.mjs` and `scripts/test-integrity.mjs` from `jest-unit-integration-testing`.
+- **Produces:** `playwright.config.ts`, `e2e/**`, optional `Dockerfile.playwright`, `scripts/verify.d/75-e2e.sh`, `reports/e2e.xml`.
+- **Next Recommended Skills:** `github-actions-ci-cd`, `accessibility-testing`, `flaky-test-management`.
 
 ## Prerequisites & Latest-Version Check
 
-- Node.js LTS and package manager (`pnpm`/`npm`/`bun`).
-- Before scaffolding, **verify latest stable version** of `@playwright/test` on npm and pin `Dockerfile.playwright` to the **exact matching** `mcr.microsoft.com/playwright:v<X.Y.Z>-noble` (or `jammy`) image tag.
+- Node 22, 24 or 26 (Playwright no longer tests Node 20). `npm view @playwright/test version`; checked 2026-11-29: 1.65.1, image `v1.65.1-noble`.
+- `failOnFlakyTests` needs Playwright 1.52+.
 
 ## Inputs to Confirm
 
-1. **Browsers & viewports:** Chromium-only in PR CI + Firefox/WebKit nightly (recommended for speed), or full matrix on every PR?
-2. **Target mode:** Start local `webServer` automatically in CI, run against Docker Compose stack, and/or run `deploy-smoke.spec.ts` against deployed preview URLs?
-3. **Authentication flow:** Public app, cookie/JWT login (`storageState` reuse), or Web3/OAuth mock?
+1. Journeys that must work, from the acceptance criteria. Write them down before the specs.
+2. Browsers: Chromium on every pull request; others nightly or on every run.
+3. Target: local server started by the config (default), Compose stack, or a deployed URL. **Only `@smoke` tests run against a shared or production URL**; anything that writes data needs a yes naming that URL.
+4. Sign-in method; for an external target a dedicated test user. Never a real person's account.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Install Playwright & Browsers:**
+1. Install `@playwright/test` as an exact dev dependency and its browser: `npx --no-install playwright install chromium`.
+2. Copy [playwright.config.ts](assets/playwright.config.ts). Keep `forbidOnly: true` and `failOnFlakyTests: true`: one retry collects a trace, but a test that needed the retry still fails.
+3. Copy [deploy-smoke.e2e.ts](assets/e2e/deploy-smoke.e2e.ts) to `e2e/` and replace the heading placeholder.
+4. Sign-in: copy [auth.setup.ts](assets/e2e/auth.setup.ts) and [sign-in.page.ts](assets/e2e/pages/sign-in.page.ts), adapt the labels, and add `playwright/.auth/` to `.gitignore` (it holds live cookies). The config then signs in through `/login` and `/api/v1/auth/*` (`identity-provider-auth-contract`) and gives a local run a throwaway user: it passes `E2E_TEST_USER_EMAIL` and `E2E_TEST_USER_PASSWORD` to the start command, whose local test identity provider (refusing any `APP_ENV` but `local`/`test`) must accept exactly that user. No CI secret is needed. If tests change server-side state, use one account per worker.
+5. Write each journey test-first. Locator order: `getByRole`, `getByLabel`, `getByText`, then `getByTestId`. No CSS or XPath. Always `await expect(locator)...`; never `waitForTimeout`.
+6. Copy the gates if missing (`jest-unit-integration-testing` steps 3 and 4) and [75-e2e.sh](assets/verify.d/75-e2e.sh) to `scripts/verify.d/`. Ignore `reports/`, `test-results/`, `playwright-report/`.
+7. Record the count: `node scripts/check-tests.mjs --suite e2e --junit reports/e2e.xml --write`, then commit `quality-baseline.json`.
+8. Optional: [Dockerfile.playwright](assets/Dockerfile.playwright) (npm; change the install lines for another package manager). It runs as `pwuser`, so Chromium keeps its sandbox. Build command is in its header.
+
+### Brownfield Path
+
+1. **Discover (read-only):**
    ```bash
-   pnpm add -D @playwright/test
-   pnpm exec playwright install --with-deps chromium
+   git ls-files | grep -iE 'playwright|cypress|selenium|webdriver|e2e' | head -50
+   git grep -nE 'waitForTimeout|cy\.wait\([0-9]|\.(only|skip|fixme)\(|xpath=|retries' -- '*.ts' '*.js'
+   node -p "require('@playwright/test/package.json').version"; grep -rn 'mcr.microsoft.com/playwright' --include='*ockerfile*' --include='*.yml' .
    ```
-2. **Configure `playwright.config.ts`:**
-   - Set `baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3000'`.
-   - Set `forbidOnly: !!process.env.CI`, `retries: process.env.CI ? 2 : 0`, `workers: process.env.CI ? 2 : undefined`.
-   - Configure artifacts: `trace: 'on-first-retry'`, `screenshot: 'only-on-failure'`, `video: 'retain-on-failure'`.
-   - Configure reporters: `[['html', { open: 'never' }], ['junit', { outputFile: 'test-results/junit.xml' }]]`.
-   - Wire optional `webServer` block when `PLAYWRIGHT_BASE_URL` is unset.
-3. **Create Auth Fixture & Page Object Models (`e2e/pages/`):**
-   - Add `e2e/fixtures/auth.setup.ts` that logs in once via API or UI and writes `.auth/user.json` (gitignored); dependent browser projects load `storageState: '.auth/user.json'`.
-   - Prefer user-facing locators (`getByRole`, `getByLabel`, `getByPlaceholder`), falling back to `data-testid` only for ambiguous elements.
-4. **Author Smoke & Critical-Path Specs:**
-   - `e2e/deploy-smoke.spec.ts`: verifies `/api/health` (or app root), zero uncaught `pageerror` / console errors, critical navigation, and primary CTA visibility—tagged `@smoke` for fast post-deploy gates.
-   - Core CRUD/auth journey specs with isolated per-test data (unique IDs/timestamps) and zero `waitForTimeout()` calls.
-5. **Create `Dockerfile.playwright`:**
-   - Pin `FROM mcr.microsoft.com/playwright:v<exact-version>-noble`, copy lockfile + manifests, run `pnpm install --frozen-lockfile`, set `ENV CI=true` and `ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, and run `CMD ["pnpm", "test:e2e"]`.
+2. Run the existing suite twice; record passes, failures, flaky tests and duration.
+3. Show the plan. Add the smoke suite and `75-e2e.sh`; leave existing tests and names alone. Installed earlier? Delete the old `scripts/verify.d/60-e2e.sh`.
+4. Turn on `failOnFlakyTests`. If that turns CI red, the tests were already unstable: fix them, or use `flaky-test-management`. Do not raise `retries`.
 
-### Path B: Brownfield
+### Everyday Work
 
-1. **Read-Only Audit:** Inspect existing E2E directory, CI workflows, and flake history. Report `waitForTimeout` usage, shared mutable test accounts, and version drift between `@playwright/test` and `Dockerfile.playwright`.
-2. **Incremental Adoption:** Add `deploy-smoke.spec.ts` and `trace: 'on-first-retry'` first, introduce Page Objects for new/flaky specs, and upload `playwright-report/` + `test-results/` as CI artifacts on failure.
+- A UI change breaks a test: fix the page object if the locator moved; change an assertion only if the requirement changed, and say which.
+- Debug with the trace: `npx playwright show-trace test-results/<test>/trace.zip`.
+- Smoke after a deploy: `PLAYWRIGHT_BASE_URL=https://… npx playwright test --grep @smoke`.
+
+### Approval Stops
+
+Wait for a yes before: running non-smoke tests against a shared or production URL, quarantining or removing a test, lowering the e2e baseline, migrating from another framework.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `playwright.config.ts`, `e2e/**/*.spec.ts`, `e2e/pages/*`, `e2e/fixtures/*`, `Dockerfile.playwright`.
-- **Environment contract (`.env.example`):**
-  ```env
-  PLAYWRIGHT_BASE_URL=http://localhost:3000
-  E2E_TEST_USER_EMAIL=test@example.com
-  E2E_TEST_USER_PASSWORD=
-  ```
+- **Owned:** `playwright.config.ts`, `e2e/**`, `Dockerfile.playwright`, `scripts/verify.d/75-e2e.sh`.
+- **`.env.example` block:** `PLAYWRIGHT_BASE_URL=`, `E2E_TEST_USER_EMAIL=`, `E2E_TEST_USER_PASSWORD=` (both only for an external target, otherwise generated), `E2E_SERVER_COMMAND=` (default `node --run start`).
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. List discovered specs and verify config syntax
-pnpm exec playwright test --list
-
-# 2. Run smoke suite against local or deployed target
-pnpm exec playwright test --grep @smoke
-
-# 3. Verify Dockerized runner builds cleanly
-docker build -f Dockerfile.playwright -t app-playwright:local .
+node scripts/test-integrity.mjs
+bash scripts/verify.d/75-e2e.sh
+npx playwright test --grep @smoke            # exits 1 with "No tests found" if the tag is missing
+npx playwright test --repeat-each=5 e2e/<new>.e2e.ts   # a new test must pass every repeat
 ```
+
+Break the page on purpose (rename the heading), show the smoke test fail, undo.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** `browserType.launch: Executable doesn't exist` inside Docker.
-  - **Mitigation:** Ensure `mcr.microsoft.com/playwright:v<X.Y.Z>` matches the exact `@playwright/test` version in `package.json` / lockfile.
-- **Failure Mode:** Flaky CI tests due to race conditions or animations.
-  - **Mitigation:** Use web-first assertions (`expect(el).toBeVisible()`), await network responses (`page.waitForResponse`), and inspect failing `trace.zip` via `pnpm exec playwright show-trace`.
-- **Rollback:** Quarantine flaky specs with `test.fixme()` (linked to an issue) rather than disabling the entire E2E gate; revert `playwright.config.ts` if a runner upgrade regresses.
+- **`Executable doesn't exist` in Docker:** image tag and `@playwright/test` version differ.
+- **Chromium crashes in Docker:** run with `--init --ipc=host`.
+- **`webServer` times out:** `/health/ready` is not 200; check the server log and dependencies.
+- **Passes alone, fails together:** shared data or account. Give each test its own.
+- **Rollback:** revert the owned paths from the restore point. A flaky test stays blocking until it is fixed, or quarantined with approval through `flaky-test-management`; never use `test.fixme()` or more retries to get green.

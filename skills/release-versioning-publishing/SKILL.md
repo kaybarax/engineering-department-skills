@@ -1,108 +1,119 @@
 ---
 name: release-versioning-publishing
-description: >-
-  Automate SemVer versioning, CHANGELOG generation, npm/OCI package publishing
-  with provenance and SBOM attestation, and post-publish clean-install
-  verification using Changesets or semantic-release.
+description: "Use when choosing a version number, writing a changelog, tagging, publishing a package to npm or another registry, setting up trusted publishing, or recovering from a bad release."
+license: Apache-2.0
+metadata:
+  department: qa-testing-cicd
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns github-actions-ci-cd deployable-service-contract
+  last-verified: "2026-11-29"
 ---
 
-# Release Management, Versioning & Publishing
+# Release, Versioning & Publishing
 
 ## Purpose & When to Use
 
-Use this skill to establish deterministic, auditable **SemVer releases and package publishing** using **Changesets** (recommended for multi-package monorepos and human-curated release PRs) or **semantic-release** (recommended for fully automated single-package repos using Conventional Commits)—complete with `CHANGELOG.md`, GitHub Releases, npm/registry **SLSA provenance** (`--provenance`), SBOM generation, and clean-environment install verification.
+Version, changelog, tag and publish packages from CI with a person approving each publish. **Changesets** is the default (versions are decided in pull requests); **semantic-release** is kept where a project already uses it. Deployed services that are not published as packages need only a tag and changelog; their image belongs to `deployable-service-contract`.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before creating or modifying release pipelines, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
 
-- **Default Architecture:** **Automated Release Train with Signed Provenance** — version bumps, changelog updates, Git tags, and registry publishes are produced exclusively by CI from protected `main`/`release` branches (never ad-hoc laptop `npm publish`), emitting cryptographic OIDC provenance linking each artifact to its exact commit and workflow.
-- **Primary Design Patterns:**
-  - **Conventional Commits / Intent-Driven Versioning** — `feat` → `minor`, `fix`/`perf` → `patch`, `BREAKING CHANGE` / `!:` → `major`; Changesets separates *intent* (`.changeset/*.md` in PRs) from *release execution* (batched Version PR).
-  - **Dry-Run & Clean-Room Verification Gate** — every release runs pack/tarball inspection (`npm pack --dry-run`) and installs the packed artifact in a clean temp directory before publishing to catch missing `files`, broken `exports`, or unbundled `workspace:*` references.
+- **Intent separate from execution.** Pull requests add a change file; CI turns them into a version pull request, then a publish.
+- **Build once, publish that artifact.** `pack` builds with no publish identity; `publish` uploads those tarballs. Trade-off: more jobs, much smaller blast radius.
+- **Short-lived identity.** npm trusted publishing (OIDC); no stored publish token.
+- **Attached to CI, not merged with it.** `release.yml` has no lint or test steps. It calls the shared `release-gate.yml`, so changing CI does not touch it.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** Root `release.config.js` (`semantic-release`) or `.changeset/config.json`, `CHANGELOG.md`, and `.github/workflows/release.yml`.
-  - **Monorepo (optional):** Root `.changeset/config.json` (linked or independent package versioning across `packages/*`) OR shared `packages/config-release/release.config.js` preset extended by publishable packages, using `pnpm publish -r` so `workspace:*` protocols are automatically rewritten to real semver ranges.
-- **Execution Mode:**
-  - **Greenfield:** Configures Changesets or `semantic-release`, strict `package.json` publish metadata (`exports`, `files`, `publishConfig`, `repository`), `.github/workflows/release.yml` with `id-token: write` provenance, and clean-install smoke test.
-  - **Brownfield:** Audits existing `package.json` manifests (`exports`, `types`, `files`, `sideEffects`), `CHANGELOG.md`, and existing Git tags; introduces dry-run release checks first so the first automated bump aligns with existing tags without accidental `1.0.0` or `2.0.0` jumps.
+- **Standalone (default):** one package, `.changeset/` at the root. **Monorepo:** the same, with `fixed`/`linked` groups only if packages must move together.
+- **Greenfield:** full path. **Brownfield:** record the published state first, dry-run until the next version matches expectation.
 
 ## Handoff Contract
 
-- **Consumes:** Conventional Commit history (from `husky-security-hooks`), built library/service artifacts, target registry (`registry.npmjs.org`, GitHub Packages, private Verdaccio/Artifactory, or OCI registry), and branch policy (`main`, `next`/`beta`).
-- **Produces:**
-  - `.changeset/config.json` (Changesets) or `release.config.js` (`semantic-release`)
-  - `.github/workflows/release.yml` (automated Version PR or tag/publish with OIDC `--provenance`)
-  - `scripts/verify-package-install.sh` (clean-room tarball install & import smoke test)
-  - `CHANGELOG.md` and SemVer policy documentation
-- **Next Recommended Skills:** `github-actions-ci-cd`, `husky-security-hooks`, `shared-sdk-services-package`.
+- **Consumes:** passing check `verify`, `release-gate.yml` with its script and settings (`deployable-service-contract`), a `build` script, registry and package names.
+- **Produces:** `.changeset/config.json`, `.github/workflows/release.yml`, `scripts/verify-package-install.mjs`, `scripts/verify.d/70-package-install.sh`, `CHANGELOG.md`.
+- **Next Recommended Skills:** `supply-chain-security`, `shared-sdk-services-package`.
 
 ## Prerequisites & Latest-Version Check
 
-- Clean Git history with Conventional Commits (`husky-security-hooks` recommended) and package registry credentials (`NPM_TOKEN` or GitHub OIDC Trusted Publisher).
-- Before scaffolding, **verify latest stable versions** of `@changesets/cli` + `changesets/action` (or `semantic-release` + `@semantic-release/{commit-analyzer,release-notes-generator,changelog,npm,git,github}`) and `cyclonedx/cdxgen` (for SBOMs).
+- Look up `@changesets/cli` and `changesets/action` together: action v2 needs Changesets v3. Checked 2026-11-29: 3.1.0 and v2.1.2 (Node `^22.11 || ^24 || >=26`).
+- npm trusted publishing needs npm 11.5.1+ and Node 22.14+, on GitHub-hosted runners. Self-hosted runners are not supported.
+- SBOM: `pnpm sbom` (pnpm 11) or `npm sbom --sbom-format cyclonedx`. If a standalone generator is needed, the npm package is `@cyclonedx/cdxgen`; `cdxgen` does not exist on npm.
 
 ## Inputs to Confirm
 
-1. **Release tool:** `Changesets` (default for monorepos / explicit release PRs) or `semantic-release` (default for zero-touch single-package/app releases)?
-2. **Release channels:** `main` only, or pre-release channels (`next` / `beta` / `alpha`)?
-3. **Publish target:** Public npm (with `--provenance`), private GitHub Packages / Artifactory, or GitHub Releases + Docker tags only (private app)?
+1. Which packages are public; every other one has `"private": true`.
+2. Registry and access (`public` / `restricted`), release branches, pre-release tags.
+3. Who approves a publish (reviewers of the `npm-release` environment).
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Harden `package.json` Publish Metadata:**
-   - Set explicit `"files": ["dist", "README.md", "LICENSE"]`, `"exports"` (ESM/CJS + `"types"` first), `"repository"` (required for npm provenance), `"engines"`, and `"publishConfig": { "access": "public", "provenance": true }` (or `"restricted"` for private packages).
-2. **Configure Release Tool:**
-   - **Option 1 — Changesets (Monorepo / Curated Releases):**
-     ```bash
-     pnpm add -D @changesets/cli
-     pnpm exec changeset init
-     ```
-     Configure `.changeset/config.json` (`baseBranch: "main"`, `access`, `ignore` for private apps) and add scripts `"changeset": "changeset"`, `"version-packages": "changeset version"`, `"release": "pnpm build && changeset publish"`.
-   - **Option 2 — semantic-release (Single Package / Fully Automated):**
-     Install `semantic-release` + `@semantic-release/{commit-analyzer,release-notes-generator,changelog,npm,git,github}` + `conventional-changelog-conventionalcommits`. Configure `release.config.js` with `preset: 'conventionalcommits'`, `CHANGELOG.md`, and `[skip ci]` on the release commit.
-3. **Create `.github/workflows/release.yml`:**
-   - Permissions: `contents: write`, `pull-requests: write`, `id-token: write` (required for npm OIDC provenance & Sigstore attestation).
-   - Run full `lint`, `typecheck`, `build`, `test`, and `scripts/verify-package-install.sh` **before** publishing.
-   - Generate CycloneDX SBOM (`sbom.cdx.json`) and attach it to the GitHub Release.
-4. **Add Clean-Room Pack & Install Verification (`scripts/verify-package-install.sh`):**
-   - Runs `pnpm pack --pack-destination /tmp/pkg-verify`, extracts/installs the `.tgz` in a fresh temp directory, verifies zero `workspace:*` leaks in `package.json`, and executes a Node ESM + CJS import smoke check.
+1. **Package metadata:** `files` allowlist, `exports` with `types` first, `license`, `engines`, `repository` exactly matching the GitHub repository (case-sensitive), `publishConfig.access`. Do not set `provenance`: with trusted publishing npm adds it for public packages from public repositories. Private repositories get none.
+2. **Changesets:** add `@changesets/cli` as a dev dependency, create `.changeset/config.json` (its `init` command waits for input, so an agent writes the file), set `baseBranch`, `access` and, for private apps, `privatePackages`.
+3. **Package check:** copy [verify-package-install.mjs](scripts/verify-package-install.mjs) and [70-package-install.sh](assets/verify.d/70-package-install.sh). It packs, rejects secrets, tests and `workspace:` ranges in the tarball, installs it into an empty project and imports every export.
+4. **Workflow:** copy [release.yml](assets/release.yml) (pnpm; change the setup and install steps for another manager). Keep each job's permissions. Run the workflow checks from `github-actions-ci-cd`.
+5. **Stop — person's work.** Ask the user to create the `npm-release` environment with required reviewers (public repository or GitHub Enterprise) and only the default branch allowed (the gate refuses anything else; not verified on GitHub), allow Actions to create pull requests, and add each package's trusted publisher on npm: exact repository, file name `release.yml`, environment `npm-release`. A trusted publisher is configured in a package's settings, so a brand-new package normally needs its first version published by a person; confirm on npm. Publishers created after 3 September 2026 allow only staged publishing unless `npm publish` is also enabled, and expire if unused for 2 days.
+6. **First release.** Show package names, versions, tarball file lists and the version pull request. **Stop:** the user merges it and approves the environment. Then confirm with `npm view <pkg>@<version> dist.integrity` and an install in an empty directory.
 
-### Path B: Brownfield
+### Brownfield Path
 
-1. **Read-Only Audit:** Inspect existing Git tags (`git tag --sort=-v:refname | head`), `package.json` (`version`, `files`, `exports`, `private`), and existing release scripts. Flag missing `files` whitelists (risk of publishing `.env` or source tests) or broken `workspace:*` references.
-2. **Dry-Run First:** Run `pnpm exec semantic-release --dry-run` or `pnpm exec changeset status` + `scripts/verify-package-install.sh` in CI before enabling live publishing.
+1. **Discover (read-only):**
+   ```bash
+   git tag --sort=-v:refname | head; git ls-files | grep -E 'changeset|release\.config|\.releaserc|CHANGELOG'
+   git ls-files 'package.json' '*/package.json' | xargs -I{} node -p '(p=>[p.name,p.version,p.private??false].join(" "))(JSON.parse(require("fs").readFileSync("{}")))'
+   npm view <package> versions dist-tags --json
+   grep -rnE 'npm publish|semantic-release|changeset publish|NPM_TOKEN' .github package.json
+   ```
+2. Compare repository version, Git tag and registry version. If they differ, stop and ask which is right.
+3. Keep the existing tool. Add the package check first. Then move from `NPM_TOKEN` to trusted publishing in its own change; removing the token is the user's action.
+4. semantic-release: run `semantic-release --dry-run` on full history and tags (read its docs for what the dry run skips), and check the next version before enabling publish. Without a tag matching the last release it starts at 1.0.0.
+
+### Everyday Work
+
+- Every user-visible pull request adds a change file (`changeset add`). Breaking API, removed export, raised engine or changed default is **major**; a new capability is **minor**; a fix is **patch**. Below 1.0.0, breaking goes in minor.
+- Write the entry for the person upgrading: what changed and what they must do.
+
+### Approval Stops
+
+Show the exact command, package, version and registry, then wait for a yes before: any live publish (including the first), creating, moving or deleting a tag, force-pushing, changing a dist-tag, deprecating, unpublishing, or editing registry access. Never approve an environment gate or enter a one-time code for the user.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `.changeset/config.json` or `release.config.js`, `.github/workflows/release.yml`, `scripts/verify-package-install.sh`, `CHANGELOG.md`.
-- **Environment contract:** `NPM_TOKEN` (scoped automation token, or npm Trusted Publisher OIDC), `GITHUB_TOKEN` (automatically provided by Actions).
+- **Owned:** the files listed under Produces.
+- **Environment:** no publish token. `GITHUB_TOKEN` is provided by Actions. A private registry without OIDC needs a scoped token as an environment secret on `npm-release` only.
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Inspect exact files included in the publishable tarball
-pnpm pack --dry-run
-
-# 2. Run clean-room tarball install & import verification
-./scripts/verify-package-install.sh
-
-# 3. Dry-run release calculation without publishing
-# Changesets:
-pnpm exec changeset status
-# semantic-release:
-pnpm exec semantic-release --dry-run
+bash scripts/verify.d/70-package-install.sh     # fails on leaked files, bad ranges, broken exports
+npx --no-install changeset status --verbose     # planned versions; exits 1 if changed packages lack a change file
+pnpm pack --dry-run --json                      # exact tarball contents (npm: npm pack --dry-run --json)
+node scripts/check-workflows.mjs && actionlint
 ```
+
+Prove the package check once: point an `exports` entry at a missing file, show it fail, undo.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** Published package fails on consumer install with `Unsupported URL Type "workspace:"`.
-  - **Mitigation:** Always publish monorepo packages via `pnpm publish` / `changeset publish` (never raw `npm publish`), and enforce `verify-package-install.sh` before release.
-- **Failure Mode:** npm provenance fails with `422 Unprocessable Entity`.
-  - **Mitigation:** Ensure `permissions: id-token: write` is set in `release.yml` and `package.json` `"repository.url"` matches the exact GitHub repository URL.
-- **Rollback:** Never unpublish a live SemVer version beyond registry grace windows; instead deprecate the broken version (`npm deprecate pkg@x.y.z "Broken; use x.y.w"`) and immediately release a forward patch fix.
+- **`ENEEDAUTH` on publish:** trusted publisher fields do not match. They are case-sensitive, checked only at publish time, and compare the calling workflow's name, so publishing from a reusable workflow must register the caller. `id-token: write` must be on the job.
+- **Version pull request has no CI run:** pull requests made with `GITHUB_TOKEN` do not start workflows. Close and reopen it, or use a GitHub App token with approval.
+- **`422` on provenance:** `repository.url` does not match the repository.
+- **Unwanted 1.0.0 / 2.0.0:** missing tags or a mistaken breaking marker. Stop before publish.
+- **Rollback:** a published version cannot be replaced. With approval: move the `latest` dist-tag back, `npm deprecate <pkg>@<bad> "<reason>"`, release a fixed patch. Unpublish is limited (72 hours with no dependents; later only with no dependents, under 300 weekly downloads and a single owner) and the version number is gone for good. Leaked secret in a tarball: rotate it first. Repository files: revert only the owned paths.

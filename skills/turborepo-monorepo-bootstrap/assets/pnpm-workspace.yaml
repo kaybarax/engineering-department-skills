@@ -1,0 +1,17 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Referenced as "catalog:" in package.json files. Fill every entry with `npm view <pkg> version`.
+catalog:
+  typescript: "<verify: latest stable typescript accepted by typescript-eslint peerDependencies>"
+  eslint: "<verify: latest stable eslint>"
+  prettier: "<verify: latest stable prettier>"
+  turbo: "<verify: latest stable turbo>"
+
+# Dependency install scripts are blocked unless listed. true = reviewed and allowed, false = never.
+allowBuilds: {}
+
+# Days-old releases only: limits exposure to freshly compromised packages. Minutes.
+minimumReleaseAge: 1440
+strictPeerDependencies: true

@@ -1,113 +1,120 @@
 ---
 name: load-performance-testing
-description: >-
-  Build reproducible k6 (or Artillery) load, stress, spike, and soak benchmarks
-  with SLO latency/error thresholds, Prometheus/Grafana metric export, and
-  evidence-based API, gateway, and VPS capacity sizing reports.
+description: "Use when asked how much traffic a service can take, whether it is fast enough, to size a server, find a slow endpoint under load, check for leaks, or turn latency targets into a k6 test."
+license: Apache-2.0
+metadata:
+  department: qa-testing-cicd
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
-# Load, Stress & Performance Benchmarking (k6 / Artillery)
+# Load & Performance Testing (k6)
 
 ## Purpose & When to Use
 
-Use this skill to measure real throughput, tail latency (`p95`/`p99`), saturation points, and memory/connection leaks for APIs, gateways, and VPS/cloud deployments using **Grafana k6** (default, lightweight Go engine with JS/TS scenarios) or **Artillery**—turning performance SLOs into automated regression gates and repeatable capacity-sizing reports.
+Measure throughput, tail latency, the point where a service breaks and whether it recovers. Every reported figure comes from a result file through a script. Artillery or JMeter suites that already exist are kept; the target, evidence and report rules apply to them too.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before creating or running load tests, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
 
-- **Default Architecture:** **Closed- & Open-Model Workload Simulation with Threshold Gates** — use open-model `constant-arrival-rate` / `ramping-arrival-rate` executors (preventing coordinated omission) to drive realistic RPS against a production-like staging target while scraping Prometheus/host telemetry to correlate latency knees with CPU, DB pool, or GC saturation.
-- **Primary Design Patterns:**
-  - **Scenario Matrix Pattern (4 Workload Profiles)** — separate composable scripts for `smoke` (sanity), `load` (expected peak RPS), `stress/spike` (find breaking point & recovery), and `soak` (long-duration leak/connection-exhaustion detection).
-  - **Threshold-as-Code (SLO Quality Gate)** — declare hard pass/fail thresholds (`http_req_duration: ['p(95)<250', 'p(99)<600']`, `http_req_failed: ['rate<0.01']`) so k6 exits non-zero on regression in CI.
-  - **Parameterized Think-Time & Realistic Data Pool** — draw unique payloads from `SharedArray` datasets and realistic auth tokens to avoid artificial cache-hit bias.
+- **Open workload model** (arrival rate): slow responses do not slow the arrivals, so latency is not under-reported (coordinated omission). Trade-off: needs enough virtual users; `dropped_iterations` shows when it had too few.
+- **Thresholds as code:** service objectives live in one file and make k6 exit non-zero (99).
+- **Generated report:** results are data, the report is a pure function of them.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** `perf/` (or `tests/perf/`) containing `smoke.js`, `load.js`, `stress.js`, `soak.js`, `lib/auth.js`, `lib/thresholds.js`, and `docs/performance/capacity-report-template.md`.
-  - **Monorepo (optional):** Root `test/perf/` (or per-service `apps/<svc>/perf/`) sharing `lib/thresholds.js` and Dockerized k6 runner for CI/staging runs.
-- **Execution Mode:**
-  - **Greenfield:** Scaffolds k6 scenario suite, SLO thresholds, `SharedArray` test data fixtures, optional Prometheus Remote Write output, and capacity-sizing runbook.
-  - **Brownfield:** Audits existing Artillery/JMeter/k6 scripts, identifies coordinated-omission bugs (fixed-VU loops without arrival-rate pacing) or single-endpoint bias, and adds standardized SLO thresholds and telemetry correlation.
+- **Standalone and monorepo:** one `perf/` folder per service, with `lib/`, `scenarios/`, `data/` and `results/`.
+- **Greenfield:** smoke, then load, then stress and soak. **Brownfield:** baseline first, one change, same test again.
 
 ## Handoff Contract
 
-- **Consumes:** Target staging/local `BASE_URL`, critical API endpoints & traffic mix (read/write ratio), SLO targets (`p95`, `p99`, error rate), and Prometheus/Grafana URLs.
-- **Produces:**
-  - `perf/scenarios/{smoke,load,stress,soak}.js` (k6 scripts with SLO thresholds)
-  - `perf/lib/{config,auth,checks}.js`
-  - `docs/performance/capacity-report-template.md` (RPS ceiling, p95/p99, CPU/RAM/DB saturation, VPS sizing recommendation)
-  - Optional GitHub Actions manual/nightly performance workflow
-- **Next Recommended Skills:** `prometheus-metrics-alerting`, `opentelemetry-jaeger-tracing`, `redis-caching-layer`, `github-actions-ci-cd`.
+- **Consumes:** base URL, traffic mix, objectives (p95, p99, error rate), approved environment, rate-limit settings.
+- **Produces:** `perf/**`, `scripts/perf-report.mjs`, `docs/performance/report.md`, optional `scripts/verify.d/80-perf-report.sh`.
+- **Next Recommended Skills:** `prometheus-metrics-alerting`, `redis-caching-layer`, `postgresql-migrations-orm`, `cost-budget-alerts`.
 
 ## Prerequisites & Latest-Version Check
 
-- `k6` CLI (or Docker image `grafana/k6:latest`) — or `artillery` if Node/YAML-first is preferred.
-- **Safety rule:** NEVER run stress/spike/soak tests against production without explicit approval; target a production-parity staging or dedicated benchmark environment.
-- Before scaffolding, **verify latest stable version** of `grafana/k6` (or `artillery`) on official releases.
+- k6 binary or image, pinned by version and digest. Checked 2026-11-29: k6 2.4.0, `grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276`.
+- Node 22+ for the report script.
 
 ## Inputs to Confirm
 
-1. **Tool choice:** `k6` (default, high efficiency & Prometheus Remote Write support) or `Artillery`?
-2. **Workload & SLO targets:** Expected steady/peak RPS, read/write endpoint mix, and `p95`/`p99`/error-rate thresholds.
-3. **Target environment:** Local Docker Compose, dedicated staging VPS (e.g., 2 vCPU / 4 GB RAM), or cloud cluster.
+1. The question to answer (a number to reach, a size to choose, a regression to find).
+2. Objectives and expected peak rate, with their source. If the user has none, propose values, label them as proposals and get agreement.
+3. Target environment, its size and data volume, and who else uses it.
+4. Third parties behind it (payment, email, AI APIs): replace with stubs, or get a yes with expected cost.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Create Shared Config & SLO Thresholds (`perf/lib/thresholds.js`):**
-   ```javascript
-   export const DEFAULT_THRESHOLDS = {
-     http_req_failed: ['rate<0.01'],
-     http_req_duration: ['p(95)<250', 'p(99)<600'],
-     checks: ['rate>0.99'],
-   };
+1. Copy [assets/perf/](assets/perf/) to `perf/` and [perf-report.mjs](scripts/perf-report.mjs) to `scripts/`. Create `perf/results/`.
+2. Put the agreed objectives in `perf/lib/config.js`. Replace `perf/data/items.json` and `perf/lib/journey.js` with the real endpoints and mix. Give each URL a `name` so ids do not create thousands of series. Marked test data only, so it can be deleted.
+3. **Smoke** locally. Fix until it passes; a load run on a broken script measures nothing.
+4. **Prove the thresholds:** point it at an endpoint that returns 500 and show exit code 99.
+5. **Stop** before load, stress or soak on anything not local: show host, scenario, peak rate, duration, expected cost and stop procedure. After the yes, set `PERF_APPROVED_HOSTS=<host>` for that run only. Scripts refuse other hosts and `APP_ENV=production`. Production runs need a separate, written approval from the service owner, with a person watching.
+6. Run load three times if the result will support a decision, saving each result folder. Runs that differ by more than about 10% mean the environment is noisy; say so.
+7. Watch the target during the run: CPU, memory, event-loop lag, database pool and locks, error logs. Run k6 on another machine. If `dropped_iterations` is above zero or the generator is out of CPU, the result is about k6, not the service.
+8. **Report:** fill `perf/environment.json`, write `perf/notes.md` with placeholders such as `{{load.http_req_duration.p(95)}}`, run the script. It refuses typed digits and spelled-out English numbers ("twelve hundred", "half"; also "one" as a pronoun, so reword), missing metrics, zero-request runs and results with no thresholds. State a limit only for a rate that was actually held within the objectives; anything beyond is an extrapolation and is called that.
+
+Live metrics in Prometheus (optional): Prometheus must run with `--web.enable-remote-write-receiver`, otherwise the write endpoint is off. Then `K6_PROMETHEUS_RW_SERVER_URL=http://localhost:9090/api/v1/write k6 run -o experimental-prometheus-rw …`. k6 2.4 marks that output deprecated (removal planned for v3) in favour of its `opentelemetry` output. Keep the receiver off public networks.
+
+### Brownfield Path
+
+1. **Discover (read-only):**
+   ```bash
+   git ls-files | grep -iE 'k6|artillery|jmeter|\.jmx$|gatling|locust|(^|/)perf/'
+   git grep -nE 'rate.?limit|throttle|max_connections|poolSize|connection_limit' -- ':!*lock*' | head -40
    ```
-2. **Author the 4 Core k6 Scenarios (`perf/scenarios/`):**
-   - `smoke.js`: 1–5 VUs for `30s` — verifies scripts, auth, and endpoints before heavier runs (safe for PR/staging CI).
-   - `load.js`: `ramping-arrival-rate` ramping to expected peak RPS, holding `5–10m`, ramping down; mixes realistic read/write endpoints and `SharedArray` payloads.
-   - `stress.js`: step-wise `ramping-arrival-rate` beyond peak until latency knee or error threshold breaches, then steps down to verify graceful recovery (no wedged connection pools).
-   - `soak.js`: steady `70–80%` peak RPS for `30–60m+` to surface memory leaks, FD exhaustion, or DB connection drift.
-3. **Wire Telemetry Export & Summary Output:**
-   - Export JSON summaries (`--summary-export=perf/results/summary.json`) for CI trend diffing.
-   - Optionally stream live metrics to Prometheus (`K6_PROMETHEUS_RW_SERVER_URL=http://localhost:9090/api/v1/write k6 run -o experimental-prometheus-rw perf/scenarios/load.js`).
-4. **Produce VPS / Service Capacity Sizing Report (`docs/performance/capacity-report-template.md`):**
-   - Record hardware spec (vCPU, RAM, DB pool size, worker concurrency), max sustainable RPS at SLO, bottleneck resource (CPU, DB locks, event-loop lag, network), and recommended headroom (`>= 2x` peak traffic).
+2. Look for fixed-user loops without arrival rates, a single endpoint, checks without thresholds, results without environment details.
+3. Baseline with the same script and environment, change **one** thing, run again, report both files.
 
-### Path B: Brownfield
+### Everyday Work
 
-1. **Read-Only Audit:** Inspect existing benchmark scripts, API rate limiters (note whether rate limits will skew load tests), and DB pool sizes.
-2. **Incremental Adoption:** Add `perf/scenarios/smoke.js` + `load.js` first with `DEFAULT_THRESHOLDS`, run a baseline against staging, document baseline numbers, then tune caching/indexes/pools and re-benchmark to prove gains.
+- Add the smoke scenario to a pre-release check. Keep load runs scheduled or manual; do not put them in `ci.yml`, whose shared runners give noisy figures.
+- Never loosen a threshold to get a pass. A changed objective needs the owner's yes and a note.
+
+### Approval Stops
+
+Any non-local load, stress or soak run; production; billable resources created for testing; disabling rate limits or a firewall rule; deleting data.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `perf/scenarios/*.js`, `perf/lib/*.js`, `docs/performance/capacity-report-template.md`.
-- **Environment contract (`.env.example`):**
-  ```env
-  PERF_BASE_URL=http://localhost:3000
-  PERF_AUTH_TOKEN=
-  PERF_TARGET_RPS=100
-  K6_PROMETHEUS_RW_SERVER_URL=
-  ```
+- **Owned:** `perf/**`, `scripts/perf-report.mjs`, `scripts/verify.d/80-perf-report.sh`, `docs/performance/report.md`.
+- **`.env.example` block:** `PERF_BASE_URL=`, `PERF_AUTH_TOKEN=`, `PERF_TARGET_RPS=`, `PERF_APPROVED_HOSTS=`, `K6_PROMETHEUS_RW_SERVER_URL=`.
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Run smoke benchmark locally (native k6 or Docker)
-k6 run -e PERF_BASE_URL=http://localhost:3000 perf/scenarios/smoke.js
-
-# 2. Docker fallback (zero local install required)
-docker run --rm --network=host -v "$PWD/perf:/perf:ro" \
-  -e PERF_BASE_URL=http://localhost:3000 \
-  grafana/k6:latest run /perf/scenarios/smoke.js
+k6 inspect -e PERF_BASE_URL=http://localhost:3001 perf/scenarios/load.js
+k6 run -e PERF_BASE_URL=http://localhost:3001 perf/scenarios/smoke.js
+k6 run -e PERF_BASE_URL=https://example.com perf/scenarios/smoke.js 2>&1 | grep 'refusing'   # guard works
+node scripts/perf-report.mjs && node scripts/perf-report.mjs --check
+curl -fsS http://localhost:3001/health/ready     # still healthy after the run
 ```
+
+Without a local k6: run the pinned image from the project folder with `-u "$(id -u)" -v "$PWD:/w" -w /w`, and `--add-host host.docker.internal:host-gateway` to reach the host. The folder must be shared with the Docker VM.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** Load generator saturates its own CPU or ephemeral ports before the target service does.
-  - **Mitigation:** Run k6 on a separate host from the target, monitor k6 `dropped_iterations`, and raise `ulimit -n` if needed.
-- **Failure Mode:** Rate limiter returns `429` for all load-test traffic from a single IP.
-  - **Mitigation:** Test rate-limit behavior in a dedicated scenario and allowlist a dedicated staging load-test header/subnet for capacity benchmarks.
-- **Rollback:** Abort any running test (`Ctrl+C` / kill container), verify target `/health/ready` recovers, and clean up synthetic test records created with the benchmark prefix.
+- **All 429:** the rate limiter was tested. Use a test identity with its own limit; do not disable the limiter on a shared system.
+- **All fast, all 304 or cached:** the data pool is too small.
+- **Report refused:** rerun the scenario; do not edit `*.summary.json`.
+- **Abort:** Ctrl+C or stop the k6 container, then check `/health/ready`, queues and connection counts return to normal.
+- **Rollback:** delete only data carrying the test marker, after showing the query and count and getting a yes. Revert only the owned paths.

@@ -1,0 +1,7 @@
+# Every allowlist entry needs a reason. Never allowlist a real secret: rotate it.
+[extend]
+useDefault = true
+
+# [[allowlists]]
+# description = "Fixture keys used by unit tests, not valid anywhere"
+# paths = ['''^test/fixtures/fake-keys\.ts$''']

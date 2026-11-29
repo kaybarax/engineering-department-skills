@@ -1,117 +1,114 @@
 ---
 name: workspace-taxonomy-refactor
-description: >-
-  Reorganize a growing monorepo from a flat apps/ layout into an explicit
-  app-family taxonomy (apps/apis/*, apps/web-frontends/*,
-  apps/mobile-frontends/*, apps/workers/*) while updating workspace globs,
-  tsconfig paths, Docker contexts, and CI triggers safely.
+description: "Use when reorganising monorepo folders, such as moving apps/* into apps/apis, apps/web-frontends or apps/workers, without breaking workspaces, Docker builds, CI filters or hosting."
+license: Apache-2.0
+metadata:
+  department: workspace-topologies
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
 # Workspace Taxonomy Refactor
 
 ## Purpose & When to Use
 
-Use this skill **only in a monorepo topology** when a flat `apps/` directory has accumulated many heterogeneous deployables (multiple APIs, gateways, web apps, mobile apps, workers, smart contracts) and team ownership, CODEOWNERS, CI path filters, and mental models require grouping by **app family** (`apps/apis/*`, `apps/web-frontends/*`, `apps/mobile-frontends/*`, `apps/workers/*`, `apps/smart-contracts/*`).
-
-Do **not** use this skill for standalone polyrepo services or small monorepos with ≤ 3 apps where a flat `apps/*` layout is simpler.
+Group a flat `apps/` folder by family. Only for a monorepo with more than three apps where ownership or CI filters need it.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before moving directories or updating workspace globs, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
 
-- **Default Architecture:** **Screaming Architecture / Vertical App-Family Grouping** inside a Modular Monorepo—directory structure communicates runtime role and ownership boundaries at a glance.
-- **Primary Design Patterns:**
-  - **Expand-and-Contract (Parallel Globs)** — temporarily support both old and new workspace globs during phased moves so branches and CI never break mid-migration.
-  - **Stable Package Identity** — keep npm/pnpm package names (`@<scope>/<name>`) unchanged across directory moves so internal imports and `turbo --filter` selectors remain unaffected.
+- **Expand and contract**: old and new globs coexist until the last app has moved. Trade-off: two layouts for a while.
+- **Stable package identity**: package names never change here, so imports and `--filter` keep working.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:** **Monorepo (optional)** — applies exclusively to multi-app workspaces.
-- **Execution Mode:**
-  - **Greenfield:** Sets up app-family directories and `pnpm-workspace.yaml` globs from day one.
-  - **Brownfield:** Runs a read-only impact scan across `pnpm-workspace.yaml`, `tsconfig*.json`, `eslint.config.*`, `Dockerfile*`, `docker-compose*.yml`, `.github/workflows/*`, `CODEOWNERS`, and shell scripts before moving a single file via `git mv`.
+- **Monorepo only.** **Brownfield (primary):** audit, then one family per change. **Greenfield:** choose the globs on day one.
 
 ## Handoff Contract
 
-- **Consumes:** Existing monorepo layout, `pnpm-workspace.yaml`, `turbo.json`, `tsconfig.json`, CI workflows, Dockerfiles, and optional `docs/architecture/decomposition-assessment.md`.
-- **Produces:**
-  - Updated `pnpm-workspace.yaml` with app-family globs (`apps/apis/*`, `apps/web-frontends/*`, `apps/mobile-frontends/*`, `apps/workers/*`, `packages/*`).
-  - Git-history-preserving directory moves (`git mv`).
-  - Reconciled relative paths in `tsconfig*.json`, `Dockerfile*`, `docker-compose*.yml`, CI path filters, and `.github/CODEOWNERS`.
-- **Next Recommended Skills:** `turborepo-monorepo-bootstrap`, `engineering-docs-adr-runbooks`, `ci-github-actions-pipeline`.
+- **Consumes:** workspace globs, CI, Dockerfiles, hosting settings.
+- **Produces:** moved folders, updated references, an ADR, a list of external settings to change.
+- **Next:** `turborepo-monorepo-bootstrap`, `engineering-docs-adr-runbooks`, `github-actions-ci-cd`.
 
 ## Prerequisites & Latest-Version Check
 
-- Clean Git working tree (`git status --porcelain` empty) so `git mv` rename detection works cleanly.
-- Verify `pnpm` and `turbo` versions (`pnpm --version`, `pnpm exec turbo --version`) before running workspace graph checks.
+- `git status --porcelain` is empty. Open pull requests touching the apps are listed and agreed with their owners.
+- Record `pnpm --version` and `npx turbo --version`; `--dry` accepts `text` or `json` only (checked with turbo 2.11).
 
 ## Inputs to Confirm
 
-1. **Target app families:** Confirm exact buckets (e.g., `apps/apis/*`, `apps/web-frontends/*`, `apps/mobile-frontends/*`, `apps/workers/*`, `apps/smart-contracts/*`).
-2. **Migration strategy:** Single atomic PR (best when team is small) or phased family-by-family PRs (best with active parallel branches)?
-3. **CI / Deploy references:** Are external tools (Vercel root directory, EAS project root, AWS/Terraform build contexts) configured outside the repo?
+1. Family for every app. 2. One change or one per family? 3. Settings outside the repository: Vercel or EAS root directory, registry build contexts, Terraform paths.
 
 ## Step-by-Step Procedure
 
-### Path A: Brownfield (Primary)
+### Greenfield Path
 
-1. **Read-Only Reference Audit:**
+Put the family globs in `pnpm-workspace.yaml` directly (the block below without `apps/*`) and add a `CODEOWNERS` line per family.
+
+### Brownfield Path
+
+1. Audit. The script builds its pattern from the folders that exist:
    ```bash
-   # Find all hardcoded path references to current app directories
-   rg -n "apps/(api|web|mobile|ingestion|gateway)" \
-     pnpm-workspace.yaml turbo.json tsconfig*.json package.json \
-     .github/ infra/ scripts/ docker-compose*.yml
+   bash <skill-dir>/scripts/find-path-refs.sh apps
    ```
-   Produce a **Move & Impact Table** (`Current Path | New Path | Package Name (Unchanged) | Files Referencing Path`).
-2. **Update Workspace Globs First (Expand):**
-   - Add the new family globs to `pnpm-workspace.yaml`:
-     ```yaml
-     packages:
-       - 'apps/apis/*'
-       - 'apps/web-frontends/*'
-       - 'apps/mobile-frontends/*'
-       - 'apps/workers/*'
-       - 'packages/*'
-     ```
-3. **Move Directories with `git mv`:**
-   - Create parent family folders (`mkdir -p apps/apis apps/web-frontends apps/mobile-frontends apps/workers`) and move each app using `git mv apps/<old> apps/<family>/<name>`.
-   - **Do not** change `"name"` in any app's `package.json` during the taxonomy refactor.
-4. **Reconcile Relative Paths:**
-   - Adjust `extends` paths in each moved app's `tsconfig.json` and `eslint.config.*` if they used relative `../../` paths (note: depth increases by one `../`).
-   - Update `COPY` / `WORKDIR` / build contexts in `Dockerfile` and `docker-compose*.yml`.
-   - Update `.github/workflows/*` `paths:` triggers, `working-directory:`, and `.github/CODEOWNERS`.
-5. **Re-link Workspace & Verify:**
-   - Run `pnpm install` to regenerate `pnpm-lock.yaml` importers cleanly.
-   - Run full `pnpm run quality` and `pnpm run build`.
-6. **Document & Communicate:** Update root `README.md` / `AGENTS.md` and record an ADR via `engineering-docs-adr-runbooks`.
-
-### Path B: Greenfield
-
-1. Initialize `pnpm-workspace.yaml` directly with the chosen app-family globs (`apps/apis/*`, `apps/web-frontends/*`, `apps/mobile-frontends/*`, `apps/workers/*`, `packages/*`).
-2. Add `.github/CODEOWNERS` mapping each family directory to its owning team.
+   Produce a table: current path, new path, package name (unchanged), files that reference it, external settings.
+2. Baseline: `pnpm ls -r --depth -1 --json | jq -r '.[].name' | sort > /tmp/pkgs-before.txt`, then build and test with counts.
+3. **Stop for a yes** on the table.
+4. **Expand**: keep the old glob, add the new ones:
+   ```yaml
+   packages:
+     - apps/*                  # removed in the contract step
+     - apps/apis/*
+     - apps/web-frontends/*
+     - apps/mobile-frontends/*
+     - apps/workers/*
+     - apps/smart-contracts/*
+     - packages/*
+   ```
+   `apps/*` also matches the family folders themselves; they have no `package.json`, so pnpm skips them.
+5. Move one family: `mkdir -p apps/apis && git mv apps/<old> apps/apis/<name>`. Move in one commit, edit paths in the next, so renames stay detectable.
+6. Fix references from step 1: `extends` depth, `COPY` and build contexts, Compose files, workflow `paths:` and `working-directory:`, `CODEOWNERS`, scripts. Re-run step 1 for leftovers.
+7. `pnpm install`, then compare packages with the baseline (Verification).
+8. **Stop for a yes** before changing hosting settings; change them when the pull request merges, not before.
+9. Repeat per family. **Contract**: when no app is left directly in `apps/`, remove `apps/*`.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `pnpm-workspace.yaml`, moved app paths, updated relative config paths in `tsconfig*.json`, `docker-compose*.yml`, `.github/workflows/*`, `.github/CODEOWNERS`.
-- **Environment contract:** No runtime env var changes; verify external hosting dashboards (Vercel, EAS, Render) update their Root Directory setting to match.
+The moved folders, the globs in `pnpm-workspace.yaml` (additive; its owner is `turborepo-monorepo-bootstrap`) and path references in listed files. No environment variables.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Confirm pnpm discovers every moved workspace package
-pnpm ls -r --depth -1
-
-# Confirm Turborepo task graph resolves cleanly
-pnpm exec turbo run build --dry=summary
-
-# Run lint, typecheck, and build across the workspace
-pnpm run quality && pnpm run build
+pnpm ls -r --depth -1 --json | jq -r '.[].name' | sort | diff /tmp/pkgs-before.txt -      # no output, exit 0
+[ -s /tmp/pkgs-before.txt ]
+pnpm install --frozen-lockfile
+npx turbo run build --dry=json | jq -e '.tasks | length > 0'
+npx turbo run build lint typecheck test
+for f in $(git ls-files '*Dockerfile*'); do echo "build by hand with its context: $f"; done
+git log --follow --oneline -3 -- apps/<family>/<name>/package.json
 ```
+
+A package that disappears from `pnpm ls` is silently not built or tested; that is why the diff matters.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** Moved app's `tsconfig.json` has `"extends": "../../tsconfig.base.json"` which now resolves one level too shallow.
-  - **Mitigation:** Prefer extending workspace package presets (e.g., `"extends": "@<scope>/config-ts/node.json"`) instead of fragile relative `../` chains.
-- **Failure Mode:** External CI/hosting (Vercel/EAS) fails to find `apps/web` after move.
-  - **Mitigation:** Coordinate Root Directory updates in hosting provider settings immediately before merging.
-- **Rollback:** Because the refactor is a clean Git commit of `git mv` operations, roll back atomically via `git revert <commit-sha>` and `pnpm install`.
+- **`extends` one level short:** use the preset package name instead of `../../`.
+- **CI stays green because its path filter no longer matches:** check that the job really ran.
+- **Hosting cannot find the app:** root directory not updated.
+- **Rollback:** revert the family's commits with `git revert <shas>` (after approval), `pnpm install`, restore hosting settings.

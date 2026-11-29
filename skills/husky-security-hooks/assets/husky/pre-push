@@ -1,0 +1,28 @@
+#!/bin/sh
+# git passes: $1 remote name, $2 remote URL; stdin has one line per ref:
+#   <local ref> <local oid> <remote ref> <remote oid>
+# The remote ref is what matters: `git push origin HEAD:main` has a harmless local name.
+protected="main master production"
+
+# git feeds stdin only for refs to be updated; keep it before anything else reads it.
+refs=$(cat)
+
+while read -r _local_ref _local_oid remote_ref _remote_oid; do
+  [ -n "$remote_ref" ] || continue
+  for branch in $protected; do
+    if [ "$remote_ref" = "refs/heads/$branch" ]; then
+      # The very first push to an empty remote has to create the branch.
+      heads=$(git ls-remote --heads "$2") || { echo "pre-push: cannot read $1, push blocked." >&2; exit 1; }
+      if [ -n "$heads" ]; then
+        echo "pre-push: direct push to '$branch' is blocked. Push a branch and open a pull request." >&2
+        exit 1
+      fi
+    fi
+  done
+done <<EOF
+$refs
+EOF
+
+if [ -f scripts/verify.d/30-typecheck.sh ]; then
+  bash scripts/verify.d/30-typecheck.sh
+fi

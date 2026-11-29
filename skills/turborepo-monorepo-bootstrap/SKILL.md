@@ -1,125 +1,111 @@
 ---
 name: turborepo-monorepo-bootstrap
-description: >-
-  Bootstrap or harden an optional pnpm + Turborepo monorepo workspace with
-  dependency catalogs, cached task pipelines, input/output graphs, and clean
-  package boundaries.
+description: "Use when starting or repairing a pnpm and Turborepo monorepo: workspaces, catalogs, task caching, cache misses, blocked install scripts, lockfile drift, or turbo.json upgrades."
+license: Apache-2.0
+metadata:
+  department: workspace-topologies
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
 # Turborepo Monorepo Bootstrap
 
 ## Purpose & When to Use
 
-Use this skill **only when a monorepo topology is explicitly chosen** (or an existing pnpm/Turborepo workspace needs hardening) to coordinate multiple apps and shared internal packages with deterministic task caching, dependency catalogs, and fast CI pipelines.
-
-> **Standalone First:** If you are building independent microservices that deploy and version separately, prefer standalone repositories + `polyrepo-service-orchestration` instead of a monorepo.
+Set up or harden a pnpm and Turborepo workspace. Only when a monorepo is chosen or already exists; otherwise see `polyrepo-service-orchestration`.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before creating or modifying workspace configs, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
 
-- **Default Architecture:** **Modular Monorepo** with acyclic package dependency graph (`apps/*` depend on `packages/*`; `packages/*` never depend on `apps/*` or another service's domain models).
-- **Primary Design Patterns:**
-  - **DAG Task Orchestration** — Turborepo `dependsOn: ["^build"]` ensures topological builds and content-addressed caching.
-  - **Centralized Dependency Catalog** — `pnpm-workspace.yaml` `catalog:` pins shared toolchain versions across all workspaces to prevent version drift.
-  - **Strict Boundary Isolation** — each app remains independently buildable and containerizable (`turbo prune <app> --docker`).
+- **Modular monorepo**: `apps/*` may depend on `packages/*`, never the reverse. Trade-off: shared versions, shared CI.
+- **Task graph with content-addressed caching**: correct only when inputs, outputs and env are declared.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:** **Monorepo (optional)** — explicitly manages `apps/*` and `packages/*`.
-- **Execution Mode:**
-  - **Greenfield:** Initializes root `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `.npmrc`, `.gitignore`, and starter scripts.
-  - **Brownfield:** Audits existing `package.json`, `pnpm-workspace.yaml`, and `turbo.json` for missing `outputs`, uncached `globalEnv` leaks, `npm`/`yarn` lockfile conflicts, or missing `^build` edges; applies additive fixes without breaking existing scripts.
+- **Monorepo only.** Each app stays buildable alone (`turbo prune`).
+- **Greenfield:** copy the assets. **Brownfield:** additive fixes.
 
 ## Handoff Contract
 
-- **Consumes:** `engineering-manifest.json` (optional), chosen Node.js LTS & pnpm versions, workspace scope prefix (e.g., `@acme/*`).
-- **Produces:**
-  - `package.json` (root scripts, `packageManager` field, engines)
-  - `pnpm-workspace.yaml` (workspace globs + `catalog:`)
-  - `turbo.json` (v2 `tasks` schema with `dependsOn`, `inputs`, `outputs`, `globalEnv`)
-  - `.npmrc` (strict peer/hoisting settings)
-- **Next Recommended Skills:** `typescript-strict-config`, `eslint-typescript-setup`, `prettier-formatting-setup`, `husky-security-hooks`, `shared-utils-package`, `workspace-taxonomy-refactor`.
+- **Consumes:** scope (`@acme`), Node and pnpm versions from `toolchain-version-pinning`.
+- **Produces:** root `package.json`, `pnpm-workspace.yaml`, `turbo.json`.
+- **Next:** `typescript-strict-config`, `eslint-typescript-setup`, `shared-utils-package`, `repository-hygiene`.
 
 ## Prerequisites & Latest-Version Check
 
-- Node.js LTS and Corepack (`corepack enable`).
-- Before writing `packageManager` or installing `turbo`, **verify the latest stable versions** of `pnpm` and `turbo` (`npm view pnpm version`, `npm view turbo version`, or official Turborepo docs) to ensure `turbo.json` uses the current schema (`tasks` in Turborepo v2+, not legacy `pipeline`).
+```bash
+npm view pnpm dist-tags --json; npm view turbo version; npm view typescript-eslint peerDependencies.typescript
+curl -s https://raw.githubusercontent.com/nodejs/Release/main/schedule.json | jq 'to_entries[-6:]'
+```
+
+- Node: an Active LTS line. Node 20 reached end of life on 2026-04-30.
+- Corepack is not bundled from Node 25 on; install pnpm as its docs say and pin it in `packageManager`.
+- Catalogs need pnpm 9.5 or later. pnpm 10 and later block dependency install scripts. Since pnpm 11, settings live in `pnpm-workspace.yaml`, `.npmrc` is read for registry and auth only, and `allowBuilds` replaces `onlyBuiltDependencies`.
 
 ## Inputs to Confirm
 
-1. **Workspace scope:** Package namespace prefix (e.g., `@acme/*`).
-2. **Initial layout:** Flat (`apps/*`, `packages/*`) or app-family taxonomy (`apps/apis/*`, `apps/web-frontends/*`, etc.)?
-3. **Remote caching:** Local cache only, Vercel Remote Cache, or self-hosted Turbo remote cache?
+1. Scope. 2. Flat `apps/*` or families (`workspace-taxonomy-refactor`)? 3. Remote cache: none (default), Vercel or self-hosted? Remote caches receive build output; that needs approval.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Enable Corepack & Pin Package Manager:**
-   - Set `"packageManager": "pnpm@<latest-stable>"` and `"engines": { "node": ">=20" }` in root `package.json`.
-   - Set `"private": true` on root `package.json`.
-2. **Create `pnpm-workspace.yaml` with Dependency Catalog:**
-   ```yaml
-   packages:
-     - 'apps/*'
-     - 'packages/*'
+1. Run `repository-hygiene` first: `dist/`, `.turbo/` must be git-ignored, or outputs become inputs and the cache never hits.
+2. Copy [package.json](assets/package.json), [pnpm-workspace.yaml](assets/pnpm-workspace.yaml), [turbo.json](assets/turbo.json). Replace every `<verify: ...>`; `grep -rn '<verify' .` must find nothing.
+3. Remove files from `globalDependencies` that do not exist. List build-affecting variables in each task's `env`; secrets do not belong in `globalEnv`.
+4. `pnpm install`. If a dependency needs its install script, read what the script does, then add `name: true` or `false` to `allowBuilds`. Do not disable the protection.
+5. Each workspace package defines only the tasks it supports. Use `catalog:` and `workspace:*`.
+6. Remote cache: `TURBO_TOKEN` and `TURBO_TEAM` from the CI secret store.
 
-   catalog:
-     typescript: ^5.x
-     eslint: ^9.x
-     prettier: ^3.x
-     turbo: ^2.x
+### Brownfield Path
+
+1. Discover:
+   ```bash
+   ls pnpm-lock.yaml package-lock.json yarn.lock bun.lock 2>/dev/null; jq '{packageManager,engines,scripts,workspaces,pnpm}' package.json
+   cat pnpm-workspace.yaml turbo.json .npmrc 2>/dev/null
+   pnpm install --frozen-lockfile; echo "exit $?"
+   npx turbo run build --dry=json | jq -r '.tasks[] | [.taskId, (.dependencies | join(",")), (.outputs // [] | join(","))] | @tsv'
    ```
-   Consume catalog entries in workspace packages via `"typescript": "catalog:"`.
-3. **Configure `turbo.json` (Schema v2):**
-   - Set `"$schema": "https://turbo.build/schema.json"`, `"globalDependencies": ["**/.env.*local", ".prettierrc*", "eslint.config.*"]`, and `"globalEnv": ["NODE_ENV", "CI"]`.
-   - Define standard `tasks`:
-     - `build`: `dependsOn: ["^build"]`, `outputs: ["dist/**", ".next/**", "build/**", "lib/**"]`
-     - `dev`: `cache: false`, `persistent: true`
-     - `lint`: `dependsOn: ["^build"]`, `outputs: [".eslintcache"]`
-     - `typecheck`: `dependsOn: ["^build"]`, `outputs: ["tsconfig.tsbuildinfo"]`
-     - `test` / `test:unit` / `test:integration`: `dependsOn: ["^build"]`, `outputs: ["coverage/**"]`
-     - `clean`: `cache: false`
-4. **Add Root Orchestration Scripts (`package.json`):**
-   - `build`: `turbo run build`
-   - `dev`: `turbo run dev`
-   - `lint`: `turbo run lint`
-   - `typecheck`: `turbo run typecheck`
-   - `test`: `turbo run test`
-   - `quality`: `turbo run lint typecheck`
-5. **Configure `.npmrc`:**
-   - `auto-install-peers=true`
-   - `strict-peer-dependencies=false` (or `true` for strict supply-chain governance)
-   - `prefer-workspace-packages=true`
-
-### Path B: Brownfield
-
-1. **Read-Only Audit:** Inspect existing lockfiles (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`), `turbo.json` (check for deprecated `pipeline` key), and circular workspace dependencies.
-2. **Incremental Hardening:** Migrate `pipeline` → `tasks`, add missing `outputs` so cache hits actually restore artifacts, move shared devDeps into `pnpm-workspace.yaml` `catalog:`, and verify `pnpm install` + `pnpm build` succeed.
+2. More than one lockfile: `package-manager-migration`. Frozen install fails: report the drift; never hide it with `|| pnpm install`.
+3. `pipeline` to `tasks`: `npx @turbo/codemod migrate`, review the diff. pnpm 10 to 11: the pnpm docs' codemod, same rule.
+4. Tasks with no `outputs` restore nothing on a hit; add the real ones.
+5. Catalogs: `pnpm catalog migrate` on a clean tree, then compare versions before and after.
+6. **Stop for a yes** before a pnpm or Node major upgrade.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `package.json` (root), `pnpm-workspace.yaml`, `turbo.json`, `.npmrc`.
-- **Environment contract:** Optional `TURBO_TOKEN` and `TURBO_TEAM` (or `TURBO_API`) for remote caching in CI; never commit tokens.
+`pnpm-workspace.yaml`, `turbo.json`; root `package.json` keys are added only when missing. `TURBO_TOKEN`, `TURBO_TEAM`, `TURBO_API` optional.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Verify workspace resolution and lockfile integrity
-pnpm install --frozen-lockfile || pnpm install
-
-# Inspect Turborepo task graph dry-run
-pnpm exec turbo run build --dry=json | head -n 40
-
-# Run baseline quality pipeline
-pnpm run quality
+pnpm install --frozen-lockfile
+npx turbo run build lint typecheck test
+npx turbo run build --dry=json | jq -e '.tasks | length > 0'      # --dry accepts text or json
+# cache must restore: delete one package's dist, rebuild, expect "Cached: N cached, N total" and dist back
+npx turbo run build && rm -rf packages/<name>/dist && npx turbo run build && ls packages/<name>/dist
+npx turbo prune @acme/<app> --docker --out-dir "$(mktemp -d)"
 ```
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** Cache misses on every CI run because `.env` or untracked build artifacts are included in `inputs`.
-  - **Mitigation:** Scope `inputs` explicitly (`$TURBO_DEFAULT$`, `!README.md`) and list only build-affecting env vars in `globalEnv` or per-task `env`.
-- **Failure Mode:** Docker builds copy the entire monorepo and bust layers constantly.
-  - **Mitigation:** Use `pnpm exec turbo prune <app-name> --docker` in multi-stage Dockerfiles.
-- **Rollback:** Restore prior `turbo.json`, `pnpm-workspace.yaml`, and root `package.json` from Git (`git checkout -- turbo.json pnpm-workspace.yaml package.json`).
+- **0 cached on every run:** build output tracked or not ignored, or a changing env value. Compare with `--summarize`.
+- **`ERR_PNPM_IGNORED_BUILDS`:** an unreviewed install script; decide it in `allowBuilds`.
+- **`invalid value 'summary' for '--dry-run'`:** use `--dry=json`.
+- **Rollback:** restore `turbo.json`, `pnpm-workspace.yaml`, the changed `package.json` keys and the lockfile together, then reinstall.

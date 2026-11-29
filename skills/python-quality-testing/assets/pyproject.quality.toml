@@ -1,0 +1,31 @@
+# Merge into pyproject.toml. Dev tools: uv add --dev mypy pip-audit pytest pytest-cov pytest-randomly ruff
+
+[tool.ruff]
+line-length = 110
+# Installed skills must keep their bytes. 40-python.sh still checks other files in these folders.
+extend-exclude = [".agents/skills", ".claude/skills", ".github/skills"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "RUF", "PT", "DTZ", "BLE", "PGH"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.mypy]
+strict = true
+warn_unreachable = true
+exclude = ["^\\.venv/", "^build/", "^dist/"]
+# plugins = ["pydantic.mypy"]  # when the project uses Pydantic
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config"
+xfail_strict = true
+filterwarnings = ["error"]
+# asyncio_default_fixture_loop_scope = "function"  # when pytest-asyncio is installed; without it the key is an error
+markers = ["integration: needs a throwaway service"]
+
+[tool.coverage.run]
+branch = true
+source = ["."]
+omit = ["tests/*", ".venv/*"]

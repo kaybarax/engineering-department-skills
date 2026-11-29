@@ -1,0 +1,19 @@
+#!/bin/sh
+# Husky runs hooks with `sh -e` and puts node_modules/.bin on PATH.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed, so staged files cannot be scanned. Commit blocked." >&2
+  echo "Install it: https://github.com/gitleaks/gitleaks#installing" >&2
+  exit 1
+fi
+# gitleaks exits 0 when its git call fails, so an ERR line also blocks the commit.
+if ! out=$(gitleaks git --staged --redact --no-banner --no-color --verbose . 2>&1); then
+  printf '%s\n' "$out" >&2
+  exit 1
+fi
+case "$out" in
+  *" ERR "*)
+    printf '%s\npre-commit: gitleaks could not scan. Commit blocked.\n' "$out" >&2
+    exit 1
+    ;;
+esac
+lint-staged

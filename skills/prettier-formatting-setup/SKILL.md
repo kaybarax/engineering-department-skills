@@ -1,120 +1,105 @@
 ---
 name: prettier-formatting-setup
-description: >-
-  Configure deterministic code formatting with Prettier, .prettierignore,
-  .editorconfig, and optional ecosystem plugins (Tailwind CSS, Solidity, XML,
-  Prisma) cleanly integrated with ESLint and CI check gates.
+description: "Use when code formatting is inconsistent or diffs are noisy: sets up Prettier with a CI check, plugins for Tailwind or Solidity, and a safe way to reformat an existing repository."
+license: Apache-2.0
+metadata:
+  department: node-ts-code-quality
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns repository-hygiene
+  last-verified: "2026-11-29"
 ---
 
 # Prettier Formatting Setup
 
 ## Purpose & When to Use
 
-Use this skill to eliminate style debates and noisy formatting diffs across TypeScript, JavaScript, JSON, YAML, Markdown, CSS, and optional domain languages (Tailwind CSS class sorting, Solidity contracts) using a single canonical Prettier + EditorConfig baseline.
+One formatter for TypeScript, JSON, YAML, Markdown and CSS, checked in CI. ESLint owns correctness; Prettier owns layout. `.editorconfig` and `.gitattributes` come from `repository-hygiene`.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before creating or modifying formatting configs, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
 
-- **Default Architecture:** **Separation of Concerns (Linting vs. Formatting)** — ESLint owns code correctness and architecture rules; Prettier owns mechanical formatting; EditorConfig aligns raw IDE whitespace before save.
-- **Primary Design Patterns:**
-  - **Single Source of Truth** — one `.prettierrc` and `.editorconfig` govern local editors, `lint-staged` pre-commit hooks, and CI `format:check`.
-  - **Plugin Extension Point** — language-specific plugins (`prettier-plugin-tailwindcss`, `prettier-plugin-solidity`) are loaded explicitly via `plugins` with file-scoped `overrides`.
+- **Single source of truth**: one config for editors, hooks and CI. Trade-off: no per-folder taste.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** Root `.prettierrc`, `.prettierignore`, and `.editorconfig` in the service repository.
-  - **Monorepo (optional):** Single root `.prettierrc`, `.prettierignore`, and `.editorconfig` shared across all `apps/*` and `packages/*` (no duplicate per-app Prettier configs unless an explicit override is needed).
-- **Execution Mode:**
-  - **Greenfield:** Installs latest Prettier (+ requested plugins), creates `.prettierrc`, `.prettierignore`, `.editorconfig`, and adds `format` / `format:check` scripts.
-  - **Brownfield:** Audits existing formatting configs and editor settings; avoids mass-reformatting the entire repository in the same PR as feature code (recommends a dedicated formatting-only commit + `.git-blame-ignore-revs`).
+- **Standalone and monorepo:** one root `.prettierrc.json` and `.prettierignore`.
+- **Greenfield:** format everything. **Brownfield:** only touched files, or one approved formatting-only commit.
 
 ## Handoff Contract
 
-- **Consumes:** Repository language stack (TS/JS, Tailwind CSS, Solidity, Markdown, YAML), existing ESLint setup (if any).
-- **Produces:**
-  - `.prettierrc` (or `prettier.config.mjs` when plugins require ESM resolution)
-  - `.prettierignore`
-  - `.editorconfig`
-  - `package.json` scripts: `format` (`prettier --write .`) and `format:check` (`prettier --check .`)
-- **Next Recommended Skills:** `eslint-typescript-setup`, `husky-security-hooks`, `ci-github-actions-pipeline`.
+- **Consumes:** languages in the repository, `.editorconfig`.
+- **Produces:** `.prettierrc.json`, `.prettierignore`, `scripts/verify.d/10-format.sh`, `format` and `format:check` scripts.
+- **Next:** `eslint-typescript-setup`, `husky-security-hooks`, `repository-hygiene`.
 
 ## Prerequisites & Latest-Version Check
 
-- Node.js LTS and package manager (`pnpm` / `npm` / `bun`).
-- Before installing, **verify latest stable versions** of `prettier` and any requested plugins (`prettier-plugin-tailwindcss`, `prettier-plugin-solidity`) via `npm view <pkg> version`.
+```bash
+npm view prettier version; npm view prettier-plugin-tailwindcss version; npm view prettier-plugin-solidity version
+```
 
 ## Inputs to Confirm
 
-1. **Style defaults:** Confirm print width (`100` or `120`), quotes (`singleQuote: true`), semicolons (`semi: true`), and trailing commas (`all`).
-2. **Optional plugins:** Do you need `prettier-plugin-tailwindcss`, `prettier-plugin-solidity`, or others?
-3. **Brownfield formatting rollout:** Dedicated formatting commit + `.git-blame-ignore-revs`, or format-on-touch via `lint-staged` only?
+1. Existing style to keep (measure it first, see below)? Defaults: width 120, single quotes, trailing commas.
+2. Plugins: Tailwind, Solidity?
+3. Existing project: format on touch (default) or one big commit?
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Install Prettier & Optional Plugins:**
+1. `pnpm add -D prettier` (or the project's package manager) and the chosen plugins.
+2. Copy [assets/prettierrc.json](assets/prettierrc.json) to `.prettierrc.json`, [assets/prettierignore](assets/prettierignore) to `.prettierignore`, [assets/verify.d/10-format.sh](assets/verify.d/10-format.sh) to `scripts/verify.d/`. If skills are installed in the project, copy the two installed-skills scripts (`repository-hygiene` step 2).
+3. Plugins: list in `"plugins"`; `prettier-plugin-tailwindcss` must be last. Solidity needs an `overrides` entry for `*.sol`.
+4. Add missing keys: `"format": "prettier --write ."`, `"format:check": "prettier --check ."`.
+5. `eslint-config-prettier` goes last in `eslint.config.mjs`.
+
+### Brownfield Path
+
+1. Discover, without writing:
    ```bash
-   pnpm add -D prettier
-   # Optional:
-   # pnpm add -D prettier-plugin-tailwindcss
-   # pnpm add -D prettier-plugin-solidity
+   ls -a | grep -E 'prettier|editorconfig|biome|dprint'; grep -n '"prettier"' package.json
+   npx prettier --list-different . | wc -l      # how many files would change
    ```
-2. **Create `.editorconfig`:**
-   ```ini
-   root = true
-
-   [*]
-   charset = utf-8
-   end_of_line = lf
-   indent_size = 2
-   indent_style = space
-   insert_final_newline = true
-   trim_trailing_whitespace = true
-
-   [*.md]
-   trim_trailing_whitespace = false
-
-   [Makefile]
-   indent_style = tab
-   ```
-3. **Create `.prettierrc`:**
-   - Standard baseline: `printWidth: 120` (or `100`), `tabWidth: 2`, `useTabs: false`, `semi: true`, `singleQuote: true`, `trailingComma: "all"`, `arrowParens: "avoid"`, `endOfLine: "lf"`.
-   - If using `prettier-plugin-tailwindcss`, place it **last** in `plugins` (required by the Tailwind plugin).
-   - If using `prettier-plugin-solidity`, add an `overrides` block for `*.sol` (`singleQuote: false`, `bracketSpacing: false`).
-4. **Create `.prettierignore`:**
-   - Ignore generated artifacts and lockfiles: `node_modules`, `dist`, `build`, `.next`, `.turbo`, `coverage`, `storybook-static`, `pnpm-lock.yaml`, `package-lock.json`, `*.min.js`, `artifacts`, `typechain-types`.
-5. **Add `package.json` Scripts:**
-   - `"format": "prettier --write ."`
-   - `"format:check": "prettier --check ."`
-
-### Path B: Brownfield
-
-1. **Read-Only Audit:** Check for conflicting configs (`.prettierrc*`, `prettier` key in `package.json`, `.editorconfig`, ESLint formatting rules).
-2. **Conflict Resolution:** Ensure `eslint-config-prettier` is active in ESLint so ESLint and Prettier never disagree.
-3. **Non-Disruptive Rollout:** Either run `pnpm run format` in an isolated commit and record its SHA in `.git-blame-ignore-revs`, or configure `lint-staged` to format only touched files going forward.
+   If another formatter (Biome, dprint) is in use, stop and ask; do not add a second one.
+2. Choose options that minimise that count, and report it.
+3. Default: format touched files through `husky-security-hooks`; run `prettier --check` in CI only on changed files until the repository is clean.
+4. Whole-repository format: **stop for a yes** after showing the file count and open pull requests that will conflict. Needs a clean working tree, its own commit with nothing else in it, and the tests run before and after. After it merges, add its SHA to `.git-blame-ignore-revs` (the SHA changes on squash merge, so record the merged one).
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `.prettierrc` (or `prettier.config.mjs`), `.prettierignore`, `.editorconfig`, optional `.git-blame-ignore-revs`, `package.json` (`format`, `format:check`).
-- **Environment contract:** None.
+`.prettierrc.json`, `.prettierignore`, `.git-blame-ignore-revs`, `scripts/verify.d/10-format.sh`, the two scripts. No environment variables.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Verify Prettier config parses cleanly and check formatting
-pnpm exec prettier --check .
-
-# Optional: verify a single file formats deterministically
-pnpm exec prettier --check package.json
+bash scripts/verify.d/10-format.sh
+# prints the canary's name; exits 1 if Prettier is missing, crashes, ignores it or finds it formatted
+( f=canary-$$.ts; trap 'rm -f "$f"' EXIT; echo 'export const   a = "x"' > "$f"
+  node_modules/.bin/prettier --list-different "$f" | grep -x "$f" )
+# ESLint and Prettier must not disagree
+npx eslint-config-prettier src/<real-file>.ts
 ```
+
+`prettier --check .` exits 0 when no supported file matches, so also read the output.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** `prettier-plugin-tailwindcss` fails to sort classes or errors in pnpm strict mode.
-  - **Mitigation:** Ensure `prettier-plugin-tailwindcss` is listed **last** in `plugins` and installed directly in the root `devDependencies`.
-- **Failure Mode:** CRLF vs. LF churn between Windows and macOS/Linux contributors.
-  - **Mitigation:** Keep `end_of_line = lf` in `.editorconfig`, `"endOfLine": "lf"` in `.prettierrc`, and `* text=auto eol=lf` in `.gitattributes`.
-- **Rollback:** Revert `.prettierrc`, `.prettierignore`, `.editorconfig`, and `package.json` via `git checkout -- .prettierrc .prettierignore .editorconfig package.json`.
+- **Line endings flip between systems:** `.gitattributes` is missing. Run `repository-hygiene`.
+- **Tailwind classes not sorted:** plugin not last, or not a direct dependency.
+- **Generated files reformatted:** add them to `.prettierignore`.
+- **Rollback:** restore only the owned files. A whole-repository format is undone with `git revert <that commit>`, after approval.

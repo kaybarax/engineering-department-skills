@@ -1,106 +1,113 @@
 ---
 name: eslint-typescript-setup
-description: >-
-  Configure ESLint v9+ flat config (eslint.config.mjs/js) with type-aware
-  TypeScript rules, import ordering, promise safety, and framework presets for
-  Node.js, React, Next.js, NestJS, and React Native.
+description: "Use when setting up or fixing ESLint for TypeScript: flat config, type-aware rules, floating promises, import order and cycles, NestJS type-import breakage, or migrating off .eslintrc."
+license: Apache-2.0
+metadata:
+  department: node-ts-code-quality
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns repository-hygiene
+  last-verified: "2026-11-29"
 ---
 
 # ESLint TypeScript Setup
 
 ## Purpose & When to Use
 
-Use this skill to establish deterministic, type-aware static analysis using **ESLint v9+ flat config** across standalone repositories or monorepo workspaces—preventing floating promises, unsafe `any` leaks, unused variables, circular/unsorted imports, and framework-specific anti-patterns (React Hooks, Next.js Core Web Vitals, React Native, NestJS).
+Type-aware linting for TypeScript with one ESLint flat config: unhandled promises, unsafe `any`, unused code, import order and import cycles. Use for a new setup, an `.eslintrc` migration, or when lint passes but clearly checks nothing. Formatting belongs to `prettier-formatting-setup`.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read and apply [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before authoring lint configs, **explicitly state to the user which architecture and design pattern(s) you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
 
-- **Default Architecture:** **Composable Flat-Config Layering** — a small base preset (`js` + `typescript-eslint` + `import` + `promise`) extended by runtime-specific layers (`node`, `react`, `nextjs`, `nestjs`, `react-native`) with Prettier conflict rules disabled last.
-- **Primary Design Patterns:**
-  - **Decorator / Layered Composition** — flat config arrays compose cleanly (`[...base, ...react, prettier]`) without legacy `.eslintrc` cascade ambiguity.
-  - **Fail-Fast Static Gate** — zero-warning enforcement (`--max-warnings 0`) in CI and staged pre-commit checks.
+- **Layered composition**: base, type-aware, imports, framework, Prettier last. Trade-off: type-aware linting is slower than syntax-only linting.
+- **Single owner per rule**: ESLint alone reports unused variables; `typescript-strict-config` leaves `noUnused*` off.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Topology:**
-  - **Standalone (default):** Single `eslint.config.mjs` (or `.js`) at repository root tailored to the service's runtime (Node, Next.js, React, NestJS, Bun, etc.).
-  - **Monorepo (optional):** Shared internal preset package (`packages/config-eslint/` exporting `base`, `node`, `nestjs`, `react`, `nextjs`, `react-native`) imported by each app's thin `eslint.config.mjs`, plus a lightweight root `eslint.config.mjs` for root scripts.
-- **Execution Mode:**
-  - **Greenfield:** Installs latest ESLint v9+ flat-config toolchain and creates clean `eslint.config.mjs` + `lint` / `lint:fix` scripts.
-  - **Brownfield:** Audits existing `.eslintrc.*`, `.eslintignore`, and ESLint major version; proposes either additive flat-config migration or incremental rule adoption (`warn` → `error` ratchet) so existing CI is not broken unexpectedly.
+- **Standalone (default):** `eslint.config.mjs` at the root. **Monorepo:** the same file at the root works for every workspace because `projectService` finds the nearest `tsconfig.json`; split into a preset package only when apps really need different rules.
+- **Greenfield:** copy the asset. **Brownfield:** migrate rule by rule, keep project overrides.
 
 ## Handoff Contract
 
-- **Consumes:** `tsconfig.json` (for type-aware rules via `projectService: true` or `project: true`), target runtime(s), and optional Prettier config.
-- **Produces:**
-  - `eslint.config.mjs` (or `packages/config-eslint/*` in monorepo mode)
-  - `package.json` scripts: `lint` (`eslint . --max-warnings 0`) and `lint:fix` (`eslint . --fix`)
-- **Next Recommended Skills:** `prettier-formatting-setup`, `typescript-strict-config`, `husky-security-hooks`, `ci-github-actions-pipeline`.
+- **Consumes:** `tsconfig.json` covering every linted `.ts` file.
+- **Produces:** `eslint.config.mjs`, `scripts/verify.d/20-lint.sh`, `lint` and `lint:fix` scripts.
+- **Next:** `prettier-formatting-setup`, `husky-security-hooks`, `jest-unit-integration-testing`.
 
 ## Prerequisites & Latest-Version Check
 
-- Node.js LTS and `tsconfig.json` present.
-- Before installing packages, **verify latest stable versions** on npm/web for:
-  - `eslint` (v9+), `@eslint/js`, `typescript-eslint` (unified v8+ package), `globals`, `eslint-config-prettier`
-  - Optional plugins as needed: `eslint-plugin-import-x` (or `eslint-plugin-import` + `eslint-import-resolver-typescript`), `eslint-plugin-promise`, `eslint-plugin-react-hooks`, `@next/eslint-plugin-next` (or `eslint-config-next`).
+```bash
+for p in eslint typescript typescript-eslint eslint-plugin-import-x; do npm view "$p" name version engines.node peerDependencies; done
+```
+
+`typescript-eslint` limits the TypeScript version through its peer range. On 2026-11-29 it was `<6.1.0`, so TypeScript 7 cannot be the `typescript` package that ESLint loads. Use the newest version inside the range. Do not force the install with `--legacy-peer-deps`.
 
 ## Inputs to Confirm
 
-1. **Topology:** Standalone repo (`eslint.config.mjs`) or monorepo shared preset package (`packages/config-eslint`)?
-2. **Target runtime(s):** Node/Bun API, NestJS, React, Next.js, React Native, or library?
-3. **Brownfield strictness:** Enforce `--max-warnings 0` immediately or ratchet new strict rules as `warn` first?
+1. Runtime: Node, NestJS, Bun, React or Next.js.
+2. Existing project: fail on everything now, or new rules as `warn` first?
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Install Flat-Config Toolchain:**
+1. Install (use the project's package manager):
    ```bash
-   pnpm add -D eslint @eslint/js typescript-eslint globals eslint-config-prettier
-   # Add framework plugins only for the chosen runtime (e.g., eslint-plugin-react-hooks)
+   pnpm add -D eslint @eslint/js typescript-eslint globals eslint-config-prettier eslint-plugin-import-x eslint-import-resolver-typescript
    ```
-2. **Author `eslint.config.mjs`:**
-   - Put global `ignores` in its own first config object (`**/node_modules/**`, `**/dist/**`, `**/build/**`, `**/.next/**`, `**/.turbo/**`, `**/coverage/**`).
-   - Enable `js.configs.recommended` and `...tseslint.configs.recommendedTypeChecked` using `languageOptions.parserOptions.projectService: true` (faster and cleaner than legacy `project: true` in typescript-eslint v8+).
-   - Enforce high-signal rules:
-     - `@typescript-eslint/no-floating-promises`: `error`
-     - `@typescript-eslint/no-misused-promises`: `error`
-     - `@typescript-eslint/consistent-type-imports`: `['error', { prefer: 'type-imports', fixStyle: 'inline-type-imports' }]`
-     - `@typescript-eslint/no-unused-vars`: `error` with `^_` ignore patterns for args, vars, caught errors, and destructured arrays
-     - `eqeqeq`: `['error', 'always', { null: 'ignore' }]`, `prefer-const`: `error`, `no-var`: `error`
-   - Add a `**/*.{js,mjs,cjs}` override applying `tseslint.configs.disableTypeChecked` so plain JS config files lint cleanly without type-checking errors.
-   - Place `eslintConfigPrettier` **last** in the exported array to disable formatting rules that conflict with Prettier.
-3. **Add `package.json` Scripts:**
-   - `"lint": "eslint . --cache --max-warnings 0"`
-   - `"lint:fix": "eslint . --fix"`
-   - Add `.eslintcache` to `.gitignore`.
+2. Copy [assets/eslint.config.mjs](assets/eslint.config.mjs) to the root and [assets/verify.d/20-lint.sh](assets/verify.d/20-lint.sh) to `scripts/verify.d/`. If skills are installed in the project, copy the two installed-skills scripts (`repository-hygiene` step 2); without them their files are linted as project code.
+3. Add missing keys only: `"lint": "eslint . --max-warnings 0"`, `"lint:fix": "eslint . --fix"`. For `--cache`, add `.eslintcache` to `.gitignore` first.
+4. Framework layers go before `prettier`, taken from that plugin's current docs: `eslint-plugin-react-hooks` for React, `@next/eslint-plugin-next` for Next.js.
+5. Config files in TypeScript (`vitest.config.ts` and similar) must be in a `tsconfig.json` `include`, or `projectService` reports a parsing error.
 
-### Path B: Brownfield
+**NestJS.** `consistent-type-imports` must never turn an injected class into `import type`; dependency injection then fails at run time. The rule skips files with decorators only when that file's `tsconfig.json` has both `experimentalDecorators` and `emitDecoratorMetadata`. Tested: with both on, `--fix` left the constructor import alone; with `emitDecoratorMetadata` off it rewrote it to `type Svc`. So apply the `nestjs` preset of `typescript-strict-config` **before** running `--fix`.
 
-1. **Read-Only Audit:** Detect legacy `.eslintrc.*` / `.eslintignore`, current ESLint version, and custom rule overrides. Report conflicting plugins or deprecated rules.
-2. **Incremental Migration:**
-   - Convert `.eslintignore` entries into the top-level `ignores` object in `eslint.config.mjs`.
-   - Preserve intentional project overrides; enable new type-aware rules as `warn` if the repo has > 50 existing violations, then fix and promote to `error`.
-   - Remove legacy `.eslintrc.*` and `.eslintignore` only after `pnpm run lint` passes cleanly.
+### Brownfield Path
+
+1. Discover:
+   ```bash
+   ls -a | grep -E 'eslint'; npx eslint --version; grep -n '"lint' package.json
+   git ls-files '*tsconfig*.json'; npx eslint . --format json > /tmp/eslint-before.json; echo "exit $?"
+   ```
+2. Save the count per rule as the baseline:
+   ```bash
+   jq -r '.[].messages[].ruleId' /tmp/eslint-before.json | sort | uniq -c | sort -rn
+   ```
+3. Move `.eslintignore` entries into `globalIgnores([...])`. Keep project overrides.
+4. Enable one new rule at a time. **Stop for a yes** before `--fix` on files outside the current task; show the file count first.
+5. Remove `.eslintrc*` and `.eslintignore` only after approval and a passing run.
+6. Never add a file-wide disable to get to zero. A single-line disable needs a reason after `--`.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `eslint.config.mjs` (or `packages/config-eslint/*`), `.gitignore` (`.eslintcache`), `package.json` (`lint`, `lint:fix` scripts).
-- **Environment contract:** None required in ESLint v9+ (flat config is the default).
+`eslint.config.mjs`, `scripts/verify.d/20-lint.sh`, and the `lint`, `lint:fix` scripts. No environment variables.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Verify ESLint resolves flat config and exits 0
-pnpm exec eslint --print-config package.json > /dev/null
-pnpm run lint
+bash <skill-dir>/scripts/lint-canary.sh src     # a planted floating promise must be reported
+npx eslint --print-config src/<real-file>.ts | jq -e '.rules["@typescript-eslint/no-floating-promises"][0] == 2'
+bash scripts/verify.d/20-lint.sh
 ```
+
+`eslint --print-config package.json` proves nothing: it prints `undefined` and exits 0. For NestJS also start the application once after any `--fix`.
 
 ## Common Failure Modes & Rollback
 
-- **Failure Mode:** `Parsing error: file was not found in any of the provided project(s)` on `.js`/`.mjs` config files.
-  - **Mitigation:** Include `tseslint.configs.disableTypeChecked` on `**/*.{js,mjs,cjs}` and set `allowDefaultProject` or exclude build configs in `ignores`.
-- **Failure Mode:** ESLint and Prettier fight over semicolons/quotes/line length.
-  - **Mitigation:** Ensure `eslint-config-prettier` is the **final** element in `eslint.config.mjs`.
-- **Rollback:** Restore prior `.eslintrc.*` / `eslint.config.*` and `package.json` from Git and run `pnpm install`.
+- **Cycles never reported:** the import settings are missing. Keep `importX.flatConfigs.typescript.settings`; without it `no-cycle` cannot parse `.ts` and stays silent.
+- **`was not found by the project service`:** add the file to a `tsconfig.json` `include`.
+- **npm `ERESOLVE` around `eslint`:** install `eslint` with an explicit major, for example `eslint@10`, instead of forcing.
+- **Rollback:** restore only `eslint.config.mjs`, `scripts/verify.d/20-lint.sh` and the two script keys; reinstall.
