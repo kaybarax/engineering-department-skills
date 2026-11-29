@@ -1,5 +1,6 @@
 import { Controller, Get, Inject, Res } from '@nestjs/common';
 import type { Response } from 'express';
+
 import { Public } from '../auth/auth.guard.js';
 
 /** Throws, rejects or hangs when the dependency is not usable. */

@@ -1,5 +1,6 @@
 // Vitest global setup: a throwaway PostgreSQL per run, or TEST_DATABASE_URL if the caller supplies one.
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+
 import { assertTestEnv, assertTestTarget } from './assert-test-target.js';
 
 let container: StartedPostgreSqlContainer | undefined;

@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+
 import { BadRequestException, Body, Controller, Get, Module, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -6,6 +7,7 @@ import { Type } from 'class-transformer';
 import { IsArray, IsInt, IsString, Matches, Max, MinLength, ValidateNested } from 'class-validator';
 import request from 'supertest';
 import { afterEach, describe, expect, test } from 'vitest';
+
 import { AppModule } from '../src/app.module.js';
 import { CurrentPrincipal, TOKEN_VERIFIER } from '../src/auth/auth.guard.js';
 import { InvalidTokenError, VerifierUnavailableError, type Principal, type TokenVerifier } from '../src/auth/token-verifier.js';
