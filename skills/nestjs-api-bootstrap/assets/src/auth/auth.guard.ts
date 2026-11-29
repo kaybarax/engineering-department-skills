@@ -4,8 +4,8 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import { InvalidTokenError, VerifierUnavailableError, bearerToken } from './token-verifier.js';
-import type { Principal, TokenVerifier } from './token-verifier.js';
+
+import { InvalidTokenError, VerifierUnavailableError, bearerToken, type Principal, type TokenVerifier } from './token-verifier.js';
 
 /** Injection token: bind a different TokenVerifier here to change provider or to fake it in tests. */
 export const TOKEN_VERIFIER = Symbol('TOKEN_VERIFIER');

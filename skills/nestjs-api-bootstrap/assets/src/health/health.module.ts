@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+
 import { HealthController, READINESS_CHECKS, type Check } from './health.controller.js';
 
 @Module({

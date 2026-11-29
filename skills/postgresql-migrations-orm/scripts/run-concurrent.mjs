@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+
 import pg from 'pg';
 
 const dir = process.argv[2] ?? 'db/concurrent';

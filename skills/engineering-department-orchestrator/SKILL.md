@@ -54,7 +54,7 @@ Node 18 or newer for the manifest tool (`node --version`), Git. Each specialist 
 manifest() { node "<engineering-contract>/scripts/manifest.mjs" "$@"; }
 ```
 
-A named skill is not installed: say which, then decide by risk. Large work, or anything touching data, sign-in, payments, security, infrastructure, a public contract or production: give the install command (`install-skills.sh --target <project> --skill <name>`) and wait. Otherwise go on under `agent-working-agreement` and report that the skill was not followed. Never improvise its content or pretend to follow it. Before `walking-slice` and before `increments`, list every routed skill that is missing, with one install command for all of them.
+A named skill is not installed: say which, then decide by risk. Large work, or anything touching data, sign-in, payments, security, infrastructure, a public contract or production: give the install command (`install-skills.sh --target <project> --skill <name>` from the skills repository; as a plugin, the pack that contains it) and wait. Otherwise go on under `agent-working-agreement` and report that the skill was not followed. Never improvise its content or pretend to follow it. Before `walking-slice` and before `increments`, list every routed skill that is missing, with one install command for all of them.
 
 ## Inputs to Confirm
 

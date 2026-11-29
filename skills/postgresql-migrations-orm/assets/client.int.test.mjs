@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+
 import { createDatabase } from './client.ts';
 
 const url = process.env.TEST_DATABASE_URL ?? '';

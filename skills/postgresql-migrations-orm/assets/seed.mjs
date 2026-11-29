@@ -2,6 +2,7 @@
 // minimal holds reference data and may run anywhere; it must only upsert.
 // demo and e2e are refused unless the destructive-operation guard accepts the target.
 import pg from 'pg';
+
 import { assertDisposable } from '../scripts/destructive-guard.mjs';
 
 const profile = process.argv[2];

@@ -2,6 +2,7 @@
 // `node <compiled path> --print-keys` lists declared keys for check-env-example.sh.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
 import { z } from 'zod';
 
 const shape = {
