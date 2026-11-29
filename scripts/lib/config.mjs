@@ -143,3 +143,31 @@ export const DEFAULT_DEST = '.agents/skills';
 export const AGENT_POINTERS = { claude: 'CLAUDE.md', gemini: 'GEMINI.md' };
 /** Claude Code: 1% of a 200K-token window, about 8,000 characters. Codex: 8,000 characters when the window is unknown. */
 export const LISTING_BUDGET_CHARS = 8000;
+
+// Plugin limits, read on 2026-11-29. Pages: OA = https://developers.openai.com/plugins/deploy/submission-errors.md,
+// AN = https://claude.com/docs/plugins/pre-submission-checklist.md
+/** OA skill_identity_too_long: `plugin-name:skill-name`. */
+export const PLUGIN_SKILL_ID_MAX = 64;
+/** AN: more files are held for a reviewer. */
+export const PLUGIN_MAX_FILES = 512;
+/** AN: a file that is not an image or font must stay under 256 KiB. */
+export const PLUGIN_MAX_FILE_BYTES = 262143;
+/** AN: listing icon under 2 MB. */
+export const PLUGIN_ICON_MAX_BYTES = 1999999;
+/** OA final directory submission. */
+export const PLUGIN_DISPLAY_NAME_MAX = 30;
+export const PLUGIN_TAGLINE_MAX = 30;
+/** Devin marketplace README: about 200. */
+export const PLUGIN_DESCRIPTION_MAX = 200;
+/** Anthropic directory policy asks for three examples; OA allows three prompts of 128 characters. */
+export const PLUGIN_PROMPTS = 3;
+export const PLUGIN_PROMPT_MAX = 128;
+/** awesome-copilot. */
+export const PLUGIN_KEYWORDS_MAX = 10;
+/** AN: words outside code blocks. */
+export const PLUGIN_README_MIN_WORDS = 40;
+/** Vendor name rules: whole words that a pack name must not contain. */
+export const PLUGIN_NAME_BANNED = [
+  'claude', 'anthropic', 'openai', 'codex', 'chatgpt', 'gemini', 'antigravity', 'google',
+  'cursor', 'copilot', 'github', 'devin', 'windsurf', 'plugin', 'mcp',
+];
