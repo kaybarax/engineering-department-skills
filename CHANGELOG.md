@@ -4,7 +4,7 @@
 
 - Validator rewritten: strict frontmatter, required sections, working-rules block, references, links, contract conflicts, forbidden patterns, bundles and catalogue.
 - Installer rewritten: dependency resolution, per-harness folders, lock file, protection of local edits, update, uninstall, dry run and `AGENTS.md` index.
-- Added: working-rules sync, generated catalogue, tests, CI, Claude Code plugin manifests.
+- Added: working-rules sync, generated catalogue, tests, CI.
 - `catalog.json` format changed: generated from frontmatter; `status`, `source` and `summary` removed; `description`, `requires`, `bundles`, `kind`, `path` and `lastVerified` added.
 - Bundle `minimal-fullstack` replaced by `minimal-fullstack-standalone` and `minimal-fullstack-monorepo`; new lifecycle bundles added.
 - Skills reworked after the audit; new foundation, process and technical skills. See `docs/audits/2026-11-29-fix-report.md`.
@@ -12,3 +12,4 @@
 - New skills: `cypress-web-e2e`, `maestro-mobile-e2e`, `react-vite-spa-bootstrap`, `schema-validation-zod-joi`, `structured-logging-pino-winston`. New bundle `react-spa-web`; `mobile-app` gains Maestro.
 - The unit-testing skill is renamed to `vitest-jest-unit-integration-testing` and gains a Jest to Vitest migration; its integrity gate reads Cypress specs.
 - Contract: log line, `LOG_LEVEL`, validation failure shape, port 5173. The NestJS skill now returns `details.fields` as `{path, message}` objects.
+- Plugins: seven self-contained plugins generated from the skills into `plugins/`, with one marketplace file. The root plugin that loaded every skill is removed.

@@ -41,7 +41,7 @@ copilot plugin install {{name}}@{{marketplace}}
 |---|---|
 {{skills}}
 
-Skills link to each other, so the foundation skills they need also ship in the other plugins of this marketplace. If you install more than one plugin, your tool lists those skills once for each plugin.
+Skills link to each other, so the foundation skills they need also ship in the other plugins of this marketplace. If you install more than one plugin, your tool lists those skills once for each plugin, and a name without its plugin prefix can match several copies. Install only the plugins you need: with many installed, a tool may shorten descriptions.
 
 ## Support, source and licence
 

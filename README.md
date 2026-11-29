@@ -63,8 +63,30 @@ Bundles are the files in [bundles/](bundles). Install one or two, not everything
 
 Other installers, checked against a local checkout of this repository:
 
-- **Claude Code plugin**: `claude plugin marketplace add ./` then `claude plugin install engineering-department-skills@engineering-department`. Once this repository is hosted, use `/plugin install engineering-department-skills --marketplace <owner>/<repo>`. The plugin loads every skill, which exceeds the default listing budget; the installer with a bundle is the better choice. Only `claude plugin validate` has been run, not a full install.
 - **`npx skills add <owner>/<repo> --skill <name>`** ([vercel-labs/skills](https://github.com/vercel-labs/skills)) finds the `skills/` layout. It does not follow `metadata.requires`, so also name the required skills. Only `--list` has been run.
+
+## Plugins
+
+The same skills are also packaged as plugins, generated into [plugins/](plugins). Each plugin is self-contained: its departments plus every skill those require.
+
+| Plugin | Covers |
+|---|---|
+| `eng-dept-core` | foundations and process; start here |
+| `eng-dept-web-mobile` | web and mobile frontends, design systems |
+| `eng-dept-backend-data` | APIs, data, workers, platform services |
+| `eng-dept-infra` | infrastructure and deployment |
+| `eng-dept-ops-security` | observability and security |
+| `eng-dept-quality` | tests, CI, code quality, workspaces |
+| `eng-dept-blockchain` | smart contracts and blockchain |
+
+Install only what you need. Shared foundation skills ship in every plugin, so two plugins list them twice, and many plugins make a tool shorten descriptions.
+
+```bash
+claude plugin marketplace add <owner>/<repo>
+claude plugin install eng-dept-core@engineering-department
+```
+
+Codex: `codex plugin marketplace add` and `codex plugin add`. GitHub Copilot CLI: `copilot plugin marketplace add` and `copilot plugin install`. Observed so far, from a local copy only: install, listing and use in Claude Code, install and listing in Codex, validation in Antigravity. See [docs/PLUGINS.md](docs/PLUGINS.md) and the [evidence](docs/audits/plugin-evidence). Not listed in any public marketplace.
 
 ## Repository layout
 
@@ -72,11 +94,12 @@ Other installers, checked against a local checkout of this repository:
 skills/<name>/SKILL.md   the skills, with optional references/, scripts/ and assets/
 shared/working-rules.md  source of the block copied into every skill
 bundles/*.json           named sets of skills
+plugins/                 generated plugins; do not edit
 catalog.json             generated index
 scripts/                 validate, install, sync and catalogue tools (no dependencies)
 tests/                   tests of those tools
 docs/                    authoring standard and audits
-.claude-plugin/          Claude Code plugin and marketplace manifests
+.claude-plugin/          generated marketplace file
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to change or add a skill.

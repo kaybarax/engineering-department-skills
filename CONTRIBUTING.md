@@ -6,7 +6,7 @@
 4. Run, and include the output in your pull request:
 
    ```bash
-   node scripts/sync-working-rules.mjs && node scripts/sync-license.mjs && node scripts/build-catalog.mjs   # or: npm run sync
+   node scripts/sync-working-rules.mjs && node scripts/sync-license.mjs && node scripts/build-catalog.mjs && node scripts/build-plugins.mjs   # or: npm run sync
    ./scripts/validate-skills.sh
    node --test tests/*.test.mjs
    ```
@@ -23,6 +23,6 @@
 
 ## Versions
 
-The version in `package.json` is the single version; `.claude-plugin/plugin.json` must match. Record changes in [CHANGELOG.md](CHANGELOG.md).
+The version in `package.json` is the single version; every plugin manifest is generated from it. `plugins/` and `.claude-plugin/marketplace.json` are generated: change `skills/`, `shared/plugin-packs.json` or a target, then rebuild. A new department goes into exactly one pack. See [docs/PLUGINS.md](docs/PLUGINS.md). Record changes in [CHANGELOG.md](CHANGELOG.md).
 
 Contributions are accepted under the Apache-2.0 licence of this project ([LICENSE](LICENSE), section 5). Do not remove or edit NOTICE.
