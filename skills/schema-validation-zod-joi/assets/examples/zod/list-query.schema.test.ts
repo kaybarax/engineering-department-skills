@@ -10,7 +10,8 @@ describe('listQuerySchema', () => {
     expect(parse(listQuerySchema, {})).toEqual({ limit: 20 });
   });
 
-  it.each(['', ' ', '0', '101', '1e2', '0x10', '-5', null, ['5'], 5])('rejects limit %j', (limit) => {
+  // Objects, because runners differ in how they pass on a list inside a list.
+  it.each(['', ' ', '0', '101', '1e2', '0x10', '-5', null, ['5'], 5].map((limit) => ({ limit })))('rejects $limit', ({ limit }) => {
     expect(() => parse(listQuerySchema, { limit })).toThrow(ValidationError);
   });
 });

@@ -109,7 +109,9 @@ describe.each(libraries)('parse with $name', ({ schema }) => {
     const text = everythingPrintable(error).toLowerCase();
     const secrets = [password, 'Secret-Age', 'Secret-Country'].flatMap((s): unknown[] => (typeof s === 'object' && s ? Object.values(s) : [s])).map(String);
     expect(secrets.filter((s) => text.includes(s.trim().toLowerCase()))).toEqual([]);
-    expect(Reflect.ownKeys(error).sort()).toEqual(['fields', 'message', 'name', 'stack']);
+    // Bun adds the place where the error was made.
+    const place = ['column', 'line', 'originalColumn', 'originalLine', 'sourceURL'];
+    expect(Reflect.ownKeys(error).map(String).filter((key) => !place.includes(key)).sort()).toEqual(['fields', 'message', 'name', 'stack']);
     expect(error.fields.flatMap((f) => Object.keys(f)).filter((k) => k !== 'path' && k !== 'message')).toEqual([]);
   });
 
