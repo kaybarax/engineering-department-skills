@@ -75,8 +75,9 @@ Needs Go 1.25+ (`sync.WaitGroup.Go`); tested with 1.26. Check go.dev/dl; only th
    - `sqlc` for queries, with `sql_package: "pgx/v5"`. Generated code is committed; CI runs `sqlc diff`.
    - **`goose`** for migrations (plain SQL files, `-- +goose NO TRANSACTION` for concurrent indexes). One tool only; keep `golang-migrate` if the project already has it. Run migrations as their own step with `DATABASE_DIRECT_URL`, never at startup. Safety rules: `database-migration-safety`.
 4. gRPC, if needed: separate listener on 50051, `grpc.health.v1` health service, an interceptor that calls the same `auth.Verifier`, `GracefulStop` with a time limit followed by `Stop`.
-5. Tracing: `opentelemetry-jaeger-tracing`; `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL without `/v1/traces`. Wrap `api.Handler()` with `otelhttp.NewHandler`.
-6. Image: `deployable-service-contract`. Build with `CGO_ENABLED=0 go build -trimpath`, distroless static nonroot base pinned by digest, `HOST=0.0.0.0`, and `HEALTHCHECK CMD ["/server", "-healthcheck"]`, since there is no shell or `curl`.
+5. Logs: `internal/logging` writes the contract line with `log/slog`, `requestId` inside a request. It redacts nothing, so log named fields.
+6. Tracing: `opentelemetry-jaeger-tracing`; `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL without `/v1/traces`. Wrap `api.Handler()` with `otelhttp.NewHandler`.
+7. Image: `deployable-service-contract`. Build with `CGO_ENABLED=0 go build -trimpath`, distroless static nonroot base pinned by digest, `HOST=0.0.0.0`, and `HEALTHCHECK CMD ["/server", "-healthcheck"]`, since there is no shell or `curl`.
 
 ### Brownfield Path
 
@@ -95,7 +96,7 @@ Day to day: a new route needs a 401 test, a bad-body test and a happy path. A ha
 
 ## Owned Files & Environment Contract
 
-`cmd/server/main.go`, `internal/{auth,config,httpserver}/*`, `sqlc.yaml`, `migrations/` when PostgreSQL is used. `.env.example` block:
+`cmd/server/main.go`, `internal/{auth,config,httpserver,logging}/*`, `sqlc.yaml`, `migrations/` when PostgreSQL is used. `.env.example` block:
 ```dotenv
 # >>> go-service-bootstrap
 APP_ENV=local
