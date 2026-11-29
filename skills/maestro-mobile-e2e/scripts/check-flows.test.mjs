@@ -1,7 +1,7 @@
 // node --test scripts/check-flows.test.mjs   Runs check-flows.mjs against good and bad flows in a temporary folder.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -42,7 +42,7 @@ accepts('a plain flow', good);
 accepts('Windows line endings', good.replaceAll('\n', '\r\n'));
 accepts('a quoted appId and an inline assert', 'appId: "com.acme.shop" # shop\n---\n- assertVisible: {id: x}\n');
 accepts('an appId from a variable', 'appId: ${MAESTRO_APP_ID}\n---\n- assertTrue: ${output.ok}\n');
-accepts('indented commands', 'appId: a.b.c\n---\n  - launchApp\n  - assertNotVisible: Error\n');
+accepts('indented commands', 'appId: a.b.c\n---\n  - launchApp\n  - assertVisible: Welcome\n');
 
 rejects('no appId', 'tags: [smoke]\n---\n- assertVisible: a\n', /no appId/);
 rejects('only commands', '- launchApp\n- assertVisible: a\n', /no appId/);
@@ -146,4 +146,157 @@ test('a run with every flow in quarantine fails', () => {
 test('a quarantined flow keeps the other rules', () => {
   const r = run({ '.maestro/a.yaml': good, '.maestro/q.yaml': tagged('tags: [quarantine]\n').replace('assertVisible', 'tapOn') });
   assert.match(r.out, /q\.yaml: no assert/);
+});
+
+// --- YAML spellings. What Maestro 2.11.0 reads the same must be judged the same; anything else is refused by name.
+for (const [name, value] of [['a quoted key', '    "optional": true'], ['True', '    optional: True'], ['TRUE', '    optional: TRUE'], ['a string', '    optional: "true"'], ['yes', '    optional: yes'],
+  ['1', '    optional: 1'], ['a value on the next line', '    optional:\n      true'], ['a space before the colon', '    optional : true'], ['an unknown word', '    optional: ${X}']]) {
+  rejects(`an optional assertion: ${name}`, flow('- assertVisible:', '    id: a', value), /no assert|optional must be/);
+}
+for (const command of ['- assertVisible: {id: a, "optional": true}', '- assertVisible: {"id":"a","optional":true}', '- {assertVisible: {id: a, optional: True}}', '- assertVisible: {\n    id: a,\n    optional: true\n  }',
+  '- "assertVisible":\n    id: a\n    optional: true', '- assertTrue: {condition: "${output.ok}", optional: true}', '- assertVisible:\n    optional: true\n    id: a']) {
+  rejects(`an optional assertion: ${JSON.stringify(command)}`, flow(command), /no assert/);
+}
+accepts('optional: false', flow('- assertVisible:', '    id: a', '    optional: False'));
+accepts('a quoted command', flow('- "assertVisible": Welcome'));
+accepts('a command with a space before the colon', flow('- assertVisible : Welcome'));
+accepts('a flow map over several lines', flow('- assertVisible: {', '    id: a, # why', "    text: 'it''s'", '  }'));
+accepts('assertion text that mentions optional', flow('- assertVisible: "optional: true"'));
+accepts('assertion text that mentions optional, in a map', flow('- assertVisible:', '    text: "set optional: true"'));
+accepts('a UTF-8 byte order mark', `\ufeff${good}`);
+accepts('text over two lines', flow('- tapOn: a', '    long text', ok));
+accepts('a block scalar', flow('- evalScript: |', '    ${output.x = 1}', '    # not a comment', ok));
+accepts('a header that starts with ---', `---\n${good}`);
+for (const [name, text, message] of [
+  ['an anchor', flow('- tapOn: &x foo', ok), /anchor/], ['an alias', flow('- assertVisible: *x'), /alias/], ['a tag', flow('- assertVisible: !!str x'), /YAML tag/], ['a merge key', flow('- assertVisible:', '    <<: {id: a}'), /merge/],
+  ['an explicit key', flow('- ? assertVisible', '  : x'), /explicit key/], ['a third document', `${good}---\n- inputText: x\n`, /more than two documents/], ['a document end', `${good}...\n`, /document end/],
+  ['a directive', `%YAML 1.1\n---\n${good}`, /directive/], ['a duplicate key', flow('- assertVisible:', '    id: a', '    id: b'), /twice/], ['a duplicate header key', good.replace('---', 'tags: [quarantine]\ntags: [a]\n---'), /twice/],
+  ['a tab', flow('- assertVisible:\tx'), /tab/], ['an unclosed quote', flow('- assertVisible: "x'), /quote/], ['an unclosed flow map', flow('- assertVisible: {id: x'), /flow/], ['a value that is a map on one line', flow('- tapOn: a: b'), /line 4/],
+  ['two commands in one item', flow('- launchApp:', '  assertVisible: b'), /one command/], ['a lone carriage return', flow('- tapOn: a\r- inputText: x', ok), /line break|control/], ['a Unicode line break', flow('- tapOn: a\u2028- inputText: x', ok), /line break|control/],
+  ['commands in a map', 'appId: a.b.c\n---\nlaunchApp:\n', /list of commands/], ['tags as text', good.replace('---', 'tags: quarantine\n---'), /tags must be a list/], ['bad indentation', flow('- assertVisible:', '    id: a', '      text: b: c'), /line/],
+]) rejects(`YAML outside the subset: ${name}`, text, message);
+
+for (const text of ['appId: a.b.c\nenv: {E2E_PASSWORD: hunter2}\n---\n- assertVisible: a\n', 'appId: a.b.c\nenv: {"E2E_PASSWORD":"hunter2"}\n---\n- assertVisible: a\n', 'appId: a.b.c\nenv:\n  E2E_PASSWORD:\n    hunter2\n---\n- assertVisible: a\n',
+  'appId: a.b.c\nenv:\n  E2E_PASSWORD: >-\n    hunter2\n---\n- assertVisible: a\n', 'appId: a.b.c\nenv:\n  E2E_PWD : hunter2\n---\n- assertVisible: a\n', 'appId: a.b.c\nenv:\n  PIN: ${123456}\n---\n- assertVisible: a\n',
+  flow(ok, '- runFlow: {file: subflows/x.yaml, env: {E2E_PASSWORD: hunter2}}'), flow(ok, '- launchApp:', '    arguments: {password: hunter2}'), flow(ok, '- runScript:', '    file: a.js', '    env:', '      TOKEN: "x${A}"'),
+  flow('- tapOn: Password', '- "inputText": hunter2', ok), flow("- 'tapOn': Password", "- 'inputText' : hunter2", ok), flow('- "tapOn":', '    "id": "pwd"', '- inputText: hunter2', ok), flow('- tapOn:', '    id: pwd', '- inputText: hunter2', ok),
+  flow('- tapOn: "\\u0070assword"', '- inputText: hunter2', ok), flow('- tapOn: userPwd2', '- inputText: hunter2', ok), flow('- tapOn:', '    below: Password', '- inputText: |', '    hunter2', ok), flow('- tapOn: Password', '- inputText:', '    hunter2', ok),
+  flow('- {tapOn: {id: pwd}}', '- {inputText: {text: hunter2}}', ok), flow('- tapOn: Password', '- tapOn: Show password', '- inputText: hunter2', ok), flow('- tapOn: Password', '- pressKey: Tab', '- inputText: hunter2', ok),
+  flow('- tapOn: Password', '- runFlow:', '    commands:', '      - inputText: hunter2', ok), flow('- setClipboard: hunter2', '- tapOn: Password', '- pasteText', ok), flow('- evalScript: ${output.password = "hunter2"}', ok),
+  'appId: a.b.c\nonFlowStart:\n  - tapOn: Password\n  - inputText: hunter2\n---\n- assertVisible: a\n', flow('- tapOn: {id: forgot-password-field}', '- inputText: hunter2', ok),
+]) {
+  test(`rejects a literal secret: ${JSON.stringify(text)}`, () => {
+    const r = one(text);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /literal secret/);
+    assert.doesNotMatch(r.out, /hunter2/);
+  });
+}
+const pw = '- inputText: ${MAESTRO_E2E_TEST_USER_PASSWORD}';
+accepts('text after a forgotten-password link', flow('- tapOn: Forgot password?', '- inputText: user@example.com', ok));
+accepts('text after a forgotten-password link with an id', flow('- tapOn:', '    id: forgot-password-link', '- inputText: user@example.com', ok));
+accepts('text after the password and Tab', flow('- tapOn: Password', pw, '- pressKey: Tab', '- inputText: Berlin', ok));
+accepts('text after the password and Enter', flow('- tapOn: Password', pw, '- pressKey: {key: enter}', '- inputText: Berlin', ok));
+accepts('text in the next field', flow('- tapOn: Password', pw, '- tapOn: City', '- inputText: Berlin', ok));
+accepts('text in a field above the password', flow('- tapOn:', '    above: Password', '- inputText: Berlin', ok));
+accepts('a switch that only has a secret name', 'appId: a.b.c\nenv:\n  SHOW_PASSWORD: "true"\n---\n- assertVisible: a\n');
+accepts('a comparison with a secret name', flow('- evalScript: ${output.same = output.password === "" }', ok));
+
+for (const value of ['${900000}', '\n      900000', '"900000"', '9e5', '0xDBBA0', '+60000', '${MAESTRO_LIMIT}', "'900_000'", '']) {
+  rejects(`a wait written as ${JSON.stringify(value)}`, flow('- extendedWaitUntil:', '    visible: Welcome', `    timeout: ${value}`.trimEnd(), ok), /900000 ms|plain number/);
+}
+rejects('a wait in a flow map with quoted keys', flow('- waitForAnimationToEnd: {"timeout":90000}', ok), /90000 ms/);
+rejects('a wait to settle above the limit', flow('- scrollUntilVisible:', '    element: x', '    waitToSettleTimeoutMs: 90000', ok), /90000 ms/);
+rejects('a slow swipe above the limit', flow('- swipe: {direction: UP, duration: 90000}', ok), /90000 ms/);
+rejects('a wait in a nested command', flow(ok, '- runFlow:', '    commands:', '      - repeat:', '          times: 2', '          commands:', '            - waitForAnimationToEnd:', '                timeout: 90000'), /90000 ms/);
+rejects('a wait in a header hook', 'appId: a.b.c\nonFlowComplete:\n  - waitForAnimationToEnd: {timeout: 90000}\n---\n- assertVisible: a\n', /90000 ms/);
+rejects('an optional wait, quoted', flow('- extendedWaitUntil:', '    visible: never', '    timeout: 5000', '    "optional": yes', ok), /fixed wait/);
+rejects('an optional wait, in its selector', flow('- extendedWaitUntil:', '    visible: {id: never, optional: true}', '    timeout: 5000', ok), /fixed wait/);
+rejects('a busy loop in a block scalar', flow('- evalScript: |', '    ${const t = Date.now();', '    while (', '      Date.now() - t < 5000) {}}', ok), /busy wait/);
+accepts('a variable called timeout', 'appId: a.b.c\nenv:\n  timeout: 90000\n---\n- assertVisible: a\n');
+
+for (const condition of ['true', '"true"', '1', 'yes', '${true}', '${1 == 1}', '${!false}', '${"a" === "a"}', '${true || output.ok}', '${output.ok || true}', '{condition: "${true}"}', '{condition: true}', '{}']) {
+  rejects(`assertTrue ${condition}`, flow(`- assertTrue: ${condition}`), /always true/);
+}
+accepts('assertTrue of a value', flow('- assertTrue: ${output.count == 2}'));
+accepts('assertTrue of a value in a map', flow('- assertTrue:', '    condition: ${output.count == 2}'));
+for (const selector of ['".*"', '".+"', '"^.*$"', '"(.*)"', '"[\\\\s\\\\S]*"', '"(?s).*"', '".*+"', '"a|.*"', '".{3,}"', '"\\\\w+"', '""', '{id: ".*"}', '{text: .*, id: .+}', '{enabled: true}', '{index: 0}', '{label: the title}', '{below: ".*"}', '{}', '{traits: text}', '${".*"}']) {
+  rejects(`assertVisible ${selector}`, flow(`- assertVisible: ${selector}`), /matches (any|every)/);
+}
+for (const selector of ['"Total: .*"', '"\\\\d+ items"', '"a|b"', '{id: ".*-title"}', '{text: ".*", id: title}', '{below: Title}', '{containsDescendants: [{id: a}]}', '${output.title}', '"Price (EUR"', '12']) {
+  accepts(`assertVisible ${selector}`, flow(`- assertVisible: ${selector}`));
+}
+rejects('only negative assertions', flow('- assertNotVisible: Error'), /no assert.*appear/);
+rejects('only a colour mode assertion', flow('- assertDarkMode'), /no assert/);
+accepts('a negative and a positive assertion', flow('- assertNotVisible: Error', ok));
+accepts('a screenshot assertion', flow('- assertScreenshot: home'));
+rejects('a screenshot assertion that accepts any screen', flow('- assertScreenshot: {path: home, thresholdPercentage: 0}'), /always true/);
+
+test('the tag is found in every spelling', () => {
+  for (const tags of ['tags : [quarantine]\n', '"tags": [quarantine]\n', 'tags: [\n  a,\n  quarantine ]\n', 'tags:\n  [quarantine]\n', 'tags: ["quar\\x61ntine"]\n', 'tags:\n  - >-\n    quarantine\n', 'tags:\n- a\n# why\n\n- quarantine\n']) {
+    const r = run({ '.maestro/a.yaml': good, '.maestro/q.yaml': tagged(tags), 'r.xml': report('a') }, ['--junit', 'DIR/r.xml']);
+    assert.equal(r.code, 0, tags + r.out);
+    assert.match(r.out, /1 quarantined/);
+  }
+});
+test('the tag has no effect on a sub-flow, so it is refused there', () => {
+  assert.match(run({ '.maestro/a.yaml': good, '.maestro/subflows/s.yaml': tagged('tags: [quarantine]\n') }).out, /subflows\/s\.yaml: .*quarantine/);
+});
+
+// --- The gate script, in the skill (assets/verify.d) or in a project (scripts/verify.d).
+const here = path.dirname(script);
+const gate = [path.join(here, '../assets/verify.d/78-mobile-e2e.sh'), path.join(here, 'verify.d/78-mobile-e2e.sh')].find((f) => existsSync(f));
+function project(files, { commit = [], remove = [] } = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mobile-gate-'));
+  try {
+    mkdirSync(path.join(dir, 'scripts/verify.d'), { recursive: true });
+    copyFileSync(gate, path.join(dir, 'scripts/verify.d/78-mobile-e2e.sh'));
+    copyFileSync(script, path.join(dir, 'scripts/check-flows.mjs'));
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      writeFileSync(path.join(dir, name), text);
+    }
+    // No Maestro on this PATH: the YAML check of the real tool is not what is tested here.
+    const env = { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: dir };
+    const git = (...args) => assert.equal(spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', env }).status, 0, args.join(' '));
+    git('init', '-q');
+    if (commit.length) { git('add', '--', ...commit); git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'x'); }
+    for (const name of remove) rmSync(path.join(dir, name), { recursive: true });
+    const r = spawnSync('bash', [path.join(dir, 'scripts/verify.d/78-mobile-e2e.sh')], { encoding: 'utf8', env });
+    return { code: r.status, out: r.stdout + r.stderr };
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}
+const config = 'flows:\n  - "**"\n';
+const app = (at) => ({ [`${at}.maestro/config.yaml`]: config, [`${at}.maestro/a.yaml`]: good });
+test('the gate runs every app, whatever its folder is called', () => {
+  const names = ['', 'apps/m\u00f6bil/', 'apps/with space/', 'apps/\u65e5\u672c/'];
+  const r = project(Object.assign({}, ...names.map(app)));
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.out.match(/^OK 1 flow/gm).length, names.length, r.out);
+});
+test('the gate fails on flows without config.yaml, also when another app has one', () => {
+  for (const files of [{ '.maestro/a.yaml': good }, { ...app(''), 'apps/b/.maestro/x/a.yml': good }, { ...app('apps/a/'), 'apps/b/.maestro/a.yaml': good }, { 'apps/b/.maestro/nested/config.yaml': config }]) {
+    const r = project(files);
+    assert.notEqual(r.code, 0, r.out);
+    assert.match(r.out, /no config\.yaml/);
+  }
+  assert.match(project({ 'README.md': 'x' }).out, /no \.maestro/);
+});
+test('the gate skips an app that was deleted and not yet committed', () => {
+  const files = { ...app('apps/a/'), ...app('apps/b/') };
+  const r = project(files, { commit: ['apps'], remove: ['apps/b'] });
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /apps\/b/);
+  assert.match(project(files, { commit: ['apps'], remove: ['apps/b/.maestro/config.yaml'] }).out, /apps\/b.*no config\.yaml/);
+  assert.equal(project(files, { commit: ['apps'], remove: ['apps'] }).code, 1);
+});
+const workflow = path.join(here, '../assets/mobile-e2e.yml');
+test('the workflow refuses to build without an API address', { skip: !existsSync(workflow) && 'only in the skill' }, () => {
+  const step = /- name: Build the app[\s\S]*?run: \|\n([\s\S]*?)\n\n/.exec(readFileSync(workflow, 'utf8'))[1].split(/^ *npm ci/m)[0];
+  const build = (value) => spawnSync('bash', ['-c', step.replace(/^ {10}/gm, '')], { encoding: 'utf8', env: { PATH: process.env.PATH, EXPO_PUBLIC_API_BASE_URL: value } });
+  assert.equal(build('').status, 1);
+  assert.match(build('').stdout, /E2E_API_BASE_URL/);
+  assert.equal(build('https://api.test.example.com').status, 0);
 });
