@@ -1,0 +1,7 @@
+{
+  "version": "1",
+  "breaker": { "failures": 3, "windowMs": 300000 },
+  "routes": [
+    { "provider": "cctp-v2", "sourceChainId": 84532, "destChainId": 421614, "asset": "USDC", "enabled": true, "maxTxMinor": "100000000", "maxHourlyMinor": "200000000", "maxDelayMs": 3600000 }
+  ]
+}

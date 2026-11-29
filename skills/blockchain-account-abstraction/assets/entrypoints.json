@@ -1,0 +1,37 @@
+{
+  "verifiedOn": "2026-11-29",
+  "sources": [
+    "https://github.com/eth-infinitism/account-abstraction/releases",
+    "eth_getCode on Base (8453) and Polygon PoS (137)"
+  ],
+  "note": "codeSha256 is sha256 of the runtime code. v0.8 and v0.9 embed chain-specific values, so their hash differs per chain. A chain missing here must be checked against the release and its audit report before use.",
+  "entryPoints": [
+    {
+      "version": "0.7",
+      "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+      "eip7702Native": false,
+      "codeSha256": {
+        "137": "0x674d73ee2acf6d72a5b32b6e05150b9ddcfcee0429a0e7914929faccbc2bf4d5",
+        "8453": "0x674d73ee2acf6d72a5b32b6e05150b9ddcfcee0429a0e7914929faccbc2bf4d5"
+      }
+    },
+    {
+      "version": "0.8",
+      "address": "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108",
+      "eip7702Native": true,
+      "codeSha256": {
+        "137": "0x306f05e9ba95655d2e586ee341582fec637270dec3da9ece8b7bc2f09ff03410",
+        "8453": "0xe5c27a628d8338475ff45a12d116f0c36df5eebc3a08a4263c1dcf042e92020f"
+      }
+    },
+    {
+      "version": "0.9",
+      "address": "0x433709009B8330FDa32311DF1C2AFA402eD8D009",
+      "eip7702Native": true,
+      "codeSha256": {
+        "137": "0x6a4b2b2d168d99ddb43129deaf9c40982bad61b1842789b467f8ffa463f41f3d",
+        "8453": "0xfccb1a8cde49ad457e8654a5492e8fb65b5479b8c63d7f1881e012de372974a9"
+      }
+    }
+  ]
+}

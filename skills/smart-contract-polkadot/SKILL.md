@@ -1,111 +1,132 @@
 ---
 name: smart-contract-polkadot
-description: >-
-  Bootstrap or harden a Polkadot/Substrate FRAME pallet workspace in Rust with no_std discipline,
-  Origin RBAC, Pausable/Safe-Mode, CEI/transactional storage, unit & benchmark tests, try-runtime
-  upgrade policy, and metadata/deployment registry handoff.
+description: "Use when building, benchmarking or migrating a FRAME pallet or runtime with polkadot-sdk in Rust: origins, weights, storage migrations, try-runtime. Not for Solidity on Polkadot Hub."
+license: Apache-2.0
+metadata:
+  department: smart-contracts-networks
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
-# Smart Contract — Polkadot / Substrate Pallet
+# Smart Contract — Polkadot SDK Pallet
 
 ## Purpose & When to Use
 
-Use this skill to scaffold, test, benchmark, and maintain **Polkadot SDK / Substrate FRAME pallets** (runtime modules) and their integration runtime workspace. Use it whenever building custom on-chain logic for a Polkadot/Kusama parachain or standalone Substrate chain that requires deterministic weights, bounded storage, and forkless runtime upgrade safety.
+Build and maintain FRAME pallets for a parachain or solo chain: deterministic weights, bounded storage, tested migrations, governance-controlled upgrades. Solidity on **Polkadot Hub** (pallet-revive) is EVM work: use `smart-contract-evm` with a profile for chain 420420419 (mainnet) or 420420417 (testnet), as listed in the Polkadot developer docs on 2026-11-29; verify with `chain-check.mjs`.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing or modifying pallets or runtime configs, **explicitly state to the user which architecture and design patterns you are applying and why**, including key trade-offs.
+Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and state the patterns you apply and why.
 
-- **Default Architecture:** **Minimal On-Chain Core (FRAME Pallet) + Off-Chain Indexer** — keep on-chain state strictly bounded (`BoundedVec`, `MaxEncodedLen`), delegate heavy queries/aggregations to off-chain indexers subscribing to pallet `Event`s.
-- **Mandatory Security & Design Patterns:**
-  - **Checks-Effects-Interactions (CEI) + Transactional Storage:** Validate origin, bounds, and state preconditions first; mutate storage inside transactional extrinsics (Substrate's `#[pallet::call]` wraps calls in storage transactions by default, and explicit `with_transaction` for nested fallible flows); invoke external pallet hooks/traits last.
-  - **Pull over Push Payments:** Credit claimable balances in a `PendingPayouts` `StorageMap` (or reserve/hold funds via `frame_support::traits::fungible::MutateHold`) and expose a `claim_payout` extrinsic rather than iterating unbounded storage maps in `on_initialize`/`on_finalize`.
-  - **Access Control (Origin-Based RBAC):** Parameterize privileged actions through associated `Config` origin types (`type AdminOrigin: EnsureOrigin<Self::RuntimeOrigin>; type PauserOrigin: EnsureOrigin<Self::RuntimeOrigin>;`) wired in the runtime to Root, OpenGov track, or a Multisig/Collective—never hardcode account IDs in a pallet.
-  - **Emergency Stop (Pausable / Safe Mode):** Provide a `Paused` `StorageValue<bool>` (or integrate `pallet-safe-mode` / `pallet-tx-pause`) checked at the top of every mutating user extrinsic so governance can halt execution without a full runtime upgrade.
-  - **Runtime Upgrade & Storage Migration Discipline:** Treat every storage schema change as a versioned `StorageVersion` migration implementing `OnRuntimeUpgrade` (`pre_upgrade` / `post_upgrade` hooks), validated with `try-runtime` before governance enactment.
+- **Minimal pallet, off-chain indexer** on events. Bounded storage only (`MaxEncodedLen`).
+- **Origin-based roles** as `Config` types; no account IDs in the pallet. Unpausing needs a stronger origin than pausing.
+- **Checks, effects, external trait calls last.** Extrinsics are transactional; test that a late failure rolls back.
+- **Pull payouts.** Never iterate an unbounded map in a hook. Transfer out with `Preservation::Preserve`: `Expendable` can reap the pallet account and burn other users' dust.
+- **Invariants in `try_state`,** checked in tests and on live state.
+- **Versioned migrations** with `VersionedMigration`.
+
+[assets/workspace](assets/workspace) is a working example.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Standalone (Default):** Self-contained Cargo workspace (`Cargo.toml`, `pallets/<pallet-name>/`, optional minimal `runtime/`, `deployments/`, `scripts/`) buildable and testable independently.
-- **Monorepo (Optional):** Lives under `apps/smart-contracts/polkadot/` or `pallets/<pallet-name>/`, exporting runtime metadata (`metadata.scale` / `metadata.json`) and `deployments/<network>.json` to downstream services without hardcoding org names.
-- **Greenfield Mode:** Scaffolds Cargo workspace using the unified **`polkadot-sdk`** crates, `pallet-<name>` (`lib.rs`, `mock.rs`, `tests.rs`, `benchmarking.rs`, `weights.rs`, `migrations.rs`), `no_std` feature wiring, `runtime-benchmarks` + `try-runtime` features, and metadata/deployment registry export script.
-- **Brownfield Mode:** Run a **read-only discovery audit** first (inspect `Cargo.toml` for legacy git branches like `polkadot-v0.9.x`, unbounded `Vec` in storage, `#[pallet::weight(10_000)]` hardcoded weights, missing `MaxEncodedLen`, or missing `StorageVersion`). Report findings before editing; preserve existing pallet call indices unless a breaking runtime upgrade is approved.
+Standalone Cargo workspace (default) or inside a runtime repository. One layout everywhere: `pallets/<name>/`, crate `pallet-<name>`. Greenfield copies the workspace; brownfield keeps call and pallet indices.
 
 ## Handoff Contract
 
-- **Consumes:**
-  - Domain extrinsics, storage schema, bounded limits (`#[pallet::constant]`), and governance origin policies.
-  - Target parachain/node WebSocket RPC (`POLKADOT_RPC_URL`) for metadata export and `try-runtime` state checks.
-- **Produces:**
-  - `no_std`-clean pallet crate (`pallet-<name>`), generated `weights.rs`, and runtime WASM / SCALE metadata (`artifacts/metadata.scale`).
-  - Canonical **Deployment / Runtime Registry** (`deployments/<network>.json`) containing `{ network, specName, specVersion, palletName, palletIndex, storageVersion, metadataPath, runtimeWasmHash, proposalHash, gitCommit, deployedAt }`.
-- **Next Recommended Skills:** `blockchain-ingestion-worker`, `smart-contract-moonbeam`, `ci-cd-github-actions`.
+- **Consumes:** extrinsics, bounds, origins, target runtime, WebSocket RPC for read-only state.
+- **Produces:** the pallet crate, generated `weights.rs`, runtime Wasm hash, metadata, `deployments/<network>.json` with `network`, `specName`, `specVersion`, `palletIndex`, `storageVersion`, `runtimeWasmHash`, `proposalHash`, `gitCommit`.
+- **Next recommended skills:** `blockchain-ingestion-worker`, `github-actions-ci-cd`, `threat-modeling`.
 
 ## Prerequisites & Latest-Version Check
 
-Before scaffolding or upgrading, **verify the latest stable versions on the web**:
-- Rust toolchain (`rustup` stable + `wasm32-unknown-unknown` target + `rust-src` component).
-- Unified **`polkadot-sdk`** release on crates.io (e.g., `polkadot-sdk` umbrella crate or matching `frame-support`, `frame-system`, `frame-benchmarking`, `sp-runtime`, `parity-scale-codec`, `scale-info` versions).
-- `try-runtime-cli` and `frame-omni-bencher` (or node `--features runtime-benchmarks`) for weight generation and migration dry-runs.
+Checked 2026-11-29: polkadot-sdk stable2611 (crates 2611.0.0: frame-support and frame-system 50.0.0), Rust 1.97, try-runtime-cli 0.10.1, frame-omni-bencher 0.30.0. Take every `frame-*`, `sp-*`, `pallet-*` version from one release; mixing releases gives confusing trait errors.
+
+- Wasm target is **`wasm32v1-none`** for Rust 1.84 or newer (wasm-builder docs); `wasm32-unknown-unknown` is for older toolchains.
+- A bare no_std check needs `RUSTFLAGS='--cfg substrate_runtime'`; without it `sp-core` pulls std-only crates and the check fails.
+- Use `core` and `alloc` in new code, not `sp_std`.
 
 ## Inputs to Confirm
 
-1. **Scope:** Standalone pallet crate with mock runtime, or full pallet + runtime integration workspace?
-2. **Governance origins:** Which origin controls `AdminOrigin` and `PauserOrigin` (Root, Collective/Multisig, or OpenGov track)?
-3. **Token/fee handling:** Does the pallet interact with native currency (`fungible::Inspect/Mutate`) or stay asset-agnostic?
-4. **Target network:** Local Substrate node, Paseo/Westend testnet parachain, or Polkadot/Kusama mainnet parachain?
+1. Pallet only, or runtime integration? Which chain and release?
+2. Which origins are admin, pauser and operator (Root, OpenGov track, collective)?
+3. Native or multiple assets? Who endows the pallet account with the existential deposit?
+4. Who submits and enacts the upgrade?
+
+## Approval stops
+
+Get a yes before: any extrinsic on a shared testnet, adding or renumbering pallet or call indices, a storage migration, buying coretime. **Production chains: the agent prepares the runtime, hash and call data; people submit, vote and sign.** The agent never holds a seed or submits extrinsics to a production chain, including `authorize_upgrade` and sudo.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Initialize Cargo workspace (`Cargo.toml`, `pallet-<name>/Cargo.toml`):**
-   - Set `resolver = "2"`, `[profile.release] panic = "unwind"`, and strict `no_std` feature propagation (`default = ["std"]`, `std = [...]`, `runtime-benchmarks = [...]`, `try-runtime = [...]`).
-   - Add `#![cfg_attr(not(feature = "std"), no_std)]` at the top of `pallet-<name>/src/lib.rs`.
-2. **Implement pallet with mandatory security & FRAME patterns (`src/lib.rs`):**
-   - Define `STORAGE_VERSION: StorageVersion = StorageVersion::new(1);` and attach `#[pallet::storage_version(STORAGE_VERSION)]`.
-   - Use `BoundedVec<T, T::MaxItems>` and derive `Encode, Decode, TypeInfo, MaxEncodedLen` on all stored structs.
-   - Define `AdminOrigin`, `PauserOrigin`, and `WeightInfo` in `#[pallet::config]`.
-   - Implement `Paused` storage flag + `set_paused` extrinsic (`PauserOrigin`), pull-based `claim_payout` (if handling value), `checked_*` arithmetic, explicit `Error<T>` variants, and rich `Event<T>` emissions.
-3. **Write unit tests, benchmarks & weights (`mock.rs`, `tests.rs`, `benchmarking.rs`, `weights.rs`):**
-   - Unit tests cover happy paths, `BadOrigin` reverts, `PalletPaused` reverts, storage bound overflows, and arithmetic edge cases.
-   - Author `#[benchmarks]` covering worst-case storage reads/writes and generate `weights.rs` via `WeightInfo` trait (never ship hardcoded dummy weights to production).
-4. **Enforce runtime upgrade policy & emit deployment registry:**
-   - For any storage change, implement `OnRuntimeUpgrade` with `#[cfg(feature = "try-runtime")] pre_upgrade` and `post_upgrade` assertions, bump `spec_version`, and test against live state snapshots with `try-runtime`.
-   - Export runtime metadata and write `deployments/<network>.json` with `specVersion`, `palletIndex`, `storageVersion`, `runtimeWasmHash`, and `gitCommit`.
+1. Copy the workspace, rename, `cargo generate-lockfile`, commit the lockfile.
+2. Tests first: each wrong origin, paused, rollback of a failed transfer, overflow, existential-deposit edge, broken invariant detected by `try_state`.
+3. Implement. `DecodeWithMemTracking` and `MaxEncodedLen` on stored and call types; `checked_*`; the workspace lints deny plain arithmetic and `unwrap`.
+4. Benchmarks for each call with worst-case state. The shipped [weights.rs](assets/workspace/pallets/pull-payouts/src/weights.rs) holds **placeholders** with a marker; generate real ones on reference hardware:
+   ```bash
+   cargo build --profile production -p <runtime> --features runtime-benchmarks
+   frame-omni-bencher v1 benchmark pallet --runtime target/production/wbuild/<runtime>/<runtime>.compact.compressed.wasm \
+     --pallet "pallet_<name>" --extrinsic "*" --template frame-weight-template.hbs --output pallets/<name>/src/weights.rs
+   cargo check -p pallet-<name> && ! grep -q WEIGHTS-NOT-BENCHMARKED pallets/<name>/src/weights.rs
+   ```
+   `--template` is needed for a pallet: the built-in template writes `struct WeightInfo<T>` for a runtime and no `trait WeightInfo`, so the pallet no longer compiles. Take the file from the same release tag as the crates (`substrate/.maintain/frame-weight-template.hbs` in polkadot-sdk; present in `polkadot-stable2611`) and commit it.
+5. Install [50-pallets.sh](assets/workspace/scripts/verify.d/50-pallets.sh). `RELEASE=1` also fails on placeholder weights.
+6. Release: [references/runtime-release.md](references/runtime-release.md).
 
-### Path B: Brownfield
+### Brownfield Path
 
-1. **Read-only audit:** Check `Cargo.toml` dependencies (flag outdated git refs), `no_std` compilation, unbounded collections, hardcoded weights, missing `EnsureOrigin` checks, and `StorageVersion` gaps.
-2. **Report findings:** Flag any call-index or storage-layout changes that require a versioned `OnRuntimeUpgrade` migration.
-3. **Incremental hardening:** Add unit tests and `no_std` checks first, introduce `WeightInfo` benchmarks and `Paused`/Origin RBAC guards, add `StorageVersion` + `try-runtime` checks, and emit `deployments/<network>.json`.
+1. Read-only discovery:
+   ```bash
+   grep -nE 'polkadot-v0\.9|branch *=|polkadot-sdk|frame-support|sp-std' -r --include=Cargo.toml .
+   cat rust-toolchain.toml; cargo tree -d -i frame-support | head
+   grep -rnE 'Vec<|weight\(([0-9]|Weight::from_parts)|StorageVersion|on_initialize|\.iter\(\)|unwrap\(\)|sp_std|Expendable' pallets --include='*.rs'
+   ```
+2. Baseline: `cargo test --workspace --all-features`; keep counts. Export current metadata and storage versions.
+3. Report. Call indices, pallet indices, storage prefixes and encodings are public interface.
+4. Add tests, then one fix per change. A changed storage type always comes with a migration and its test.
+
+### Migrations
+
+Write it as in [migrations.rs](assets/workspace/pallets/pull-payouts/src/migrations.rs): storage alias for the old type, `VersionedMigration`, `pre_upgrade` and `post_upgrade` that compare counts and totals. Compiling is not evidence. Required: the unit test on old-format data (including a second run), **and** a run on a snapshot of live state. Large maps need a multi-block migration.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `Cargo.toml`, `pallet-<name>/Cargo.toml`, `pallet-<name>/src/{lib,mock,tests,benchmarking,weights,migrations}.rs`, `runtime/` (optional), `scripts/export-metadata.sh`, `deployments/<network>.json`.
-- **Environment variables (`.env.example`, never commit `.env` or seed phrases):**
-  - `POLKADOT_RPC_URL` (e.g., `ws://127.0.0.1:9944` or testnet/mainnet WS endpoint)
-  - `POLKADOT_NETWORK` (`local` | `paseo` | `westend` | `polkadot`)
-  - `SPEC_VERSION` (runtime spec version for upgrade tracking)
+- **Owned:** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `pallets/<name>/**`, `scripts/verify.d/50-pallets.sh`, `deployments/<network>.json`.
+- **Env:** `POLKADOT_RPC_URL` (WebSocket, read-only use), `POLKADOT_NETWORK`. No seed phrase anywhere.
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Verify no_std WASM build and clippy hygiene
-cargo check -p pallet-<name> --no-default-features --target wasm32-unknown-unknown
-cargo clippy --workspace --all-targets -- -D warnings
-
-# 2. Run unit tests and benchmark test suite
-cargo test --workspace
-cargo test -p pallet-<name> --features runtime-benchmarks
-
-# 3. Verify try-runtime feature compiles (and run against live snapshot when available)
-cargo check --workspace --features try-runtime
+bash scripts/verify.sh       # fmt, clippy, wasm32v1-none no_std build, try-runtime tests (migrations), benchmark tests
+RELEASE=1 bash scripts/verify.d/50-pallets.sh
+cargo build --release -p <runtime> --features try-runtime
+try-runtime --runtime target/release/wbuild/<runtime>/<runtime>.wasm on-runtime-upgrade --blocktime 6000 --checks=all live --uri "$POLKADOT_RPC_URL"
 ```
+
+`--blocktime` is mandatory in try-runtime-cli 0.10 (milliseconds; 6000 is only right for a 6-second chain, so read the target's block time). Without `--checks=all` it skips `try_state`.
+
+Save a snapshot for repeatable runs: `try-runtime --runtime existing create-snapshot --uri "$POLKADOT_RPC_URL" -- state.snap`, then `on-runtime-upgrade --blocktime 6000 --checks=all snap -p state.snap`. Run `on-runtime-upgrade --help` for the weight and idempotency checks; do not disable one to pass.
 
 ## Common Failure Modes & Rollback
 
-- **`no_std` compilation failure in WASM runtime:** Guard `std`-only imports behind `#[cfg(feature = "std")]`, use `sp_std`/`alloc`, and propagate every crate's `std` feature in `Cargo.toml`.
-- **Hardcoded or inaccurate extrinsic weights (DoS vector):** Always run `runtime-benchmarks` on reference hardware and wire generated `WeightInfo` into `#[pallet::weight(...)]`.
-- **Broken storage decoding after runtime upgrade:** Never change a storage item's type in place without an `OnRuntimeUpgrade` migration and `StorageVersion` check verified via `try-runtime`.
-- **Rollback:** Immediately invoke `set_paused(true)` via `PauserOrigin` (or `pallet-tx-pause` / `pallet-safe-mode`) to halt extrinsics; prepare and enact a corrective forkless runtime upgrade (with bumped `spec_version` and reverse migration if needed) through governance, and update `deployments/<network>.json`.
+- **`can't find crate for std`:** missing `--cfg substrate_runtime`, or a crate whose `std` feature is not propagated.
+- **Migration never runs:** on-chain `StorageVersion` differs from the expected one, or it is missing from the runtime's migrations tuple.
+- **Overweight block:** migration too large for one block.
+- **Claim fails with `NotExpendable`:** the pallet account was not endowed with the existential deposit.
+- **Rollback:** pause through the pauser origin (people sign). A bad upgrade is corrected by another upgrade with a higher `spec_version` and, if storage changed, a forward migration; enacted state cannot be reverted. Source rollback touches only the owned paths.

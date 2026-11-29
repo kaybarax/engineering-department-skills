@@ -1,105 +1,109 @@
 ---
 name: blockchain-restaking-security
-description: >-
-  Design and monitor restaking and shared-security (AVS) integrations with operator/validator
-  health ingestion, slashing-risk scoring, quorum & stake-concentration bounds, and correlated-risk
-  mitigation controls.
+description: "Use when your app relies on EigenLayer or another restaking or shared-security service and you need to monitor operators, slashable stake, quorum or concentration risk."
+license: Apache-2.0
+metadata:
+  department: modern-blockchain-capabilities
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns smart-contract-evm
+  last-verified: "2026-11-29"
 ---
 
-# Blockchain Restaking & Shared Security (AVS)
+# Blockchain Restaking & Shared Security
 
 ## Purpose & When to Use
 
-Use this skill to architect, integrate, or monitor **restaking and Actively Validated Services (AVS)** (e.g., EigenLayer, Symbiotic, Babylon, Jito Restaking). It provides a shared-security architecture blueprint, operator/validator health ingestion hooks, an objective slashing-risk & stake-concentration scoring model, and correlated-risk warning controls so applications never treat restaked economic security as risk-free.
+**Read-only monitoring** of a shared-security service you depend on: snapshots of operators and slashable stake, graded against thresholds a person set. EigenLayer is the worked example.
+
+**Out of scope, stop for a protocol specialist and an audit:** building an AVS, slashing conditions, veto committees, operator-set or quorum configuration, running an operator, delegating or withdrawing stake, choosing operators as an investment. Other protocols (Symbiotic, Babylon, Jito) have different stake semantics; add an adapter only after a specialist confirms what its numbers mean. Grades are engineering signals, not financial advice and not proof of safety.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing or modifying files, **explicitly state to the user which architecture and design patterns you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing files, tell the user which patterns you apply and why, including trade-offs.
 
-- **Default Architecture:** **Event-Driven Risk Telemetry + Ports & Adapters (Hexagonal)** — isolate protocol-specific registries (EigenLayer DelegationManager/AVSDirectory, Symbiotic Vaults, Babylon Finality Providers) behind a `RestakingProtocolPort`, feeding a normalized operator health, quorum, and slashing-risk engine.
-- **Recommended Design Patterns:**
-  - **Observer / Telemetry Pipeline Pattern:** Ingest operator registration, stake delegation/undelegation, task attestation liveness, and slashing events asynchronously into a time-series/relational risk store.
-  - **Specification / Risk-Rule Pattern:** Evaluate composable risk invariants (`MaxOperatorConcentrationRule`, `MinActiveQuorumRule`, `CorrelatedAvsOverlapRule`, `SlashingVetoWindowRule`) and emit structured risk grades (`HEALTHY`, `ELEVATED`, `CRITICAL`).
-  - **Circuit Breaker / Graceful Degradation Pattern:** Automatically widen confirmation windows, pause automated delegation, or fail over to fallback consensus/oracles when effective slashable stake drops below safety thresholds.
+- **Snapshot pipeline:** one finalized block per snapshot; pure scoring; storage and alerting as adapters.
+- **Specification rules:** each rule is independent and testable.
+- **Fail-unknown:** missing, partial or old data is `UNKNOWN`, never `HEALTHY`.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Standalone (Default):** Independent AVS/restaking risk-monitoring service + architecture docs (`src/`, `config/risk-thresholds.json`, `docs/restaking-security-model.md`, `Dockerfile`, `.env.example`, `/health/ready`).
-- **Monorepo (Optional):** Lives under `apps/restaking-monitor/` (or `apps/api/src/restaking/`) consuming indexed chain events from `blockchain-ingestion-worker`.
-- **Greenfield Mode:** Scaffolds AVS/shared-security architecture docs, protocol adapter interface, operator/validator health ingestion worker, slashing & correlated-risk scoring service, alert webhooks, and `/v1/restaking/health` API.
-- **Brownfield Mode:** Run a **read-only discovery audit** first (inspect existing AVS contracts, operator sets, quorum configs, slashing conditions, and monitoring). Report gaps (e.g., single operator controlling >33% of quorum, unmonitored stake withdrawal queues, overlapping restaked collateral across multiple high-risk AVSs, missing slashing veto/delay). Add read-only risk monitoring first before wiring automated circuit breakers.
+Standalone worker and API (port 3023, `/api/v1`) or a module beside the indexer. Starts in alert-only mode in both greenfield and brownfield.
 
 ## Handoff Contract
 
-- **Consumes:**
-  - Chain RPCs / indexed registry events from `blockchain-ingestion-worker`, AVS contract addresses, and operator telemetry endpoints.
-- **Produces:**
-  - Operator/validator health & quorum API (`GET /v1/restaking/avs/:id/health`, `GET /v1/restaking/operators/:id/risk`).
-  - Slashing & correlated-risk scoring engine, alerting hooks, and `docs/restaking-correlated-risk.md`.
-- **Next Recommended Skills:** `blockchain-ingestion-worker`, `blockchain-modular-rollups`, `opentelemetry-observability`, `engineering-docs-adr-runbooks`.
+- **Consumes:** archive-capable RPC, operator-set identity (AVS address and set id) from the service's own docs, value secured, client-software data if available.
+- **Produces:** snapshots, `GET /api/v1/restaking/sets/:id/health`, metrics `restaking_grade` and `restaking_snapshot_age_seconds`, alert rules.
+- **Next Recommended Skills:** `blockchain-ingestion-worker`, `prometheus-metrics-alerting`, `engineering-docs-adr-runbooks`, `threat-modeling`.
 
 ## Prerequisites & Latest-Version Check
 
-Before installing packages or configuring contracts, **verify the latest stable versions & slashing mechanics on the web**:
-- Chain SDKs: `viem` / `@solana/kit`, `zod`
-- Verify current protocol contract ABIs and slashing/allocation status (e.g., EigenLayer AllocationManager / Operator Sets, Symbiotic Slasher contracts, Babylon slashing parameters).
+Node 22+, `viem` (pin the current version). Take addresses from the protocol repository; [contracts.example.json](assets/contracts.example.json) holds the EigenLayer Ethereum mainnet proxies from its README and must be re-checked. Take the ABI from the same release tag as the deployment, not from memory. Facts checked:
+
+- `AllocationManager.getMinimumSlashableStake(operatorSet, operators, strategies, futureBlock)` returns a minimum only when `futureBlock` is above the current block and fewer than `DEALLOCATION_DELAY` blocks ahead. It is 0 for operators not slashable now, and does **not** count slashable stake in the withdrawal queue.
+- `getAllocatedStake` and delegated totals are not slashable stake. Do not use them as security.
+- Read on mainnet on the recorded date: `DEALLOCATION_DELAY()` and `DelegationManager.minWithdrawalDelayBlocks()` 100800 blocks, `ALLOCATION_CONFIGURATION_DELAY()` 126000. Read them again; testnets differ.
 
 ## Inputs to Confirm
 
-1. **Role in ecosystem:** Building an AVS that consumes restaked security, integrating an existing AVS (e.g., DA/oracle/bridge), or managing restaking/operator risk for a vault/treasury?
-2. **Target protocol(s):** EigenLayer, Symbiotic, Babylon, Jito, or multi-protocol abstraction?
-3. **Slashing conditions:** Objective on-chain cryptographic faults (equivocation, invalid state proof) vs. subjective/committee-vetoed slashing?
-4. **Quorum & concentration thresholds:** Max stake % per single operator (e.g., <= 15%), minimum active operator count, and minimum slashable TVL floor?
+1. Which service, operator set ids and strategies; where they are documented.
+2. Value secured and its price source (stakes in different tokens need one audited conversion; without it, score each strategy separately).
+3. Thresholds and quorum, set by the risk owner. The example values are placeholders, not recommendations.
+4. What "live" means: the service's own signing data. If none exists, say liveness is unmonitored.
+5. Who is paged, and who may act.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Document AVS & Shared-Security Architecture (`docs/restaking-security-model.md`):**
-   - Define the exact **Cost of Corruption (CoC)** vs. **Profit from Corruption (PfC)** invariant (`CoC > PfC`) and distinguish **unique slashable stake** from **re-hypothecated / shared stake** across multiple AVSs.
-2. **Implement `RestakingProtocolPort` & Operator Ingestion Hooks (`src/ports/restaking.port.ts`, `src/services/operator-ingestor.ts`):**
-   - Ingest per-operator metrics: `operatorAddress`, `totalDelegatedStake`, `uniqueAllocatedStake`, `activeAvsCount`, `livenessScore24h`, `missedAttestations`, `pendingWithdrawals`, `slashingHistory[]`.
-   - Normalize across protocols via adapter pattern.
-3. **Build Service Health & Slashing-Risk Model (`src/services/risk-scorer.ts`, `config/risk-thresholds.json`):**
-   - Compute deterministic risk indicators:
-     - **Nakamoto Coefficient & Concentration:** Flag if top operator > `MAX_SINGLE_OPERATOR_SHARE` (e.g., 15%) or top-3 operators > 33%.
-     - **Effective Slashable Stake Ratio:** Compare active slashable stake (excluding queued withdrawals) against protocol TVL / value secured.
-     - **Liveness & Quorum Margin:** Alert if active signing stake approaches the quorum threshold (e.g., < 1.25x quorum).
-     - **Correlated Overlap Score:** Track how many other AVSs share the same operator set and collateral pool.
-4. **Document Correlated-Risk Warnings & Incident Playbooks (`docs/restaking-correlated-risk.md`):**
-   - Explicitly cover: (a) cascading slashing across shared collateral, (b) client-software monoculture (one bug slashing >33% of operators simultaneously), (c) withdrawal-queue bank runs, and (d) L1 consensus overload risks.
-   - Define mandatory mitigations: client diversity requirements, capped slashable allocation per AVS, slashing veto/timelock committees during early maturity, and circuit-breaker pause thresholds.
-5. **Expose Health API & Alerting (`src/api/restaking-health.ts`):**
-   - Expose `GET /v1/restaking/health` (overall risk grade + failing invariants) and emit Prometheus/OTEL metrics + webhook alerts (`Slack`/`PagerDuty`) on `ELEVATED` or `CRITICAL` transitions.
+1. **Dependency note** (`docs/restaking-dependency.md`): what breaks if operators collude, stop or are slashed; which faults are actually slashable today, with a link to the code. "Slashable in principle" is not a control.
+2. **Registry** check with `verify-addresses.mjs` from `smart-contract-evm`; code hashes, implementations and their hashes are required. Alert when one changes.
+3. **Ingest** at a finalized block: `getMembers`, `getStrategiesInOperatorSet`, then `getMinimumSlashableStake`, all pinned to the same block number. Any failed call discards the snapshot. Watch `OperatorSlashed` and `AllocationUpdated` events.
+4. **Score.** Copy [risk-scorer.mjs](assets/risk-scorer.mjs), [its tests](assets/risk-scorer.test.mjs) and [risk-thresholds.example.json](assets/risk-thresholds.example.json). Count operators under common control as one before scoring; the chain cannot tell you, so record how it was decided.
+5. **Alert** on a grade change, snapshot age and implementation change.
+6. **Stop: enforcement approval.** Anything automatic (pausing a feature, widening confirmations) needs the user's yes after at least the agreed shadow period and a false-positive review. This service holds no key and never moves stake.
 
-### Path B: Brownfield
+### Brownfield Path
 
-1. **Read-only audit:** Inspect existing AVS operator lists, quorum smart contracts, stake allocations, and monitoring dashboards.
-2. **Report findings:** Identify unmonitored withdrawal spikes, hidden stake concentration, overstated security claims (counting non-slashable or doubly-encumbered stake), and missing client-diversity checks.
-3. **Incremental hardening:** Deploy the operator health ingestor and risk scorer in alert-only mode first, then wire automated circuit breakers into dependent bridges/oracles/vaults.
+1. Read only: `rg -n "AllocationManager|DelegationManager|AVSDirectory|operatorSet|quorum|slash" --glob '!node_modules'`
+2. Report: totals that include delegated or queued stake, data of unknown age shown as healthy, one RPC, hardcoded delays, claims in docs or marketing that exceed what is slashable.
+3. Run the scorer beside the current dashboard, explain each difference, then replace.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `src/ports/restaking.port.ts`, `src/adapters/*`, `src/services/{operator-ingestor,risk-scorer}.ts`, `src/api/restaking-health.ts`, `config/risk-thresholds.json`, `docs/{restaking-security-model,restaking-correlated-risk}.md`, `Dockerfile`, `.env.example`.
-- **Environment variables:**
-  - `DATABASE_URL`, `PORT` (default `3006`), `RPC_URL`
-  - `AVS_REGISTRY_ADDRESS`, `DELEGATION_MANAGER_ADDRESS`
-  - `MAX_SINGLE_OPERATOR_SHARE` (default `0.15`), `MIN_QUORUM_MARGIN` (default `1.25`), `ALERT_WEBHOOK_URL`
+`src/restaking/**`, `config/risk-thresholds.json`, `config/contracts.json`, `docs/restaking-dependency.md`, `rules/blockchain-restaking-security.yml`, `scripts/verify.d/60-restaking.sh`. Env: `PORT=3023`, `DATABASE_URL`, `RPC_URL_<chainId>`, `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`. The health endpoint needs a token with scope `restaking:read`.
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Run unit tests (concentration math, withdrawal-adjusted stake, correlated overlap, circuit breaker)
-pnpm typecheck && pnpm lint && pnpm test
-
-# 2. Verify health endpoint and risk-grade evaluation against fixture operator dataset
-curl -sf http://localhost:3006/v1/restaking/health
-curl -sf http://localhost:3006/health/ready
+set -euo pipefail   # run as a bash script: any failing line is a failure
+node --test src/restaking/risk-scorer.test.mjs       # includes stale, partial and unfinalized fixtures
+node <skills-dir>/smart-contract-evm/scripts/verify-addresses.mjs config/contracts.json
+cast call "$ALLOCATION_MANAGER" 'DEALLOCATION_DELAY()(uint32)' --rpc-url "$RPC_URL_1"
+# SET_ID: the id recorded in docs/restaking-dependency.md. .tokens/reader.hdr: one line `Authorization: Bearer <test token>`
+# stop the ingester, wait past maxSnapshotAgeSeconds: the grade must become UNKNOWN
+test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:3023/api/v1/restaking/sets/$SET_ID/health")" = 401
+test "$(curl -sf -H @.tokens/reader.hdr "http://127.0.0.1:3023/api/v1/restaking/sets/$SET_ID/health" | jq -er .grade)" = UNKNOWN
 ```
+
+Compare one snapshot by hand with the same calls made through `cast` at the same block.
 
 ## Common Failure Modes & Rollback
 
-- **Counting queued withdrawals as active security:** Always subtract pending undelegations/deallocations when computing effective slashable stake.
-- **Correlated client-bug mass slashing:** Require multi-client diversity among top operators and configure a slashing-veto/circuit-breaker window for non-malicious software bugs.
-- **Stale operator telemetry:** Mark risk grade `UNKNOWN/DEGRADED` if ingestion lag exceeds `MAX_TELEMETRY_LAG_SECONDS` rather than assuming `HEALTHY`.
-- **Rollback:** Switch downstream consumers from automated circuit-breaker enforcement to alert-only mode (`RISK_ENFORCEMENT_MODE=shadow`), inspect false-positive rule thresholds, and re-deploy calibrated `config/risk-thresholds.json`.
+- **Archive data missing:** the call fails; do not fall back to `latest` mid-snapshot.
+- **Protocol upgrade changes semantics:** implementation alert, grade `UNKNOWN` until a person re-reads the release.
+- **One bug hits most operators:** `CLIENT_MONOCULTURE` and `CLIENT_UNKNOWN` exist for this; unknown is not fine.
+- **Rollback:** disable the consumers' use of the grade, redeploy the previous version of `src/restaking`. Nothing on chain was changed.

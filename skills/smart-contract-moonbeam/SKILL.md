@@ -1,113 +1,109 @@
 ---
 name: smart-contract-moonbeam
-description: >-
-  Bootstrap or harden a Moonbeam EVM (Mainnet/Moonbase Alpha) Solidity smart-contract workspace
-  with Hardhat, security patterns (CEI, Pull Payments, RBAC, Pausable), GLMR gas reports, Moonscan
-  verification, and an artifact/deployment registry handoff.
+description: "Use when a project mentions Moonbeam, Moonriver, Moonbase, GLMR or MOVR contracts. Retirement only: inventory, preserve evidence, migrate elsewhere. The team announced the networks would run until 31 July 2026. No new deployments."
+license: Apache-2.0
+metadata:
+  department: smart-contracts-networks
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns smart-contract-evm
+  last-verified: "2026-11-29"
 ---
 
-# Smart Contract — Moonbeam EVM
+# Smart Contract — Moonbeam (retired chain profile)
 
 ## Purpose & When to Use
 
-Use this skill to scaffold, test, audit, deploy, and verify Solidity smart contracts on **Moonbeam** (Polkadot's Ethereum-compatible parachain: `moonbeam` mainnet `chainId: 1284`, `moonbase` Alpha testnet `chainId: 1287`, optional `moonriver` `chainId: 1285`, and local dev node `chainId: 1281`). Use it for standalone Moonbeam EVM contracts or cross-chain Polkadot/XCM-enabled EVM integrations.
+**Retirement only. Do not start new work on Moonbeam, Moonriver or Moonbase.** Use this skill for code that still targets them: take inventory, keep evidence, move the product to another chain with `smart-contract-evm`.
+
+What is evidenced (2026-11-29), and what is not:
+
+| Statement | Evidence |
+|---|---|
+| **31 July 2026 was the announced deadline for holders to bridge** GLMR and MOVR 1:1 to Base ERC-20 tokens | both announcements |
+| The Moonbeam announcement says the network "will continue operating" until that date and speaks of the chain winding down; it names no shutdown block or time | Moonbeam announcement |
+| Newest block served: Moonbeam 2026-08-10 11:36 UTC, Moonriver 2026-08-10 08:27 UTC, Moonbase Alpha 2026-07-30 14:31 UTC | one third-party RPC each (OnFinality, dRPC, dRPC); blocks continued after the deadline |
+| `docs.moonbeam.network` does not resolve; `rpc.api.moonbeam.network` resolves but answers no JSON-RPC; Etherscan V2 does not list 1284, 1285 or 1287 | DNS, HTTP, chain list |
+| **Not evidenced:** an official shutdown date, the reason the blocks stop, the state of balances left behind, a date for Moonbase Alpha | no source found |
+
+Do not write that the network "shut down on 31 July". Say: bridge deadline 31 July 2026; no newer block than those above found.
+
+Sources: [Moonbeam announcement](https://moonbeam.network/news/moonbeam-strategic-update-moonbeam-network-relaunches-on-base), [Moonriver announcement](https://moonbeam.network/news/moonriver-strategic-update-movr-is-migrating-to-base).
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing or modifying contracts or scripts, **explicitly state to the user which architecture and design patterns you are applying and why**, including key trade-offs.
+Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and state the patterns you apply and why. Use **Strangler Fig** for clients and services, and a **port** for anything that called a Moonbeam precompile (XCM, staking, batch, XC-20): it has no equivalent address elsewhere.
 
-- **Default Architecture:** **Minimal On-Chain Core + Off-Chain Indexer** — keep EVM storage lean to stay within Substrate parachain block weight/gas limits, emitting structured indexed events for off-chain consumers.
-- **Mandatory Security & Design Patterns:**
-  - **Checks-Effects-Interactions (CEI) + ReentrancyGuard:** Validate inputs and update state before any external contract call or precompile invocation; guard external-call paths with OpenZeppelin `ReentrancyGuard`.
-  - **Pull over Push Payments:** Track withdrawable GLMR/DEV/ERC-20 balances per recipient and expose `withdraw()` rather than looping over recipients to push funds.
-  - **Access Control (RBAC / Ownable2Step + Multisig/Timelock):** Use OpenZeppelin `AccessControl` (or `Ownable2Step`) to isolate `PAUSER_ROLE`, `OPERATOR_ROLE`, and `DEFAULT_ADMIN_ROLE` (held by a Safe multisig on Moonbeam Mainnet).
-  - **Emergency Stop (Pausable):** Protect state-changing entry points with OpenZeppelin `Pausable` for rapid incident containment.
-  - **Adapter Pattern for Moonbeam Precompiles:** Isolate any Substrate precompile calls (e.g., Batch, XCM, Staking, ERC-20 XC-20s) behind dedicated interface adapters so core domain contracts remain portable and testable on standard Hardhat/Anvil networks.
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Standalone (Default):** Self-contained Hardhat repository (`package.json`, `hardhat.config.ts`, `contracts/`, `test/`, `scripts/`, `deployments/`, `.env.example`).
-- **Monorepo (Optional):** Lives under `apps/smart-contracts/moonbeam/` or `packages/contracts-moonbeam/`, publishing ABIs and `deployments/<network>.json` to downstream services without hardcoding org namespaces.
-- **Greenfield Mode:** Scaffolds Hardhat TypeScript workspace configured for `moonbeam` (`1284`), `moonbase` (`1287`), and local `moonbeam_dev` (`1281`), OpenZeppelin v5 security contracts, Solhint, contract sizer, GLMR gas reporter, Moonscan custom-chain verification, and deployment registry output.
-- **Brownfield Mode:** Run a **read-only discovery audit** first (inspect `hardhat.config.*`, chain IDs, EVM version compatibility with Moonbeam runtime, precompile assumptions, hardcoded keys, and missing security guards). Report gaps/conflicts before modifying files; add tests and deployment registry output non-destructively.
+Brownfield only.
 
 ## Handoff Contract
 
-- **Consumes:**
-  - Domain requirements (roles, fee/withdrawal model, optional XCM/precompile requirements, upgradeability policy).
-  - RPC URLs (`MOONBEAM_RPC_URL`, `MOONBASE_RPC_URL`), `MOONSCAN_API_KEY`, and deployer/multisig addresses.
-- **Produces:**
-  - Compiled ABI/bytecode artifacts (`artifacts/`), gas report (`GLMR`), and contract size report.
-  - Canonical **Deployment Registry** (`deployments/<network>.json`) containing `{ network, chainId, contractName, address, abiPath, deployTxHash, blockNumber, verified, gitCommit, deployedAt }`.
-- **Next Recommended Skills:** `blockchain-ingestion-worker`, `smart-contract-polkadot`, `ci-cd-github-actions`.
+- **Consumes:** existing repository, deployment records, any archive-node or indexer data the team holds.
+- **Produces:** inventory, decision record, migration plan; [chain-profile.json](assets/chain-profile.json) marks the chain retired.
+- **Next recommended skills:** `smart-contract-base`, `smart-contract-polygon`, `smart-contract-polkadot`, `blockchain-cross-chain-interop`, `engineering-docs-adr-runbooks`.
 
 ## Prerequisites & Latest-Version Check
 
-Before scaffolding or upgrading, **verify the latest stable versions on the web**:
-- Hardhat toolchain: `hardhat`, `@nomicfoundation/hardhat-toolbox`, `hardhat-contract-sizer`, `solhint`.
-- Compiler & libraries: Latest stable `solc` `0.8.x` and **verify Moonbeam's currently supported EVM hardfork version** (e.g., `shanghai` / `cancun` — mismatches cause `InvalidOpcode` reverts on deployment), plus `@openzeppelin/contracts` v5.x.
-- Explorer & RPC: Verify current Moonbeam/Moonbase Alpha RPC URLs and Moonscan / Etherscan v2 verification endpoints.
+Re-read the announcements and check whether the chain answers before relying on this page. A node that answers with chain ID 1284 is not proof the network is live: `chain-check.mjs` prints the block age and always fails on this profile, because the networks are marked retired.
 
 ## Inputs to Confirm
 
-1. **Target networks:** Local Hardhat/Moonbeam dev node (`1281`), Moonbase Alpha (`1287`), Moonriver (`1285`), and/or Moonbeam Mainnet (`1284`)?
-2. **Moonbeam precompiles:** Standard EVM only, or interacting with XC-20 / XCM / Batch precompiles (which require mock adapters for local unit tests)?
-3. **Upgradeability:** Immutable (default) or UUPS proxy behind a Safe/Timelock?
-4. **Governance & roles:** Multisig/admin addresses for `DEFAULT_ADMIN_ROLE` and `PAUSER_ROLE`?
+1. Are there still user funds or obligations on the old contracts? This needs the owner, and legal advice if funds are stranded.
+2. Target chain, and whether state is re-issued, claimed with a Merkle proof, or abandoned.
+3. Which archived data is trusted, and at which block?
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Initialize Hardhat workspace (`hardhat.config.ts`):**
-   - Configure `solidity` with optimizer (`enabled: true, runs: 200`) and Moonbeam-compatible `evmVersion`.
-   - Define networks: `hardhat` (`chainId: 1281`), `localhost` (`1281`), `moonbeam_dev` (`http://127.0.0.1:9944`, `1281`), `moonbase` (`1287`), and `moonbeam` (`1284`). Avoid static hardcoded `gasPrice` on mainnet—let EIP-1559 fee estimation query the RPC.
-   - Configure `etherscan` with `customChains` for `moonbeam` (`1284`) and `moonbaseAlpha` (`1287`), `gasReporter` (`token: 'GLMR'`), and `hardhat-contract-sizer`.
-2. **Author contracts with mandatory security patterns:**
-   - Inherit OpenZeppelin `AccessControl` (or `Ownable2Step`), `Pausable`, and `ReentrancyGuard`.
-   - Enforce CEI ordering, pull-payment `withdraw()`, custom errors, and indexed events.
-   - Wrap any Moonbeam precompile interactions behind an injectable interface so local Hardhat tests can substitute mocks.
-3. **Write tests & static analysis:**
-   - Cover role-based access control, pause/unpause invariants, reentrancy attempts, pull-withdrawal accounting, and precompile adapter mocks.
-   - Configure `.solhint.json` and run `slither .` if available.
-4. **Implement deploy, registry export & Moonscan verification:**
-   - `scripts/deploy.ts` deploys contracts, optionally hands off admin/pauser roles, and writes `deployments/<network>.json`.
-   - `scripts/verify.ts` waits for block finalization (Polkadot relay finality ~2-3 blocks on Moonbeam) and runs `hardhat verify --network <network>`, updating `verified: true` in `deployments/<network>.json`.
+Refuse politely: explain the status and ask for another chain. For Polkadot-based EVM contracts look at Polkadot Hub through `smart-contract-evm`; for a FRAME pallet use `smart-contract-polkadot`.
 
-### Path B: Brownfield
+### Brownfield Path
 
-1. **Read-only audit:** Inspect `hardhat.config.*`, `evmVersion`, RPC endpoints (note older `9933` HTTP vs. unified `9944` port on modern Substrate nodes), security guards, and test suite.
-2. **Report findings:** Highlight `InvalidOpcode` risks, hardcoded private keys, missing CEI/RBAC/Pausable checks, or missing deployment registry files.
-3. **Incremental hardening:** Update network/EVM config, add security and gas tests, wire `deployments/<network>.json` emission into deploy scripts, and verify all existing tests pass.
+1. Discovery, read-only:
+   ```bash
+   grep -rnE '\b(1284|1285|1287|1281)\b|moonbeam|moonriver|moonbase|GLMR|MOVR|moonscan|MOONSCAN_API_KEY|0x0{37}[48][0-9a-fA-F]{2}' . --exclude-dir={node_modules,lib,out,artifacts}
+   node ../smart-contract-evm/scripts/chain-check.mjs --profile assets/chain-profile.json --network moonbeam --rpc "$EVM_RPC_URL"   # exits 1 by design; read the block age
+   ```
+2. Export what is left: addresses, ABIs, source, roles, last indexed block, balances snapshot with its source. Store it with checksums.
+3. Tell the user which parts of the product depend on the chain. **Stop** for the decision and for anything involving funds.
+4. Rebuild on the target chain through `smart-contract-evm`, all gates. Never reuse an address from the old chain: the same address elsewhere may belong to someone else or have no code.
+5. Remove the old network from deploy configuration, CI, alerts and wallets in one reviewed change per area. Keep the historical registry file and set its status to retired.
+
+A test network that only borrows the chain ID 1281 or 1284 does not have Moonbeam's precompiles; tests that passed that way proved nothing about them.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `package.json`, `tsconfig.json`, `hardhat.config.ts`, `.solhint.json`, `.env.example`, `contracts/`, `test/`, `scripts/deploy.ts`, `scripts/verify.ts`, `deployments/<network>.json`.
-- **Environment variables (`.env.example`, never commit `.env`):**
-  - `MOONBEAM_RPC_URL`, `MOONBASE_RPC_URL`
-  - `MOONSCAN_API_KEY`
-  - `MOONBEAM_PRIVATE_KEY` (testnet/dev only; use hardware wallet / Safe for mainnet)
-  - `REPORT_GAS=true`, `COINMARKETCAP_API_KEY` (optional)
+- **Owned:** `chain-profile.json`, `docs/moonbeam-retirement.md`. Deployment records are kept, not deleted.
+- **Env:** remove `MOONBEAM_RPC_URL`, `MOONBASE_RPC_URL`, `MOONSCAN_API_KEY`, `MOONBEAM_PRIVATE_KEY` after approval; rotate any key that was stored in a file.
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Compile (with contract sizer) and lint Solidity
-pnpm compile
-pnpm lint:sol
-
-# 2. Run test suite with GLMR gas report
-REPORT_GAS=true pnpm test
-
-# 3. Deploy to local Hardhat node and verify deployment registry output
-npx hardhat node &
-npx hardhat run scripts/deploy.ts --network localhost
-cat deployments/localhost.json
+# Fails while any live configuration still points at the retired chains.
+if grep -rnE 'moonbeam|moonbase|moonriver' foundry.toml hardhat.config.* .env.example .github 2>/dev/null; then echo "FAIL: retired network in live configuration"; exit 1; fi
+jq -e '.status == "retired" and all(.networks[]; .retired)' assets/chain-profile.json
+bash scripts/verify.sh
 ```
 
 ## Common Failure Modes & Rollback
 
-- **`InvalidOpcode` (e.g., `PUSH0` / `MCOPY`) on Moonbase/Moonbeam:** Set `evmVersion` in `hardhat.config.ts` to the highest hardfork supported by Moonbeam's active runtime.
-- **RPC port mismatch on local dev node:** Modern Moonbeam dev nodes serve both HTTP and WebSocket JSON-RPC on port `9944` (replacing legacy `9933`).
-- **Moonscan verification fails:** Verify `customChains` chainId (`1284` / `1287`), API URL, and constructor arguments; wait for finalized blocks before retrying.
-- **Rollback:** Invoke `pause()` via `PAUSER_ROLE` to halt state mutations immediately, deploy a patched contract (or execute timelocked UUPS upgrade), update `deployments/<network>.json`, and redirect downstream indexers/APIs.
+- **Someone offers an RPC or a "recovery" site:** treat as hostile; use only the project's own announcements, and leave any claim to the owner.
+- **Finality polling:** where a node is still available, read the `finalized` block; never count blocks.
+- **Deleting old config breaks the indexer's history reads:** archive first.
+- **Rollback:** configuration changes are ordinary commits on the owned paths; on-chain state on the old network cannot be changed.

@@ -1,0 +1,17 @@
+{
+  "profile": "moonbeam",
+  "status": "retired",
+  "note": "31 July 2026 was the announced deadline for bridging GLMR and MOVR to Base. No official shutdown time found. lastBlockSeen is the newest block a third-party RPC served on verifiedOn.",
+  "nativeCurrency": "GLMR",
+  "verifiedOn": "2026-11-29",
+  "sources": [
+    "https://moonbeam.network/news/moonbeam-strategic-update-moonbeam-network-relaunches-on-base",
+    "https://moonbeam.network/news/moonriver-strategic-update-movr-is-migrating-to-base",
+    "https://api.etherscan.io/v2/chainlist"
+  ],
+  "networks": [
+    { "name": "moonbeam", "chainId": 1284, "testnet": false, "retired": true, "lastBlockSeen": "2026-08-10T11:36:12Z" },
+    { "name": "moonriver", "chainId": 1285, "testnet": false, "retired": true, "lastBlockSeen": "2026-08-10T08:27:48Z" },
+    { "name": "moonbase", "chainId": 1287, "testnet": true, "retired": true, "lastBlockSeen": "2026-07-30T14:31:42Z" }
+  ]
+}

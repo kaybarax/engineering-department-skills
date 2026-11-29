@@ -1,0 +1,28 @@
+{
+  "allowedSourceHosts": ["github.com"],
+  "note": "Hashes and implementations were read from the chain on checkedAt and not compared with a release build. Compare them before relying on them; a later mismatch means the code changed.",
+  "contracts": [
+    {
+      "name": "EigenLayer AllocationManager",
+      "chainId": 1,
+      "address": "0x948a420b8CC1d6BFd0B6087C2E7c344a2CD0bc39",
+      "kind": "contract",
+      "source": "https://github.com/Layr-Labs/eigenlayer-contracts",
+      "checkedAt": "2026-11-29",
+      "codeSha256": "0xe44ab35b79f960130abaada74c554ee9e721071f2dc3ebf9cb37443375bd9fc7",
+      "implementation": "0xda2a68d318a571dd550f2ecbcb09bf50497e97c4",
+      "implementationCodeSha256": "0xa89f4b1acd46fb017880637457203a1c30bcebc9cdd6fd427e7462824a9101fe"
+    },
+    {
+      "name": "EigenLayer DelegationManager",
+      "chainId": 1,
+      "address": "0x39053D51B77DC0d36036Fc1fCc8Cb819df8Ef37A",
+      "kind": "contract",
+      "source": "https://github.com/Layr-Labs/eigenlayer-contracts",
+      "checkedAt": "2026-11-29",
+      "codeSha256": "0x9d264013c50ec73b6ed4f11020e345d6a7400f41688791725f422d76f66e2457",
+      "implementation": "0x6a8bed4062c895130e2d09ba442d3ecead5df6c2",
+      "implementationCodeSha256": "0x36567d835341bd65d051264156db161439af447544e9e3ae8aa21c56483d94e3"
+    }
+  ]
+}

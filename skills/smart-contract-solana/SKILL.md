@@ -1,113 +1,126 @@
 ---
 name: smart-contract-solana
-description: >-
-  Bootstrap or harden a Solana Rust/Anchor program workspace with PDA/account validation,
-  CEI/Pull-Vault/RBAC/Pausable security patterns, local validator tests, deterministic Program ID
-  management, upgrade authority policy, and IDL/deployment registry handoff.
+description: "Use when building, testing, auditing, deploying or upgrading a Solana program in Rust with Anchor: PDA and account checks, LiteSVM tests, verifiable builds, Squads upgrade authority."
+license: Apache-2.0
+metadata:
+  department: smart-contracts-networks
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns
+  last-verified: "2026-11-29"
 ---
 
-# Smart Contract — Solana (Rust / Anchor)
+# Smart Contract — Solana (Anchor)
 
 ## Purpose & When to Use
 
-Use this skill to scaffold, test, audit, and deploy **Solana programs** using **Rust + Anchor** across `localnet`, `devnet`, and `mainnet-beta`. Use it whenever building on-chain Solana state machines, vaults, or registries that require deterministic Program ID management, strict account validation, and governed upgrade authority.
+Build and release Solana programs on localnet, devnet and mainnet-beta, with account validation, tests that run the compiled program, and a multisig-held upgrade authority.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing or modifying programs or scripts, **explicitly state to the user which architecture and design patterns you are applying and why**, including key trade-offs.
+Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and state the patterns you apply and why.
 
-- **Default Architecture:** **Minimal On-Chain Core (Stateless Program + PDA Accounts) + Off-Chain Indexer** — keep program accounts rent-exempt, fixed-size (`InitSpace`), and deterministically addressed via PDAs; emit Anchor `#[event]` logs for off-chain indexers.
-- **Mandatory Security & Design Patterns:**
-  - **Checks-Effects-Interactions (CEI):** Validate all signers, PDA seeds/bumps, account ownership, and invariants first; mutate account state second; execute Cross-Program Invocations (CPIs) last. Never trust unvalidated remaining accounts.
-  - **Pull over Push Payments (Escrow/Vault PDA):** Hold lamports/SPL tokens in a program-owned Vault PDA and let recipients call a `withdraw` instruction (signing with PDA seeds) rather than pushing transfers to arbitrary account lists.
-  - **Access Control (RBAC via Config PDA + Multisig):** Store explicit `admin` and `pauser` pubkeys in a singleton `Config` PDA; enforce `has_one` / constraint checks on every privileged instruction and transfer mainnet admin + program upgrade authority to a multisig (e.g., Squads).
-  - **Emergency Stop (Pausable):** Include a `paused: bool` flag in the `Config` PDA checked via Anchor `constraint = !config.paused @ ErrorCode::ProgramPaused` on all mutating user instructions, while keeping emergency admin/withdrawal escape hatches explicit.
-  - **Upgrade Authority Policy:** Treat upgradeability as a governed lifecycle—`devnet` may use a team deployer key, `mainnet-beta` MUST transfer upgrade authority to a hardware/Squads multisig (`solana program set-upgrade-authority`) or freeze it permanently (`--final`) once audited.
+- **Minimal on-chain state in PDAs, off-chain indexer** on events.
+- **Checks, effects, then CPIs.** Every account has an owner, seeds, signer or `has_one` check. `UncheckedAccount` needs a written reason.
+- **Pull payments:** one payout PDA per recipient; the recipient signs.
+- **Separate roles** (admin, pauser, operator) in a config PDA, two-step admin transfer, deployer holds none.
+- **Initialization only by the upgrade authority;** otherwise anyone can front-run it and become admin.
+- **Pause stops new credits, not withdrawals.**
+- **Upgrade authority:** multisig on mainnet, or immutable after audit.
+
+The reference program in [assets/workspace](assets/workspace) shows all of these.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Standalone (Default):** Self-contained Anchor workspace (`Anchor.toml`, `Cargo.toml`, `programs/<program_name>/`, `tests/`, `scripts/`, `deployments/`, `package.json`, `.env.example`).
-- **Monorepo (Optional):** Lives under `apps/smart-contracts/solana/` or `packages/programs-solana/`, exporting generated `target/idl/*.json`, `target/types/*.ts`, and `deployments/<cluster>.json` without hardcoding org package names.
-- **Greenfield Mode:** Scaffolds Anchor workspace, `Config` PDA (RBAC + Pausable), domain PDAs with `InitSpace`, custom `#[error_code]`, Anchor events, TypeScript/Mocha integration tests against `solana-test-validator`, Program ID sync scripts, and deployment registry output.
-- **Brownfield Mode:** Run a **read-only discovery audit** first (inspect `Anchor.toml`, `Cargo.toml`, `declare_id!`, missing `Signer`/`has_one`/`seeds` constraints, unchecked arithmetic, committed keypairs, and upgrade authority). Report security gaps before editing; add tests and constraint checks non-destructively.
+Standalone Anchor workspace (default) or `packages/programs-solana/`. Greenfield copies the workspace; brownfield keeps the Anchor version and account layouts.
 
 ## Handoff Contract
 
-- **Consumes:**
-  - Domain instruction set, PDA seed schema, SPL token/vault rules, and multisig authority pubkeys.
-  - Cluster RPC URLs (`SOLANA_RPC_URL`) and external keypair path (`ANCHOR_WALLET`, never committed).
-- **Produces:**
-  - Compiled BPF binary (`target/deploy/<program>.so`), Anchor IDL (`target/idl/<program>.json`), and generated TypeScript types (`target/types/<program>.ts`).
-  - Canonical **Deployment Registry** (`deployments/<cluster>.json`) containing `{ cluster, programName, programId, idlPath, typesPath, upgradeAuthority, deploySignature, slot, verified, gitCommit, deployedAt }`.
-- **Next Recommended Skills:** `blockchain-ingestion-worker`, `ci-cd-github-actions`, `engineering-docs-adr-runbooks`.
+- **Consumes:** instruction set, PDA seeds, roles, RPC URLs, **public keys** of multisig and roles.
+- **Produces:** `target/deploy/*.so`, `target/idl/*.json`, types, `deployments/<cluster>.json` written by [program-registry.mjs](scripts/program-registry.mjs).
+- **Next recommended skills:** `blockchain-ingestion-worker`, `github-actions-ci-cd`, `threat-modeling`.
 
 ## Prerequisites & Latest-Version Check
 
-Before scaffolding or upgrading, **verify the latest stable versions on the web**:
-- Rust toolchain (`rustup`, stable `rustc`), Solana/Agave CLI (`agave-install` / `solana --version`), and Anchor CLI (`avm` / `anchor --version`).
-- Anchor crates (`anchor-lang`, `anchor-spl`) and JS/TS test client (`@coral-xyz/anchor`, `@solana/web3.js` or `@solana/kit`).
-- Verify `solana-verify` CLI availability for verifiable on-chain builds (OtterSec/Anchor verifiable builds).
+Checked 2026-11-29: Anchor 1.2.2 (2.0 is a release candidate), Rust 1.89, litesvm 0.15, solana-verify 0.5.2. `avm` picks the matching Solana CLI and platform-tools. Pin with `avm` and `Anchor.toml [toolchain]`. Keep the shipped `Cargo.lock`: a fresh resolve pulls crates that need a newer Rust. Check the release notes before changing.
+
+Changed in Anchor 1.x: the TypeScript client is `@anchor-lang/core`; `anchor test` starts Surfpool (`--validator legacy` for solana-test-validator); the IDL lives in the Program Metadata program; duplicate mutable accounts are refused; `CpiContext::new` takes the program id; one `#[error_code]` per program. Pin `anchor-lang` exactly and check in `Cargo.lock` that all `anchor-*` macro crates have the same version. Since 1.2 `anchor build` defaults to SBPF v3 and platform-tools v1.57; an old LiteSVM refuses to load that binary (`InvalidAccountData`), and `cargo build-sbf` or `solana-verify build` must be told the same `--arch`. Confirm the target cluster accepts that version on devnet. `NO_DNA=1` turns off Anchor's prompts for agents and CI.
 
 ## Inputs to Confirm
 
-1. **Program name(s) & cluster targets:** Localnet, Devnet, and/or Mainnet-Beta?
-2. **Token handling:** Native SOL lamports, SPL Token, or Token-2022?
-3. **Program ID & keypair custody:** Generate fresh program keypair locally (stored outside git) or reuse an existing deployed Program ID?
-4. **Upgrade authority policy:** Transfer mainnet upgrade authority to a Squads multisig or make immutable (`--final`) after audit?
+1. Program names and clusters? SOL, SPL Token or Token-2022 (which extensions)?
+2. Fresh program key, or an existing program ID? Who keeps the program keypair?
+3. Squads multisig address and threshold, or immutable after audit?
+4. Who signs mainnet, and which audit firm?
+
+## Approval stops
+
+Get a yes, with command, cluster and cost, before: any devnet deploy or airdrop-funded write, closing accounts or buffers, changing any authority, uploading an IDL or verification record. **Mainnet-beta: the agent prepares, people sign in the multisig.** The agent never reads, creates, asks for or uses a mainnet keypair, and never runs `anchor deploy`, `anchor upgrade`, `solana program deploy`, `write-buffer`, `set-upgrade-authority` or `--final` against mainnet-beta. No mainnet wallet appears in `Anchor.toml`, `ANCHOR_WALLET` or CI. `--final` is irreversible.
+
+Addresses (multisig, mints, oracles, other programs): copy from the owner's current documentation, record the URL, then check on chain that the account exists, is owned by the expected program and, for programs, record its hash with the registry script. Never from memory.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Initialize Anchor workspace & Program ID hygiene:**
-   - Scaffold with `anchor init <workspace>` (or workspace `Cargo.toml` + `Anchor.toml`).
-   - Run `anchor keys sync` to align `declare_id!(...)` in `lib.rs` with `[programs.<cluster>]` in `Anchor.toml`.
-   - Ensure `target/deploy/*-keypair.json` and `*.json` wallet files are `.gitignore`d; document keypair vaulting in `deployments/README.md`.
-2. **Design accounts & security constraints (`programs/<name>/src/`):**
-   - Modularize into `state/`, `instructions/`, `errors.rs`, and `events.rs`.
-   - Create an `initialize_config` instruction creating the singleton `Config` PDA (`admin`, `pauser`, `paused`, `bump`).
-   - Derive `InitSpace` on all account structs (never guess byte offsets); use `checked_add`/`checked_sub` for all arithmetic; validate PDA `seeds`, `bump`, `has_one`, and account `owner` explicitly.
-   - Implement pull-based vault withdrawals and emit `#[event]` on every state change.
-3. **Write local validator tests (`tests/`):**
-   - Test instruction happy paths, unauthorized signer/admin reverts, paused-state reverts, PDA seed spoofing attempts, duplicate init attempts, and pull-withdrawal flows against `solana-test-validator`.
-4. **Deploy, enforce upgrade authority & emit deployment registry:**
-   - Build reproducible artifacts (`anchor build --verifiable` for devnet/mainnet).
-   - Deploy (`anchor deploy --provider.cluster <cluster>`), then verify/transfer upgrade authority (`solana program show <PROGRAM_ID>` and `solana program set-upgrade-authority <PROGRAM_ID> --new-upgrade-authority <MULTISIG>`).
-   - Run `scripts/export-deployment.ts` to write `deployments/<cluster>.json` with `programId`, `idlPath`, `upgradeAuthority`, `slot`, and `gitCommit`.
+1. Copy `assets/workspace`, rename, `anchor keys sync` (replaces the placeholder ID; the keypair in `target/deploy` is git-ignored and backed up by a person). Commit `Cargo.lock`.
+2. Tests first, in [tests/vault.rs](assets/workspace/programs/pull-vault/tests/vault.rs) style: LiteSVM loads the compiled `.so`, and each negative test asserts the **specific** error code. Cover wrong signer, another user's PDA, second initialize, front-run initialize, paused, zero, overflow, rent kept.
+3. Implement. `InitSpace` for sizes, `checked_*`, `overflow-checks = true`, events on every change. Token accounts: check mint, owner and token program; decide on Token-2022 transfer fees and hooks explicitly.
+4. Install [50-programs.sh](assets/workspace/scripts/verify.d/50-programs.sh).
+5. Devnet (after approval, throwaway key typed by the user): deploy, transfer the upgrade authority to a devnet multisig, run one upgrade **through the multisig**, pause, withdraw. Then `program-registry.mjs record`.
+6. Mainnet release: [references/mainnet-release.md](references/mainnet-release.md).
 
-### Path B: Brownfield
+### Brownfield Path
 
-1. **Read-only audit:** Inspect `Anchor.toml`, `declare_id!`, account structs, arithmetic (`+`/`-` vs. `checked_*`), CPI call order (CEI), missing `paused`/`admin` checks, and git history for leaked keypairs.
-2. **Report findings:** Surface account-validation or authority risks and confirm whether state layout changes require a new PDA version/migration.
-3. **Incremental hardening:** Add missing negative security tests first, add `checked_*` arithmetic and RBAC/Pausable constraints, sync Program IDs, and emit `deployments/<cluster>.json`.
+1. Read-only discovery:
+   ```bash
+   anchor --version; grep -nE 'anchor_version|solana_version|cluster|wallet' Anchor.toml; grep -rn 'declare_id!' programs
+   grep -rnE 'UncheckedAccount|AccountInfo<|init_if_needed|remaining_accounts|invoke(_signed)?\(|unwrap\(\)' programs --include='*.rs'
+   git ls-files | grep -E '(-keypair|id)\.json$'
+   node <skill-dir>/scripts/program-registry.mjs verify --registry deployments/<cluster>.json --rpc "$SOLANA_RPC_URL"   # if a registry exists
+   ```
+2. Baseline: `anchor build && cargo test` (and the TypeScript suite if present); keep counts. Compare the build hash with the deployed program.
+3. Report. Account layouts, seeds and discriminators of a live program are fixed: changing one needs a migration instruction and a test that loads an account in the old layout.
+4. Add negative tests, then one constraint per change. A 0.x to 1.x move is a separate, approved migration.
+
+### Everyday use
+
+`bash scripts/verify.sh` before each pull request. Re-run the registry check on a schedule; it reports an unexpected upgrade or authority change.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `Anchor.toml`, `Cargo.toml`, `package.json`, `tsconfig.json`, `.env.example`, `programs/<name>/src/**`, `tests/**`, `scripts/export-deployment.ts`, `deployments/<cluster>.json`.
-- **Environment variables (`.env.example`, never commit `.env` or keypairs):**
-  - `ANCHOR_PROVIDER_URL` (e.g., `http://127.0.0.1:8899` or Devnet/Mainnet RPC)
-  - `ANCHOR_WALLET` (local path to deployer keypair, e.g., `~/.config/solana/id.json`)
-  - `SOLANA_CLUSTER` (`localnet` | `devnet` | `mainnet-beta`)
-  - `UPGRADE_AUTHORITY_PUBKEY` (multisig address for non-local deploys)
+- **Owned:** `Anchor.toml`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `programs/`, `scripts/verify.d/50-programs.sh`, `deployments/<cluster>.json`. Git-ignore `target/`, `*-keypair.json`, `.anchor/`.
+- **Env:** `SOLANA_RPC_URL`, `SOLANA_CLUSTER` (`localnet`, `devnet`, `mainnet-beta`), `UPGRADE_AUTHORITY_PUBKEY`, `ANCHOR_WALLET` (localnet and devnet only).
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Lint Rust and verify deterministic Program IDs
-cargo clippy --all-targets -- -D warnings
-anchor keys list
-
-# 2. Build BPF binary and run full localnet validator test suite
-anchor build
-anchor test
-
-# 3. Verify deployment registry & IDL artifacts exist
-ls -la target/idl/*.json target/types/*.ts deployments/localnet.json
+bash scripts/verify.sh                 # no tracked keypair, fmt, clippy -D warnings, anchor build, tests (zero fails)
+node <skill-dir>/scripts/program-registry.mjs record --cluster devnet --rpc "$SOLANA_RPC_URL" --program <id> \
+  --so target/deploy/<name>.so --signature <tx> --authority <multisig vault> --commit "$(git rev-parse HEAD)" --out deployments/devnet.json
+node <skill-dir>/scripts/program-registry.mjs verify --registry deployments/devnet.json --rpc "$SOLANA_RPC_URL" --so target/deploy/<name>.so
 ```
+
+The registry script checks the cluster by genesis hash, finality, executable hash and upgrade authority. Prove the tests once: delete a `has_one` line and rebuild; a test must fail.
 
 ## Common Failure Modes & Rollback
 
-- **`DeclaredProgramIdMismatch` error:** Run `anchor keys sync` and rebuild so `declare_id!()` matches `target/deploy/<program>-keypair.json` and `Anchor.toml`.
-- **Account size / rent-exemption errors (`AccountDidNotDeserialize` / `InsufficientFundsForRent`):** Use `#[derive(InitSpace)]` and `space = 8 + MyAccount::INIT_SPACE` (accounting for the 8-byte Anchor discriminator).
-- **Transaction dropped / blockhash expired on devnet/mainnet:** Use a dedicated RPC provider with priority fees (`ComputeBudgetProgram.setComputeUnitPrice`) and `confirmed`/`finalized` commitment.
-- **Rollback:** Trigger `pause()` via `pauser` authority immediately. If upgrade authority is retained by multisig, propose and execute a verified rollback deployment of the previous `.so` artifact; if frozen (`--final`), deploy a new Program ID, update `deployments/<cluster>.json`, and coordinate client/indexer cutover.
+- **DeclaredProgramIdMismatch:** `anchor keys sync`, rebuild. Never `--ignore-keys` in a release.
+- **Tests pass against an old binary:** they load `target/deploy`; build first, as the gate does.
+- **Upgrade needs more space:** `solana program extend` first (costs rent; approval).
+- **Blockhash expired:** priority fee from the RPC's recent fees, dedicated RPC, finalized commitment.
+- **Verified hash differs:** the release was not built by `solana-verify build` from that commit.
+- **Rollback:** a person pauses; the multisig executes a proposal with the previously verified buffer, if the program is still upgradeable and layouts allow it. A finalized program cannot change: new program ID and client cutover. Lost lamports cannot be recovered.

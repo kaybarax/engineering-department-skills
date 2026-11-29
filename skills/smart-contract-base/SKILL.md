@@ -1,113 +1,105 @@
 ---
 name: smart-contract-base
-description: >-
-  Bootstrap or harden a Base L2 (Mainnet/Sepolia) Solidity smart-contract workspace with Foundry
-  or Hardhat, security patterns (CEI, Pull Payments, RBAC, Pausable), gas snapshots, Basescan
-  verification, and an artifact/deployment registry handoff.
+description: "Use when Solidity contracts target Base or Base Sepolia: chain IDs, 200 ms blocks, L1 data fees, finality, Basescan verification. Adds Base facts to smart-contract-evm."
+license: Apache-2.0
+metadata:
+  department: smart-contracts-networks
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns smart-contract-evm
+  last-verified: "2026-11-29"
 ---
 
-# Smart Contract — Base L2
+# Smart Contract — Base (chain profile)
 
 ## Purpose & When to Use
 
-Use this skill to scaffold, test, fuzz, deploy, and verify Solidity smart contracts targeting **Base L2** (OP Stack rollup: `base` mainnet `chainId: 8453` and `base_sepolia` testnet `chainId: 84532`, plus local Anvil/Hardhat nodes). Supports **Foundry** (recommended default for fast fuzzing and `.gas-snapshot`) and **Hardhat** (or dual Foundry + Hardhat setups).
+Base facts for `smart-contract-evm`, which holds the procedure, assets, gates and approval stops.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing or modifying contracts or scripts, **explicitly state to the user which architecture and design patterns you are applying and why**, including key trade-offs.
+Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and `smart-contract-evm`; state the patterns you apply and why. This skill is the **Strategy** for one chain: [chain-profile.json](assets/chain-profile.json) is the plug-in point.
 
-- **Default Architecture:** **Minimal On-Chain Core + Off-Chain Indexer** — keep Base L2 calldata and storage compact (L1 data-availability costs dominate L2 fees), emitting concise indexed events for off-chain projections.
-- **Mandatory Security & Design Patterns:**
-  - **Checks-Effects-Interactions (CEI) + ReentrancyGuard:** Perform all validation and storage mutations before any external call or ETH transfer; protect external-call entry points with OpenZeppelin `ReentrancyGuard`.
-  - **Pull over Push Payments:** Accumulate withdrawable balances in storage and let users claim via `withdraw()`, avoiding unbounded loops and griefable push transfers.
-  - **Access Control (RBAC / Ownable2Step + Multisig/Timelock):** Separate operational roles (`PAUSER_ROLE`, `OPERATOR_ROLE`) from `DEFAULT_ADMIN_ROLE` using OpenZeppelin `AccessControl` or `Ownable2Step`, backed by a Safe multisig on Base Mainnet.
-  - **Emergency Stop (Pausable):** Gate critical mutations with OpenZeppelin `Pausable` so incidents can be contained without blocking emergency withdrawals if designed as non-custodial.
-  - **Upgradeability Discipline:** Default to **immutable contracts**; only introduce UUPS proxies with ERC-7201 namespaced storage and timelock governance when explicitly justified.
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Standalone (Default):** Self-contained contract repository (`foundry.toml` and/or `hardhat.config.ts`, `src/` or `contracts/`, `test/`, `script/`, `deployments/`, `.env.example`).
-- **Monorepo (Optional):** Lives in `apps/smart-contracts/base/` or `packages/contracts-base/`, exporting ABIs and `deployments/<network>.json` to APIs, web/mobile clients, and ingestion workers without hardcoding org namespaces.
-- **Greenfield Mode:** Scaffolds Foundry (default) or Hardhat workspace, OpenZeppelin security base contracts, unit + invariant/fuzz tests, `.gas-snapshot`, Solhint/Slither checks, broadcast deploy scripts, Basescan verification, and deployment registry generation.
-- **Brownfield Mode:** Run a **read-only discovery audit** first (inspect `foundry.toml`/`hardhat.config.*`, `remappings.txt`, `evm_version`, security guards, hardcoded keys, and existing `.gas-snapshot`). Report gaps/conflicts before writing; preserve existing toolchain conventions unless migration is approved.
+As in `smart-contract-evm`: standalone by default, monorepo optional, greenfield and brownfield.
 
 ## Handoff Contract
 
-- **Consumes:**
-  - Domain rules (state transitions, roles, fee/withdrawal model, upgradeability policy).
-  - RPC endpoints (`BASE_RPC_URL`, `BASE_SEPOLIA_RPC_URL`), Basescan API key (`BASESCAN_API_KEY`), and deployer/multisig signer configuration.
-- **Produces:**
-  - Compiled ABI/bytecode artifacts (`out/` or `artifacts/`) and `.gas-snapshot`.
-  - Canonical **Deployment Registry** (`deployments/<network>.json`) containing `{ network, chainId, contractName, address, abiPath, deployTxHash, blockNumber, verified, gitCommit, deployedAt }`.
-- **Next Recommended Skills:** `blockchain-ingestion-worker`, `ci-cd-github-actions`, `engineering-docs-adr-runbooks`.
+- **Consumes:** [chain-profile.json](assets/chain-profile.json), `smart-contract-evm` assets.
+- **Produces:** the same outputs, with `deployments/base.json` and `deployments/base-sepolia.json`.
+- **Next recommended skills:** `blockchain-account-abstraction`, `blockchain-ingestion-worker`, `blockchain-stablecoin-payments`.
 
 ## Prerequisites & Latest-Version Check
 
-Before scaffolding or upgrading, **verify the latest stable versions on the web**:
-- Foundry (`forge`, `cast`, `anvil` via `foundryup`) and/or Hardhat (`hardhat`, `@nomicfoundation/hardhat-toolbox`).
-- Latest stable `solc` `0.8.x` (confirm Base L2 supported EVM version, e.g., `cancun` / `prague` per OP Stack upgrade status) and `@openzeppelin/contracts` v5.x.
-- Basescan / Etherscan v2 verification API URLs and chain IDs (`8453`, `84532`).
+| Fact | Value | Checked 2026-11-29 |
+|---|---|---|
+| Mainnet / testnet | 8453 / Base Sepolia 84532 | Base docs, `eth_chainId` |
+| Public RPC (rate limited, no trace) | `https://mainnet.base.org`, `https://sepolia.base.org` | Base docs |
+| Opcodes | Shanghai, Cancun, Prague (BLS precompile) and Osaka (CLZ) probes passed on both | `chain-check.mjs` |
+| Block time | 200 ms since the Denim upgrade (mainnet 5 November 2026); `block.timestamp` stays in whole seconds, so five blocks share one | Base docs |
+| Flashblocks | retired by Denim | Base docs |
+| Finality | `finalized` is L1-based: about 5,300 to 7,000 blocks behind when checked | RPC |
+| Explorer API | Etherscan V2; Base is listed as paid tier for most endpoints, source endpoints are listed as free | Etherscan docs |
 
 ## Inputs to Confirm
 
-1. **Toolchain:** Foundry (recommended default), Hardhat, or dual Foundry + Hardhat?
-2. **Upgradeability:** Immutable (default) or UUPS proxy with Timelock/Safe?
-3. **Target networks:** Local Anvil/Hardhat, Base Sepolia (`84532`), and/or Base Mainnet (`8453`)?
-4. **L2-specific needs:** Any `block.number` vs. `block.timestamp` assumptions, L1-to-L2 cross-domain messaging, or ERC-4337 Smart Wallet compatibility?
+Those of `smart-contract-evm`, and: any logic measured in blocks? L1 messaging? Smart-account users (`blockchain-account-abstraction`)?
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Initialize workspace & config:**
-   - **Foundry (default):** Configure `foundry.toml` (`src = "src"`, `out = "out"`, `libs = ["lib"]`, `optimizer = true`, `optimizer_runs = 200`, `fs_permissions = [{ access = "read-write", path = "./deployments" }]`, `[profile.ci]` with `fuzz_runs = 10000`, `[rpc_endpoints]` for `base` and `base_sepolia`, `[etherscan]` for Basescan).
-   - **Hardhat (optional):** Configure `hardhat.config.ts` with `base` (`8453`), `base_sepolia` (`84532`), `gasReporter` (`token: 'ETH'`), `hardhat-contract-sizer`, and `etherscan.customChains` for Basescan.
-   - Use Foundry encrypted keystores (`cast wallet import`) or hardware wallets—never commit raw private keys.
-2. **Author contracts with mandatory security & L2 patterns:**
-   - Inherit OpenZeppelin `AccessControl` (or `Ownable2Step`), `Pausable`, and `ReentrancyGuard`.
-   - Follow strict CEI ordering, pull-based `withdraw()`, custom errors, packed storage structs, and compact calldata to minimize L1 data fees.
-   - Use `block.timestamp` (not `block.number`) for time-based locks/deadlines since Base produces fixed ~2s blocks.
-3. **Write unit, fuzz, and invariant tests:**
-   - Test RBAC permissions, pause/unpause behavior, reentrancy attack contracts, pull-payment claims, and fuzz/invariant properties (`forge test --fuzz-runs 256` locally, `10000` in CI).
-   - Commit `.gas-snapshot` (`forge snapshot`) to detect gas regressions in PRs.
-4. **Implement deploy, registry export & Basescan verification:**
-   - Author `script/Deploy.s.sol` (or `scripts/deploy.ts`) that deploys, transfers admin/pauser roles to the target multisig if configured, and writes `deployments/<network>.json`.
-   - Run with `--broadcast --verify` (Foundry) or `hardhat verify --network base_sepolia` and record `verified: true` in `deployments/<network>.json`.
+1. Follow `smart-contract-evm` with this profile:
+   ```bash
+   node ../smart-contract-evm/scripts/chain-check.mjs --profile assets/chain-profile.json --network base-sepolia --rpc "$EVM_RPC_URL" --evm cancun
+   ```
+2. Measure time with `block.timestamp`, never `block.number`. Do not use the timestamp as a unique or ordering key. Use a timestamp clock for governance votes (ERC-6372).
+3. Fees have an execution part and an L1 data part. Estimate with the node on a real Base RPC; Anvil does not charge the L1 part. Keep calldata small only where measurement shows it matters.
+4. Treat `latest` as reversible. Release value only after the `safe` or `finalized` block, by a written rule per amount.
 
-### Path B: Brownfield
+### Brownfield Path
 
-1. **Read-only audit:** Inspect existing `foundry.toml`/`hardhat.config.*`, `remappings.txt`, security modifiers, test coverage, and deployment scripts.
-2. **Report gaps & conflicts:** Flag missing CEI/reentrancy guards, push-payment loops, hardcoded keys, or missing deployment registry output.
-3. **Incremental hardening:** Add Foundry fuzz/invariant tests and `.gas-snapshot` first, introduce `deployments/<network>.json` emission, then apply approved contract security fixes without breaking verified live interfaces.
+Run the discovery of `smart-contract-evm`, then:
+
+```bash
+grep -rnE 'block\.number|blockhash|votingDelay|votingPeriod|observe\(|flashblock|basescan\.org/api|BASESCAN_API_KEY' . --include='*.sol' --include='*.ts' --include='*.toml' --exclude-dir={node_modules,lib,out,artifacts}
+```
+
+Block-count durations now run ten times faster. Deployed and tunable: multiply durations by 10 and divide per-block caps by 10 (a person signs). Deployed and immutable: report the effect and plan a migration. Replace the Basescan key with `ETHERSCAN_API_KEY`.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `foundry.toml`, `remappings.txt`, `.gas-snapshot`, `hardhat.config.ts` (if Hardhat), `.solhint.json`, `.env.example`, `src/` (or `contracts/`), `test/`, `script/` (or `scripts/`), `deployments/<network>.json`.
-- **Environment variables (`.env.example`, never commit `.env`):**
-  - `BASE_RPC_URL`, `BASE_SEPOLIA_RPC_URL`
-  - `BASESCAN_API_KEY`
-  - `DEPLOYER_ACCOUNT` (Foundry keystore name) or `BASE_PRIVATE_KEY` (testnet/dev only)
+- **Owned:** `chain-profile.json`, `deployments/base.json`, `deployments/base-sepolia.json`.
+- **Env:** that of `smart-contract-evm`. Existing names such as `BASE_RPC_URL` stay; map them to `EVM_RPC_URL` when calling the scripts.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Foundry path (default)
-forge build --sizes
-forge test -vvv --gas-report
-forge snapshot --check
-
-# Local Anvil deploy + deployment registry check
-anvil &
-forge script script/Deploy.s.sol --rpc-url http://127.0.0.1:8545 --broadcast
-cat deployments/localhost.json
-
-# Base Sepolia dry-run simulation (no broadcast)
-forge script script/Deploy.s.sol --rpc-url base_sepolia -vvvv
+node ../smart-contract-evm/scripts/chain-check.mjs --profile assets/chain-profile.json --network base --rpc "$EVM_RPC_URL" --evm cancun
+bash ../smart-contract-evm/scripts/deployment-registry.sh verify deployments/base.json
+if grep -rnE 'block\.number' src; then echo "FAIL: justify or remove block.number"; exit 1; fi
 ```
+
+`record` refuses until the deploy block is finalized; on Base that takes many minutes. Wait; do not lower the check.
 
 ## Common Failure Modes & Rollback
 
-- **EVM opcode mismatch on Base:** Ensure `evm_version` in `foundry.toml`/`hardhat.config.ts` matches Base's active OP Stack hardfork (check Base docs before enabling newer opcodes).
-- **`fs_permissions` denied writing `deployments/`:** Add `fs_permissions = [{ access = "read-write", path = "./deployments" }]` in `foundry.toml`.
-- **Basescan verification timeout/rate limit:** Re-run `forge verify-contract` with `--watch` and explicit `--chain-id 84532` (or `8453`) after 30 seconds.
-- **Rollback:** Immediately call `pause()` via `PAUSER_ROLE` on critical bugs; deploy a new immutable version (or execute timelocked UUPS upgrade), update `deployments/<network>.json`, and repoint off-chain services/indexers.
+- **Timelock ended early, votes too short, rate limit too high:** block counting; see Brownfield.
+- **Fork test cheaper than reality:** the L1 data fee is missing on Anvil.
+- **Log ranges refused:** 200 ms blocks make ranges long. Lower `LOG_CHUNK` and verify soon after deployment.
+- **Explorer API refuses verification:** use `--verifier sourcify` or `--verifier blockscout`.
+- **Rollback:** as in `smart-contract-evm`; only the owned files above.

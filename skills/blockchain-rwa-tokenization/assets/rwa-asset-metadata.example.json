@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "1",
+  "assetId": "example-fund-a",
+  "assetClass": "fund-share",
+  "issuer": "Example Issuer",
+  "custodian": "Example Custodian",
+  "jurisdictions": ["DE"],
+  "valuation": { "amountMinor": "100000000", "currency": "EUR", "asOf": "2026-01-01T00:00:00Z", "source": "example appraisal" },
+  "legalSignoffId": "example-signoff",
+  "documents": [
+    { "docType": "offering-terms", "uri": "https://documents.example/terms.pdf", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "issuedAt": "2026-01-01T00:00:00Z", "version": 1 }
+  ]
+}

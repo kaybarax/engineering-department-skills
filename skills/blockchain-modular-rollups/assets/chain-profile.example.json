@@ -1,0 +1,19 @@
+{
+  "chainId": 84532,
+  "stack": "op-stack",
+  "proofType": "fault",
+  "daLayer": "ethereum-blobs",
+  "operatedByUs": false,
+  "rpcEnv": ["RPC_URL_84532", "RPC_URL_84532_FALLBACK"],
+  "settlement": { "chainId": 11155111, "rpcEnv": "RPC_URL_11155111" },
+  "limits": { "maxHeadAgeSeconds": 30, "maxSafeLagSeconds": 900, "maxFinalizedLagSeconds": 3600 },
+  "settlementContracts": [
+    { "name": "<verify: portal or inbox name>", "address": "<verify: address from the chain's official docs>", "source": "<verify: https official docs page>" }
+  ],
+  "funded": [],
+  "security": {
+    "forcedInclusionSeconds": { "value": 43200, "source": "https://docs.optimism.io/op-stack/transactions/forced-transaction" },
+    "upgradeDelaySeconds": { "value": "<verify: seconds>", "source": "<verify: https source>" },
+    "withdrawalDelaySeconds": { "value": "<verify: seconds>", "source": "<verify: https source>" }
+  }
+}

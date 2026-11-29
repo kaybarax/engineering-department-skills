@@ -1,0 +1,39 @@
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib"]
+# Pin the compiler. evm_version must be one the target chain runs: prove it with chain-check.mjs
+# and override per chain with FOUNDRY_EVM_VERSION, never by guessing.
+solc_version = "0.8.30"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+bytecode_hash = "ipfs"
+deny = "warnings"
+# Deploy.s.sol reads the record written by scripts/record-build.sh, nothing else.
+fs_permissions = [{ access = "read", path = "./out/release-build" }]
+remappings = [
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+  "forge-std/=lib/forge-std/src/",
+]
+
+[fuzz]
+runs = 512
+
+[invariant]
+runs = 128
+depth = 64
+fail_on_revert = false
+
+[profile.ci.fuzz]
+runs = 10000
+
+[profile.ci.invariant]
+runs = 512
+depth = 128
+
+# One endpoint per chain profile. Values come from the environment; keep keys out of this file.
+[rpc_endpoints]
+target = "${EVM_RPC_URL}"

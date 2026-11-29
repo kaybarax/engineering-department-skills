@@ -1,0 +1,14 @@
+{
+  "profile": "polygon-pos",
+  "nativeCurrency": "POL",
+  "verifiedOn": "2026-11-29",
+  "sources": [
+    "https://docs.polygon.technology/pos/reference/rpc-endpoints.md",
+    "https://docs.polygon.technology/tools/gas/polygon-gas-station.md",
+    "https://api.etherscan.io/v2/chainlist"
+  ],
+  "networks": [
+    { "name": "polygon", "chainId": 137, "testnet": false, "explorer": "https://polygonscan.com", "etherscanV2": true, "gasStation": "https://gasstation.polygon.technology/v2" },
+    { "name": "amoy", "chainId": 80002, "testnet": true, "explorer": "https://amoy.polygonscan.com", "etherscanV2": true, "gasStation": "https://gasstation.polygon.technology/amoy" }
+  ]
+}

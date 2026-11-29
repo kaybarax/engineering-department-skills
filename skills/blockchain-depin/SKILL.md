@@ -1,105 +1,128 @@
 ---
 name: blockchain-depin
-description: >-
-  Build Decentralized Physical Infrastructure Network (DePIN) services with hardware-backed device
-  registration, signed proof-of-service and proof-of-location ingestion, anti-spoofing verification,
-  and epoch-based Merkle/on-chain reward accounting.
+description: "Use when building a DePIN or IoT reward network: device registration, signed telemetry, replay and spoofing checks, quarantine, and capped per-epoch reward calculation."
+license: Apache-2.0
+metadata:
+  department: modern-blockchain-capabilities
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns smart-contract-evm
+  last-verified: "2026-11-29"
 ---
 
-# Blockchain DePIN (Decentralized Physical Infrastructure)
+# Blockchain DePIN
 
 ## Purpose & When to Use
 
-Use this skill to design and implement **DePIN** backends and on-chain settlement flows (e.g., wireless hotspots, compute/GPU nodes, energy/EV chargers, environmental sensors, mapping/mobility fleets). It covers cryptographic device identity & registration, high-throughput off-chain telemetry ingestion, proof-of-service / proof-of-location validation with anti-spoofing heuristics, and scalable epoch-based reward accounting.
+Build the **off-chain** part of a device reward network: device identity, signed event ingestion, replay protection, plausibility screening, capped reward calculation and a Merkle root for a person to publish.
+
+**Out of scope, stop for a specialist:** secure-element provisioning and attestation chains (hardware security), proof-of-location or proof-of-compute that resists a motivated attacker, token economics and whether the reward token is regulated (counsel), and the distributor contract (audited code via `smart-contract-evm`). Software checks here raise the cost of cheating; they do not prove physical work. A signature proves which key signed, not that the sensor told the truth.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing or modifying files, **explicitly state to the user which architecture and design patterns you are applying and why**, including key trade-offs.
+> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing files, tell the user which patterns you apply and why, including trade-offs.
 
-- **Default Architecture:** **Event-Driven Ingestion + Off-Chain Verification + On-Chain Merkle Settlement (Ports & Adapters)** — high-frequency device heartbeats and proofs are verified and aggregated off-chain (avoiding prohibitive on-chain gas), while device identities, epoch Merkle roots, and reward claims settle verifiably on-chain.
-- **Recommended Design Patterns:**
-  - **Hardware-Attested Identity Pattern:** Provision each physical device with an asymmetric keypair inside a Secure Element/TPM/TEE (e.g., ECDSA P-256 / Ed25519) and bind its public key + hardware attestation to an on-chain Device Registry (NFT/DID).
-  - **Pipeline / Chain of Responsibility Pattern:** Route incoming device telemetry through modular verifiers: `SignatureVerifier` -> `NonceAndTimestampGuard` -> `PhysicalPlausibilityValidator` -> `PeerWitnessCorroborator` -> `RewardScorer`.
-  - **Epoch Merkle Distributor Pattern:** Aggregate verified device work per epoch off-chain, publish the Merkle root + proof-summary hash on-chain, and allow device owners to claim rewards gas-efficiently (or batch-distribute on low-fee L2/Solana).
-  - **Idempotent Event Ingestion Pattern:** Deduplicate telemetry via `${deviceId}:${epoch}:${sequenceNumber}` so flaky cellular/IoT retries never double-credit rewards.
+- **Pipeline:** signature, time window, challenge, replay, plausibility, scoring. Each stage is replaceable.
+- **Idempotent consumer:** `(deviceId, seq)` counts once.
+- **Off-chain compute, on-chain commitment:** deterministic rewards, published root, independent recomputation.
+
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Standalone (Default):** Independent DePIN ingestion, verification, and reward-accounting service (`src/`, `contracts/`, `Dockerfile`, `.env.example`, `/health/ready`) deployable on any VPS/cloud alongside MQTT/HTTP edge gateways.
-- **Monorepo (Optional):** Contracts under `apps/smart-contracts/<network>/` and telemetry/reward services under `apps/depin/` (or `apps/api/src/depin/` + `apps/ingestion/`).
-- **Greenfield Mode:** Scaffolds device registry schema & contract, signed device-event ingestion adapter (HTTP/MQTT), proof-of-service / proof-of-location verification pipeline, anti-spoofing checks, epoch reward calculator, and Merkle claim contract.
-- **Brownfield Mode:** Run a **read-only discovery audit** first (inspect existing device auth, telemetry ingestion, reward formulas, and payout scripts). Report gaps (e.g., shared API keys instead of per-device hardware keys, GPS spoofing/replay vulnerabilities, unbounded reward emissions, missing sybil/farming detection). Harden incrementally by adding per-device cryptographic signing and epoch-capped Merkle accounting.
+Standalone service (port 3024, `/api/v1`) with an epoch worker; MQTT or HTTP adapter in front. Monorepo module when one exists. Brownfield runs new checks in shadow mode before they affect rewards.
 
 ## Handoff Contract
 
-- **Consumes:**
-  - Time-series / relational DB (`DATABASE_URL`), message broker/queue (optional), and low-fee settlement chain RPC (e.g., Base, Polygon, Solana).
-- **Produces:**
-  - `DeviceRegistry.sol` + `EpochRewardDistributor.sol` (or Solana program equivalents).
-  - Device registration API (`POST /v1/depin/devices/register`), signed telemetry ingestion endpoint (`POST /v1/depin/events`), anti-spoofing verifier, and epoch reward/claim API (`GET /v1/depin/rewards/:deviceId/proof`).
-- **Next Recommended Skills:** `async-queue-workflow-service`, `blockchain-ingestion-worker`, `blockchain-zk-privacy` (optional ZK proof of device work), `opentelemetry-observability`.
+- **Consumes:** SQL database, device public keys from a controlled enrolment, epoch budget approved by a person.
+- **Produces:** `POST /api/v1/depin/devices/challenges`, `POST /api/v1/depin/devices`, `POST /api/v1/depin/devices/:id/activation`, `POST /api/v1/depin/events`, `GET /api/v1/depin/rewards/:deviceId?epoch=n`, quarantine queue, epoch report with root and total.
+- **Next Recommended Skills:** `smart-contract-evm`, `async-queue-workflow-service`, `load-performance-testing`, `prometheus-metrics-alerting`, `threat-modeling`.
 
 ## Prerequisites & Latest-Version Check
 
-Before installing packages, **verify the latest stable versions on the web**:
-- Crypto & Merkle: `viem` / `@solana/kit`, `@openzeppelin/merkle-tree`, `@noble/ed25519` or `@noble/curves` (P-256 hardware-element verification), `zod`
-- Optional IoT/broker: `mqtt`, `bullmq` / NATS / Kafka for high-volume telemetry buffering.
+Node 22+ (`node:crypto` covers Ed25519 and P-256). For Merkle trees use `@openzeppelin/merkle-tree` at a pinned version; its standard leaf is a double keccak of the ABI-encoded values, checked against viem for the leaf below.
 
 ## Inputs to Confirm
 
-1. **Physical resource & proof type:** Proof-of-service (compute, bandwidth, storage), proof-of-location/coverage (RF/GPS/witnesses), or metered IoT sensor telemetry?
-2. **Hardware trust anchor:** Dedicated Secure Element/TPM/TEE attestation, manufacturer-signed device certs, or software keypair (dev/prototype)?
-3. **Settlement chain & payout cadence:** Which low-fee chain (Base, Polygon, Arbitrum, Solana) and reward epoch cadence (hourly, daily, weekly)?
-4. **Emission policy:** Fixed epoch reward pool split pro-rata by verified score (recommended to prevent runaway inflation) or fixed rate per verified unit?
+1. What is measured, and how a person could cheat it. Write the three cheapest attacks first.
+2. Key storage in the device (secure element, TEE or plain software) and who enrols it. Software keys: prototype only, say so.
+3. Offline tolerance (sets `maxAgeMs`) and epoch length; the epoch closes after the last allowed late event.
+4. Epoch pool, hard cap and per-device maximum, approved by the budget owner.
+5. Legal review of rewards, and of location or personal data in telemetry. Required before real payouts.
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Implement Device Registration Model (`contracts/DeviceRegistry.sol`, `src/services/device-registry.ts`):**
-   - Store `{ deviceId, devicePubKey, hardwareAttestationHash, ownerAddress, deviceType, status (ACTIVE | SUSPENDED | REVOKED), registeredAt }`.
-   - Require manufacturer attestation or signed owner-binding challenge (`ownerSignature` + `deviceSignature`) to prevent hijacking.
-2. **Build Signed Device-Event Ingestion Adapter (`src/adapters/device-event-ingestor.ts`):**
-   - Accept batched signed telemetry events over HTTP/MQTT: `{ deviceId, sequenceNumber, timestamp, payload, signature }`.
-   - Verify signature against registered `devicePubKey`, enforce strictly monotonic `sequenceNumber` and bounded clock skew (e.g., `±120s`), and persist idempotently.
-3. **Implement Proof-of-Service / Proof-of-Location Pipeline & Anti-Spoofing (`src/services/proof-verifier.ts`):**
-   - **Challenge-Response:** Issue randomized, unpredictable challenges (compute tasks, bandwidth probes, or peer-witness beacons) so devices cannot pre-compute or replay work.
-   - **Anti-Spoofing Heuristics:** Check impossible velocity/teleportation between GPS coordinates, identical-cluster RF/IP/ASN sybil rings, abnormal uptime/jitter patterns, and cross-corroborate with independent peer witnesses where applicable.
-   - Flag suspicious devices into `QUARANTINED` state (withheld rewards pending review) rather than silently paying out.
-4. **Build Epoch Reward Accounting & Merkle Settlement (`src/services/reward-accounting.ts`, `contracts/EpochRewardDistributor.sol`):**
-   - At epoch close, compute deterministic `rewardMinor` per verified device using `bigint` math, enforce `sum(rewards) <= epochBudgetCap`, generate a Standard Merkle Tree, persist proofs, and publish `(epochId, merkleRoot, totalAllocation)` on-chain.
-   - Expose `GET /v1/depin/rewards/:deviceId/proof?epoch=<n>` so device owners claim on-chain without central server gas bottlenecks.
+1. **Enrolment.** The owner, signed in, asks for a challenge for one `deviceId`; the device signs `enrolmentBytes` (network, device, owner, challenge); `verifyEnrolment` checks it and stores the device as `PENDING`; an operator activates it. Consume the challenge with one atomic delete before verifying. If rewards go to a wallet, the owner also proves that wallet (`blockchain-compliance-identity`).
 
-### Path B: Brownfield
+   | Endpoint | Caller | Rule |
+   |---|---|---|
+   | `POST devices/challenges`, `POST devices` | signed-in owner | owner = `sub`; response of the first is `{challengeId, challenge, owner}`; body of the second is `{deviceId, publicKeyPem, challengeId, signature}` |
+   | `POST devices/:id/activation`, quarantine decisions | person with MFA, role `depin-operator` | not the owner of the device |
+   | `POST events` | device | the event signature is the credential |
+   | `GET rewards/:deviceId` | owner of the device, operators | |
 
-1. **Read-only audit:** Inspect device onboarding, event authentication, reward calculation scripts, and payout logs.
-2. **Report findings:** Flag unsigned telemetry, replayable payloads, missing epoch budget caps, and lack of sybil/spoofing anomaly detection.
-3. **Incremental hardening:** Enforce per-device signatures and idempotency keys first, add anti-spoofing quarantine scoring in shadow mode, then migrate direct push payouts to capped `EpochRewardDistributor` Merkle claims.
+   Tokens are verified as `engineering-contract` requires (`iss`, `aud`, `exp`, fixed algorithms, JWKS). **The acting person is the `sub` of the verified token.** A body that carries `by`, `requestedBy`, `approvedBy`, `operator`, `owner`, `roles` or a tenant is refused with 400, never ignored. Wrong role 403; another tenant's record 404; no or bad token 401.  Key change or owner change needs both old and new proof or an operator decision, with a log entry.
+2. **Ingestion.** Copy [depin.mjs](assets/depin.mjs) and [its tests](assets/depin.test.mjs). Firmware must sign exactly the bytes of `signedBytes` (length-prefixed, includes network and challenge). Ship a fixed test vector to the firmware team. P-256 signatures are 64-byte r||s; a library that emits DER must convert.
+3. **Replay store.** SQL `UNIQUE (device_id, seq)` with the content hash. Keep rows for `maxAgeMs + maxFutureMs` after receipt (`retentionMs`); with `maxAgeMs` alone an event dated ahead can be replayed after pruning. Same hash: duplicate, return success without counting, also when its challenge is already consumed. Different hash: `CONFLICT`, quarantine, key may be cloned. Consume challenges with one atomic delete. Out-of-order uploads inside the window are normal; do not require strictly increasing sequence numbers.
+4. **Screening.** Speed between fixes, duplicate fixes, shared network or enrolment clusters, uptime that is too perfect. Output is *quarantine with a reason*, reviewed by a person, with an appeal path. Thresholds start in shadow mode.
+5. **Rewards.** `epochRewards`: integer pro-rata, rounded down, capped. Freeze inputs, store their hash, and have a second run on separate infrastructure reproduce the total and the root.
+6. **Root.** Leaf: `[chainId uint256, distributor address, epoch uint256, index uint256, account address, amount uint256]`. Binding chain, contract and epoch stops a proof being reused elsewhere. The contract must enforce claimed-once per index and the epoch total.
+7. **Stop: publication approval.** Show the epoch, recipients count, total against cap, quarantine count and both roots. A person signs the root and funding transactions after `verify-addresses.mjs` (in `smart-contract-evm`) on the token and distributor. Leave a dispute period before claims open.
+
+### Brownfield Path
+
+1. Read only:
+   ```bash
+   rg -n -i "api[_-]?key|device.*secret|hmac" --glob '!node_modules'
+   rg -n "seq|nonce|timestamp|replay|signature" --glob '*{ingest,telemetry,device}*'
+   rg -n "reward|emission|payout|parseFloat" --glob '!node_modules'
+   ```
+2. Report shared keys, unsigned events, no uniqueness constraint, float rewards, no cap, hot payout keys.
+3. Add the unique constraint, then per-device signatures with a dated cut-over, then shadow quarantine, then capped epochs. Compare the old and new reward totals for at least one epoch.
+
+### Day-to-day changes
+
+New event version: new prefix in `signedBytes`, accept both for a dated period. Revoked device: status change takes effect before the next event. Scoring change: never retroactive to a closed epoch.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `contracts/{DeviceRegistry,EpochRewardDistributor}.sol`, `src/adapters/device-event-ingestor.ts`, `src/services/{device-registry,proof-verifier,reward-accounting}.ts`, `src/api/depin/*`, `Dockerfile`, `.env.example`.
-- **Environment variables:**
-  - `DATABASE_URL`, `PORT` (default `3007`), `RPC_URL`
-  - `DEVICE_REGISTRY_ADDRESS`, `REWARD_DISTRIBUTOR_ADDRESS`
-  - `EVENT_MAX_CLOCK_SKEW_SECONDS` (default `120`), `EPOCH_DURATION_SECONDS` (default `86400`), `EPOCH_MAX_REWARD_CAP_MINOR`
+`src/depin/**`, the devices/events/epochs migration, `scripts/verify.d/60-depin.sh`. Env: `PORT=3024`, `DATABASE_URL`, `RPC_URL_<chainId>`, `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `DEPIN_NETWORK`, `EVENT_MAX_AGE_MS`, `EVENT_MAX_FUTURE_MS`, `EPOCH_CAP_MINOR`. No payout key.
 
 ## Verification & Smoke Tests
 
 ```bash
-# 1. Run unit tests (device sig verification, replay rejection, velocity spoofing check, Merkle root/proof math)
-pnpm typecheck && pnpm lint && pnpm test
-
-# 2. Run smart-contract tests (device registration, Merkle claim, double-claim revert, epoch cap enforcement)
-forge test -vvv
-
-# 3. Smoke-test signed device event ingestion and replay rejection (second identical event -> 409/deduped)
-curl -sf http://localhost:3007/health/ready
+set -euo pipefail   # run as a bash script: any failing line is a failure
+node --test src/depin/depin.test.mjs        # replay, tamper, curve, window, challenge, cap
+# running service; make-events.mjs (copied from assets/) enrols a throwaway device and signs fresh events.
+# Token files hold tokens of two different test users from the test issuer: an owner and a depin-operator.
+D=http://127.0.0.1:3024/api/v1/depin; U=$D/events; post() { curl -s -X POST $U -H 'Content-Type: application/json' -d @"$1" | jq -er .result; }
+for path in devices/challenges devices devices/x/activation; do test "$(curl -s -o /dev/null -w '%{http_code}' -X POST $D/$path -H 'Content-Type: application/json' -d '{}')" = 401; done
+test "$(curl -s -o /dev/null -w '%{http_code}' -X POST $D/devices/x/activation -H "Authorization: Bearer $(<.tokens/owner)" -H 'Content-Type: application/json' -d '{}')" = 403
+F=$(mktemp -d); OWNER_TOKEN_FILE=.tokens/owner OPERATOR_TOKEN_FILE=.tokens/operator node src/depin/make-events.mjs $D "$DEPIN_NETWORK" "$F"
+test "$(post "$F/event.json")" = ACCEPTED
+test "$(post "$F/event.json")" = DUPLICATE
+test "$(post "$F/tampered.json")" = BAD_SIGNATURE
+# ten parallel copies of a second new event must count once
+seq 10 | xargs -P10 -I{} curl -s -X POST $U -H 'Content-Type: application/json' -d @"$F/event2.json" -o "$F/r{}.json"
+jq -s -e '([.[]|select(.result=="ACCEPTED")]|length==1) and ([.[]|select(.result=="DUPLICATE")]|length==9)' "$F"/r*.json
 ```
 
 ## Common Failure Modes & Rollback
 
-- **GPS / telemetry spoofing farming rewards:** Never rely on self-reported GPS alone; require hardware attestation, randomized server/peer challenges, and anomaly quarantine before epoch finalization.
-- **Unbounded token emission bug:** Always enforce a hard `EPOCH_MAX_REWARD_CAP_MINOR` in both the off-chain accounting engine and the on-chain `EpochRewardDistributor` contract.
-- **Offline IoT devices dropping events:** Support buffered batch uploads with device-local sequence numbers and a bounded late-arrival grace window before epoch closure.
-- **Rollback:** Pause new epoch root publication (`pause()` on `EpochRewardDistributor`), quarantine affected epoch calculations, fix the scoring rule, and re-publish the corrected Merkle root (unclaimed epochs only).
+- **Clock drift:** device is rejected as `FUTURE` or `TOO_OLD`; alert on the rate per firmware version.
+- **Wrong root published:** nobody claims yet: replace through the contract's own procedure, signed by a person. Already claimed: that money is gone; correct in a later epoch.
+- **Farming discovered after closing:** pay nothing further to those devices; do not edit a closed epoch.
+- **Rollback:** stop epoch publication, keep ingestion running so evidence is not lost, redeploy the previous version of the owned files.

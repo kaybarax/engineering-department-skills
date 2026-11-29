@@ -1,116 +1,103 @@
 ---
 name: smart-contract-polygon
-description: >-
-  Bootstrap or harden a Polygon PoS (Mainnet/Amoy) Solidity smart-contract workspace with Hardhat
-  or Foundry, security patterns (CEI, Pull Payments, RBAC, Pausable), gas/size reports, Polygonscan
-  verification, and an artifact/deployment registry handoff.
+description: "Use when Solidity contracts target Polygon PoS or Amoy: chain IDs, POL gas fees, finality, Polygonscan verification and leaving Mumbai. Adds Polygon facts to smart-contract-evm."
+license: Apache-2.0
+metadata:
+  department: smart-contracts-networks
+  requires: agent-working-agreement engineering-contract software-engineering-architecture-patterns smart-contract-evm
+  last-verified: "2026-11-29"
 ---
 
-# Smart Contract — Polygon PoS
+# Smart Contract — Polygon PoS (chain profile)
 
 ## Purpose & When to Use
 
-Use this skill to scaffold, test, audit, deploy, and verify Solidity smart contracts targeting **Polygon PoS** (`polygon` mainnet `chainId: 137` and `amoy` testnet `chainId: 80002`, plus local Hardhat/Anvil nodes). Use it for both new contract workspaces and hardening existing Polygon repos before testnet or mainnet releases.
+Polygon PoS facts for `smart-contract-evm`, which holds the procedure, assets, gates and approval stops. Not for Polygon zkEVM or CDK chains.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing or modifying contracts or scripts, **explicitly state to the user which architecture and design patterns you are applying and why**, including key trade-offs.
+Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and `smart-contract-evm`; state the patterns you apply and why. This skill is the **Strategy** for one chain: [chain-profile.json](assets/chain-profile.json) is the plug-in point.
 
-- **Default Architecture:** **Minimal On-Chain Core + Off-Chain Indexer** — store only canonical state transitions and invariant checks on Polygon; emit structured indexed events for off-chain read models/indexers to minimize gas and storage bloat.
-- **Mandatory Security & Design Patterns:**
-  - **Checks-Effects-Interactions (CEI) + ReentrancyGuard:** Validate all preconditions, mutate state, and only then invoke external calls; guard state-mutating external-call entry points with OpenZeppelin `ReentrancyGuard`.
-  - **Pull over Push Payments:** Record claimable balances (`pendingWithdrawals[account]`) and expose a `withdraw()` function rather than pushing POL/ERC-20 transfers inside loops.
-  - **Access Control (RBAC / Ownable2Step + Multisig/Timelock):** Use OpenZeppelin `AccessControl` (or `Ownable2Step` for single-owner systems) separating `PAUSER_ROLE`, `OPERATOR_ROLE`, and `DEFAULT_ADMIN_ROLE` (held by a Gnosis Safe + Timelock in production).
-  - **Emergency Stop (Pausable):** Inherit OpenZeppelin `Pausable` on critical value/state-mutating entry points with explicit pause/unpause role boundaries.
-  - **Upgradeability Discipline:** Prefer **immutable contracts** by default; only adopt UUPS (`UUPSUpgradeable`) with storage gaps/ERC-7201 namespaced storage and timelocked governance if explicitly required.
+<!-- working-rules:start -->
+## Working Rules
+
+These apply to every step below. Full version: `agent-working-agreement`.
+
+1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
+2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
+3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
+5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
+6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
+7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
+8. **Apply the principles** in `software-engineering-principles` to code you write or review: correct and safe first, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+<!-- working-rules:end -->
 
 ## Topology & Execution Mode
 
-- **Standalone (Default):** Self-contained contract repository (`package.json` or `foundry.toml`, `contracts/` or `src/`, `test/`, `scripts/`, `deployments/`, `.env.example`) deployable independently from web/API repos.
-- **Monorepo (Optional):** Lives under `apps/smart-contracts/polygon/` or `packages/contracts-polygon/`, exporting ABIs and `deployments/<network>.json` to downstream services without hardcoding org package names.
-- **Greenfield Mode:** Scaffolds Hardhat (default) or Foundry workspace, OpenZeppelin security base contracts, unit/fuzz tests, gas reporter, contract sizer (<24 KiB EIP-170 limit), Solhint/Slither linting, deploy + verify scripts, and deployment registry output.
-- **Brownfield Mode:** Run a **read-only discovery audit** first (inspect `hardhat.config.*`/`foundry.toml`, Solidity pragma, deprecated Mumbai `80001` references, missing CEI/RBAC/Pausable guards, hardcoded private keys, and test coverage). Report conflicts and security gaps before editing; migrate non-destructively (add tests and security wrappers before modifying live contract interfaces).
+As in `smart-contract-evm`: standalone by default, monorepo optional, greenfield and brownfield.
 
 ## Handoff Contract
 
-- **Consumes:**
-  - Domain specification (entities, roles, fee/withdrawal rules, upgradeability policy).
-  - Funded deployer/multisig addresses, RPC URLs (`POLYGON_RPC_URL`, `POLYGON_AMOY_RPC_URL`), and explorer API key (`POLYGONSCAN_API_KEY`).
-- **Produces:**
-  - Compiled ABI/bytecode artifacts (`artifacts/` or `out/`).
-  - Canonical **Deployment Registry** (`deployments/<network>.json`) containing `{ network, chainId, contractName, address, abiPath, deployTxHash, blockNumber, verified, gitCommit, deployedAt }`.
-  - Gas snapshot / report and contract size report.
-- **Next Recommended Skills:** `blockchain-ingestion-worker`, `ci-cd-github-actions`, `engineering-docs-adr-runbooks`.
+- **Consumes:** [chain-profile.json](assets/chain-profile.json), `smart-contract-evm` assets.
+- **Produces:** the same outputs, with `deployments/polygon.json` and `deployments/amoy.json`.
+- **Next recommended skills:** `blockchain-ingestion-worker`, `blockchain-stablecoin-payments`.
 
 ## Prerequisites & Latest-Version Check
 
-Before scaffolding or upgrading, **verify the latest stable versions on the web**:
-- Toolchain: Hardhat (`hardhat`, `@nomicfoundation/hardhat-toolbox`, `hardhat-contract-sizer`, `solhint`) **or** Foundry (`forge`, `cast`, `anvil` via `foundryup`).
-- Compiler & libraries: Latest stable `solc` `0.8.x` (e.g., `0.8.28+` with explicit EVM version `cancun` or `paris` compatible with Polygon PoS) and `@openzeppelin/contracts` v5.x.
-- Explorer API: Confirm Polygonscan / Etherscan v2 API verification endpoint and Amoy (`80002`) support.
+| Fact | Value | Checked 2026-11-29 |
+|---|---|---|
+| Mainnet / testnet | 137 / Amoy 80002 | Polygon docs, `eth_chainId` |
+| Public RPC (rate limited) | `https://polygon.drpc.org`, `https://polygon-amoy.drpc.org` | Polygon docs |
+| Opcodes | Shanghai, Cancun, Prague (BLS precompile) and Osaka (CLZ) probes passed on both; the public Amoy RPC timed out on `finalized` | `chain-check.mjs` |
+| Priority fee | floor 25 gwei documented for mainnet; node answered 30 gwei | gas station docs, RPC |
+| Finality | `finalized` tag works, 2-3 blocks behind | RPC |
+| Explorer API | Etherscan V2, chains 137 and 80002 | chain list |
+
+Forks change gas prices and opcodes (the 2026 Chicago fork repriced some), so re-run the check; do not trust this table.
 
 ## Inputs to Confirm
 
-1. **Toolchain preference:** Hardhat (TypeScript/JS) or Foundry (Solidity tests + fuzzing)?
-2. **Upgradeability:** Immutable deployment (recommended default) or UUPS proxy behind a Timelock/Safe?
-3. **Target networks:** Local only, Polygon Amoy (`80002`), and/or Polygon PoS Mainnet (`137`)?
-4. **Governance & roles:** Which addresses/multisig hold `DEFAULT_ADMIN_ROLE` and `PAUSER_ROLE`?
+Those of `smart-contract-evm`, and: Polygon PoS is meant, not another Polygon chain? Which RPC provider?
 
 ## Step-by-Step Procedure
 
-### Path A: Greenfield
+### Greenfield Path
 
-1. **Initialize workspace & config:**
-   - **Hardhat:** Configure `hardhat.config.ts` with `solidity` optimizer (`enabled: true, runs: 200`), networks (`hardhat`, `localhost`, `amoy` `80002`, `polygon` `137`), `etherscan`/`polygonscan` verification config, `gasReporter` (`token: 'POL'`), and `hardhat-contract-sizer`.
-   - **Foundry:** Configure `foundry.toml` with `solc_version`, `optimizer = true`, `[rpc_endpoints]` (`polygon`, `polygon_amoy`), `[etherscan]`, and `fuzz.runs` (`256` local, `10000` CI).
-   - Never hardcode or fall back to a real private key; load `PRIVATE_KEY` strictly from env only when deploying to non-local networks.
-2. **Author contracts with mandatory security patterns:**
-   - Inherit OpenZeppelin `AccessControl` (or `Ownable2Step`), `Pausable`, and `ReentrancyGuard`.
-   - Use custom errors (cheaper than revert strings), strict input checks, CEI ordering, pull-payment withdrawal mapping, and indexed events for every state mutation.
-3. **Write comprehensive tests & static analysis:**
-   - Cover happy paths, unauthorized role reverts, paused-state reverts, reentrancy attempts, pull-withdrawal edge cases, and boundary fuzz tests.
-   - Add `.solhint.json` and run `slither .` (when installed) to catch reentrancy, unchecked transfers, and shadowing.
-4. **Implement idempotent deploy, registry export & verification scripts:**
-   - Deploy script writes/updates `deployments/<network>.json` atomically with address, txHash, blockNumber, ABI path, and git SHA.
-   - Wait for 5+ confirmations on Amoy/Mainnet before invoking `hardhat verify` or `forge verify-contract`, then update `verified: true` in `deployments/<network>.json`.
+1. Follow `smart-contract-evm` with this profile:
+   ```bash
+   node ../smart-contract-evm/scripts/chain-check.mjs --profile assets/chain-profile.json --network amoy --rpc "$EVM_RPC_URL" --evm cancun
+   ```
+2. Fees: use `eth_maxPriorityFeePerGas` and the latest base fee, or the gas station URL in the profile. Never a constant. Foundry: `--priority-gas-price` only with a value just queried.
+3. Wait for the `finalized` block, not for a number of confirmations. `deployment-registry.sh` does this.
 
-### Path B: Brownfield
+### Brownfield Path
 
-1. **Read-only audit:** Check compiler version, OpenZeppelin major version, deprecated Mumbai (`80001`) configs, missing `Pausable`/`AccessControl`/CEI checks, and EIP-170 contract size.
-2. **Conflict & security report:** Present findings (including any ABI-breaking changes) and confirm before refactoring.
-3. **Incremental hardening:** Replace Mumbai with Amoy (`80002`), add missing unit/reentrancy/gas tests, add `deployments/<network>.json` emission to existing deploy scripts, and verify all existing tests still pass.
+Run the discovery of `smart-contract-evm`, then:
+
+```bash
+grep -rnE '80001|mumbai|polygonscan\.com/api|POLYGONSCAN_API_KEY|MATIC|30e9|30 ?gwei|maxPriorityFee' . --exclude-dir={node_modules,lib,out,artifacts}
+```
+
+Mumbai (80001) is gone: move to Amoy. Replace the Polygonscan key with `ETHERSCAN_API_KEY`. The native token is POL. Show the changes before applying them.
 
 ## Owned Files & Environment Contract
 
-- **Owned files:** `package.json` / `foundry.toml`, `hardhat.config.ts`, `.solhint.json`, `.env.example`, `contracts/` (or `src/`), `test/`, `scripts/deploy.*`, `scripts/verify.*`, `deployments/<network>.json`.
-- **Environment variables (`.env.example`, never commit `.env`):**
-  - `PRIVATE_KEY` (testnet/dev only; use hardware wallet / Safe / KMS for mainnet)
-  - `POLYGON_RPC_URL`, `POLYGON_AMOY_RPC_URL`
-  - `POLYGONSCAN_API_KEY`
-  - `REPORT_GAS=true`, `COINMARKETCAP_API_KEY` (optional)
+- **Owned:** `chain-profile.json`, `deployments/polygon.json`, `deployments/amoy.json`.
+- **Env:** that of `smart-contract-evm`. Existing names such as `POLYGON_RPC_URL` stay; map them to `EVM_RPC_URL` when calling the scripts.
 
 ## Verification & Smoke Tests
 
 ```bash
-# Hardhat path
-pnpm compile
-REPORT_GAS=true pnpm test
-pnpm lint:sol # solhint 'contracts/**/*.sol'
-# Local deploy + registry check
-npx hardhat node &
-npx hardhat run scripts/deploy.ts --network localhost
-cat deployments/localhost.json
-
-# Foundry path (if selected)
-forge build --sizes
-forge test -vvv --gas-report
-forge snapshot --check
+node ../smart-contract-evm/scripts/chain-check.mjs --profile assets/chain-profile.json --network polygon --rpc "$EVM_RPC_URL" --evm cancun
+bash ../smart-contract-evm/scripts/deployment-registry.sh verify deployments/polygon.json
 ```
+
+Show it failing once: pass an RPC of another chain; the chain ID check exits 1.
 
 ## Common Failure Modes & Rollback
 
-- **Deprecated Mumbai (`80001`) RPC failure:** Migrate network config and faucet funding to Polygon Amoy (`80002`).
-- **Underpriced transaction / gas spike on Polygon PoS:** Use EIP-1559 fee estimation (`maxFeePerGas`, `maxPriorityFeePerGas` >= 30 gwei) instead of static `gasPrice`.
-- **Polygonscan verification fails ("Bytecode mismatch"):** Confirm exact `solc` version, `optimizer.runs`, `evmVersion`, and constructor args match deployment; wait 5+ blocks before verifying.
-- **Contract > 24 KiB (EIP-170):** Extract pure logic into external libraries, replace revert strings with custom errors, or enable `viaIR` after re-auditing.
-- **Rollback:** Smart contracts are immutable once deployed—trigger `pause()` via `PAUSER_ROLE` immediately on incident, deploy a patched contract at a new address (or execute timelocked UUPS upgrade if proxy-backed), update `deployments/<network>.json`, and point off-chain consumers/indexers to the new registry entry.
+- **Transaction underpriced:** the fee was static. Query again; the base fee moves quickly.
+- **Reorg seen by the indexer:** it read `latest`. Use `finalized`.
+- **Token or bridge address wrong:** bridged and native USDC are different contracts. Apply the address rule of `smart-contract-evm`.
+- **Rollback:** as in `smart-contract-evm`; only the owned files above.
