@@ -4,6 +4,8 @@
 # SMOKE_NAME names the container (default spa-smoke-<pid>).
 set -euo pipefail
 if (($# < 2)); then echo "usage: $0 <image> <free local port> [api origin]" >&2; exit 2; fi
+csp_tool="$(dirname "$0")/../container/csp-hashes.mjs"
+[[ -f "$csp_tool" ]] || { echo "missing $csp_tool" >&2; exit 2; }
 image=$1 port=$2 api=${3:-https://api.example.test}
 name="${SMOKE_NAME:-spa-smoke-$$}"
 base="http://127.0.0.1:${port}"
@@ -69,21 +71,7 @@ done
 expect "CSP allows the API" "'self' $api" "$(tr ';' '\n' <<<"$csp" | sed -n 's/^ *connect-src //p')"
 expect "CSP forbids framing" "'none'" "$(tr ';' '\n' <<<"$csp" | sed -n 's/^ *frame-ancestors //p')"
 docker cp -q "$name:/srv/app" "$tmp/html"
-expect "pages contain nothing the CSP blocks" "" "$(CSP=$csp node - "$tmp/html" <<'JS'
-const { createHash } = require('node:crypto');
-const { readdirSync, readFileSync } = require('node:fs');
-const root = process.argv[2];
-for (const file of readdirSync(root, { recursive: true }).map(String).filter((f) => f.endsWith('.html'))) {
-  const html = readFileSync(`${root}/${file}`, 'utf8');
-  for (const [, attributes, code] of html.matchAll(/<script([^>]*)>([^]*?)<\/script>/gi)) {
-    if (/\ssrc=/.test(attributes)) continue;
-    const hash = `'sha256-${createHash('sha256').update(code).digest('base64')}'`;
-    if (!process.env.CSP.includes(hash)) console.log(`${file}: inline script ${hash}`);
-  }
-  if (/<style|\s(on[a-z]+|style)=/i.test(html.replace(/<script[^]*?<\/script>/gi, ''))) console.log(`${file}: inline style or event handler`);
-}
-JS
-)"
+expect "pages contain nothing the CSP blocks" "" "$(node "$csp_tool" "$tmp/html" --check "$csp" 2>&1 || true)"
 
 expect "bundle was found" yes "$(yes_if grep -rlq . "$tmp/html" --include='*.js')"
 expect "no local default in the bundle" no "$(yes_if grep -rq 'localhost:4000' "$tmp/html")"
@@ -117,4 +105,8 @@ refuses "API_BASE_URL with a path" -e APP_ENV=test -e API_BASE_URL="$api/api/v1"
 refuses "API_BASE_URL that injects into the CSP" -e APP_ENV=test -e API_BASE_URL="$api; script-src *"
 refuses "API_BASE_URL on two lines" -e APP_ENV=test -e API_BASE_URL="$api"$'\n'"x"
 refuses "plain http in production" -e APP_ENV=production -e API_BASE_URL=http://api.example.test
+refuses "API_BASE_URL with a port that does not exist" -e APP_ENV=test -e API_BASE_URL=https://api.example.test:99999
+refuses "PORT that injects into the NGINX configuration" -e APP_ENV=test -e API_BASE_URL="$api" -e PORT='5173; add_header X-Injected 1; location = /injected { return 200 x; } #'
+refuses "PORT on two lines" -e APP_ENV=test -e API_BASE_URL="$api" -e PORT=$'5173\nx'
+refuses "PORT out of range" -e APP_ENV=test -e API_BASE_URL="$api" -e PORT=65536
 ((failed == 0))
