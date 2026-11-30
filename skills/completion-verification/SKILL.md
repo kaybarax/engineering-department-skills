@@ -26,7 +26,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
 5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
 6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
 7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
-8. **Choose deliberately and say why.** Before designing or changing code, consult `software-engineering-architecture-patterns` (architectures and design patterns) and `software-engineering-principles`. State which architecture, pattern and principle you follow and the reason, at the size the first skill gives. Order: correct and safe, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+8. **Choose deliberately and say why.** Before designing or changing code, consult `software-engineering-architecture-patterns` and `software-engineering-principles`, and look for existing code to reuse. About to write a third copy of the same logic: extract it and reuse it instead. The final reply of every task that changed something contains this line, with real names:
+   `Why this path: <architecture or pattern> + <principle>, because <reason>; reuses <what>; assumes <what>`
+   "No pattern needed, because ..." is valid. Order: correct and safe, then simplest (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
 <!-- working-rules:end -->
 
 ## Procedure
@@ -69,7 +71,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    ```bash
    node <engineering-contract>/scripts/manifest.mjs record skill <skill> --files <a,b> --run "<verify command>" --summary "<result>"
    ```
-9. **Report:** what changed; choices with reason and assumptions; each claim with command, exit code and the decisive line; not verified and why; approvals waiting. Every number comes from shown output.
+9. **Report:** what changed; the `Why this path:` line of working rule 8 (missing: not done); other choices with reason and assumptions; each claim with command, exit code and the decisive line; not verified and why; approvals waiting. Every number comes from shown output.
 
 Commit, push, merge, deploy and publish are separate actions that need their own approval.
 

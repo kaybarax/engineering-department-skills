@@ -38,7 +38,7 @@ Other tools, or single skills instead of a plugin: see [Install](#install).
 
 ## Status
 
-- Version 0.1.2, tag `v0.1.2`. Installs from GitHub. Not listed in any vendor's directory.
+- Version 0.2.0, tag `v0.2.0`. Installs from GitHub. Not listed in any vendor's directory.
 - Instructions, not a framework: an agent still has to read, decide and verify. Expect to review its work.
 - Structure, links, names and contract values are checked by a validator, run locally before each push (the GitHub workflow is manual-only). That does not prove every technical claim. A skill with `lastVerified` in the catalogue had claims checked against current documentation on that date, though not every claim; one without it had no recorded check. Where a skill names something as not verified, take that literally.
 - Measured on Claude Code, Codex, Antigravity and Devin with a small suite: see [docs/EVALUATION.md](docs/EVALUATION.md). In short: Codex, Antigravity and Devin pick the core skills well by themselves, Claude less so; on easy tasks the skills made no measurable difference; on hard ones there were more passes with skills, suggestive but not proof. Only the core process skills were measured.

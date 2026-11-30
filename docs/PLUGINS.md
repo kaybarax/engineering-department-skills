@@ -115,7 +115,7 @@ The page does not say whether text in `SKILL.md` counts; only the neighbouring r
 
 Agents do none of this. Common fields, from `shared/plugin-packs.json`:
 
-- Repository `https://github.com/kaybarax/engineering-department-skills`, folder `plugins/eng-dept-core`, ref: the release tag (`v0.1.2`).
+- Repository `https://github.com/kaybarax/engineering-department-skills`, folder `plugins/eng-dept-core`, ref: the release tag (`v0.2.0`).
 - Name `eng-dept-core`; display name `Engineering Department: Core`; short description `Process for software work`; description: "Engineering process skills: specification, planning, test-first work, debugging, review, completion checks and shared project contracts."
 - Prompts: "Use the engineering department orchestrator to plan the next step in this project"; "Find the root cause of this failing test before changing any code"; "Review my uncommitted changes and list the problems by severity".
 - Support `https://github.com/kaybarax/engineering-department-skills/issues`; privacy `https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md`; website `https://ai.kibora.org/engineering-department`; licence Apache-2.0; author Kevin Barasa.

@@ -329,5 +329,5 @@ test('the pattern catalogues name every classic pattern and the main architectur
     assert.match(styles, new RegExp(`^\\| ${s.replace(/[/()]/g, '\\$&')}[^|]* \\|`, 'm'), `catalog.md: ${s}`);
   }
   const rules = readFileSync(join(REPO, 'shared/working-rules.md'), 'utf8');
-  assert.match(rules, /`software-engineering-architecture-patterns`[^]*`software-engineering-principles`[^]*State which architecture, pattern and principle/);
+  assert.match(rules, /`software-engineering-architecture-patterns`[^]*`software-engineering-principles`[^]*Why this path: <architecture or pattern> \+ <principle>, because/);
 });

@@ -26,7 +26,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
 5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
 6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
 7. **Use the shared contract** in `engineering-contract` for ports, health paths, env names, auth, errors and file ownership. Read `engineering-manifest.json` first if present and record what you did in it.
-8. **Choose deliberately and say why.** Before designing or changing code, consult `software-engineering-architecture-patterns` (architectures and design patterns) and `software-engineering-principles`. State which architecture, pattern and principle you follow and the reason, at the size the first skill gives. Order: correct and safe, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
+8. **Choose deliberately and say why.** Before designing or changing code, consult `software-engineering-architecture-patterns` and `software-engineering-principles`, and look for existing code to reuse. About to write a third copy of the same logic: extract it and reuse it instead. The final reply of every task that changed something contains this line, with real names:
+   `Why this path: <architecture or pattern> + <principle>, because <reason>; reuses <what>; assumes <what>`
+   "No pattern needed, because ..." is valid. Order: correct and safe, then simplest (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
 <!-- working-rules:end -->
 
 ## Procedure
@@ -69,7 +71,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    | Several agents | `multi-agent-coordination` |
 
    Anything else: the routing table in `engineering-department-orchestrator`. A named skill is not installed: say which, and give the install command once (`install-skills.sh --target <project> --skill <name>` from the skills repository; as a plugin, the pack that contains it). Then do the work under `agent-working-agreement`, look the practice up in current documentation, and report that the skill was not followed. A missing skill alone is no reason to do nothing; steps that need a yes still need it. Never pretend to follow it.
-6. **Look for reuse, then change the smallest thing** that meets the criterion: search for an existing function, class, factory or component first, reuse or extend it, and say what you found. In the project's own style, applying `software-engineering-principles`. State the pattern and principle you follow and why, at the size `software-engineering-architecture-patterns` gives, in the reply and the commit message. No drive-by edits; list other problems for later. Commit per step if the user allows commits. A file that already held the user's edits: stage only your own hunks, check both diffs, then commit without `-a`. If it refuses, the hunks cannot be separated: leave that file uncommitted, commit nothing that depends on it, and say so.
+6. **Look for reuse, then change the smallest thing** that meets the criterion: search for an existing function, class, factory or component first, reuse or extend it, and say what you found. In the project's own style, applying `software-engineering-principles`. Name the pattern and principle you follow and why with the `Why this path:` line of working rule 8, while working, in the final reply and in the commit message. No drive-by edits; list other problems for later. Commit per step if the user allows commits. A file that already held the user's edits: stage only your own hunks, check both diffs, then commit without `-a`. If it refuses, the hunks cannot be separated: leave that file uncommitted, commit nothing that depends on it, and say so.
    ```bash
    node <skill-dir>/scripts/worktree-snapshot.mjs stage <scratch>/worktree-before <file>
    git diff --cached -- <file>   # yours only
@@ -77,7 +79,14 @@ These apply to every step below. Full version: `agent-working-agreement`.
    ```
 7. **Design test:** would an ordinary later change (a new CI rule, a renamed path, a swapped provider) break this? If yes, change the design now.
 8. **Verify** with `completion-verification`: same commands as the baseline, compared; `worktree-snapshot.mjs check <scratch>/worktree-before` (1: something of the user's is lost, stop and tell them; 3: a person looks). Update what the change made untrue: docs, `.env.example`, manifest, runbook, changelog.
-9. **Review** with `code-review-workflow`, report choices with their reasons and assumptions, then ask before push, merge or deploy.
+9. **Review** with `code-review-workflow`, then reply in this form and ask before push, merge or deploy. The second line is never left out:
+
+   ```text
+   Changed: <what>
+   Why this path: <architecture or pattern> + <principle>, because <reason>; reuses <what>; assumes <what>
+   Verified: <command, exit code, count>
+   Not verified: <what, or nothing>
+   ```
 
 **Stop and ask** before everything in working rule 3 and `agent-working-agreement` Approval, and at every stop a skill names. Here that includes: data or schema changes on shared systems, new paid services, new dependencies with install scripts or unusual licences, breaking a published contract, smart contract upgradeability, security settings, DNS, publishing, value transfer, deleting anything you did not create, force-push. Every other choice: state it with its reason, record it, continue.
 
