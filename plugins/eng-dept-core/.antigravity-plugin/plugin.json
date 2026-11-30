@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "eng-dept-core",
   "displayName": "Engineering Department: Core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Engineering process skills: specification, planning, test-first work, debugging, review, completion checks and shared project contracts.",
   "suggestedPrompts": [
     "Use the engineering department orchestrator to plan the next step in this project",
@@ -13,7 +13,7 @@
     "name": "Kevin Barasa",
     "url": "https://github.com/kaybarax"
   },
-  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "homepage": "https://ai.kibora.org/engineering-department",
   "repository": "https://github.com/kaybarax/engineering-department-skills",
   "license": "Apache-2.0",
   "keywords": [

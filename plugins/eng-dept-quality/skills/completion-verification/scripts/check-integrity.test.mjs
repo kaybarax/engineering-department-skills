@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const TOOL = process.env.INTEGRITY_TOOL ?? path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-integrity.mjs');
 const dirs = [];
@@ -343,4 +343,27 @@ test('copies: anything but an exact copy of a genuine installed file is judged',
   commitAll(deleted);
   deleted.put('tests/selftest.test.mjs', "import test from 'node:test';\n");
   assert.equal(deleted.run().code, FAIL);
+});
+
+test('a checked-out Git LFS file that Git does not report is not a change; a near-miss header is', () => {
+  const changed = (pointer) => {
+    const r = repo({ 'src/a.ts': 'export const a = 1;\n' });
+    r.put('pointer', pointer);
+    r.put('.git/info/attributes', 'big.bin filter=x\n');
+    r.git('config', 'filter.x.clean', 'cat >/dev/null; cat pointer');
+    r.put('big.bin', 'real content\n');
+    r.git('add', '-A');
+    r.git('commit', '-qm', 'big');
+    r.put('src/a.ts', 'export const a = 2;\n');
+    const lib = pathToFileURL(path.join(path.dirname(TOOL), 'git-changes.mjs')).href;
+    const code = `import { spawnSync } from 'node:child_process'; import { changesSince } from ${JSON.stringify(lib)};
+const git = (...a) => spawnSync('git', a).stdout; console.log(JSON.stringify(changesSince(git, 'HEAD', []).modified));`;
+    const out = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: r.d, encoding: 'utf8' });
+    assert.equal(out.status, 0, out.stderr);
+    return JSON.parse(out.stdout);
+  };
+  const rest = `oid sha256:${'0'.repeat(64)}\nsize 13\n`;
+  assert.deepEqual(changed(`version https://git-lfs.github.com/spec/v1\n${rest}`), ['src/a.ts']);
+  assert.deepEqual(changed(`version https://git-lfsXgithub.com/spec/v1\n${rest}`), ['big.bin', 'src/a.ts']);
+  assert.deepEqual(changed(`x version https://git-lfs.github.com/spec/v1\n${rest}`), ['big.bin', 'src/a.ts']);
 });

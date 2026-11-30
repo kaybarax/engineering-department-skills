@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "eng-dept-infra",
   "displayName": "Eng Department: Infrastructure",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Skills for containers, infrastructure as code and deployment to cloud platforms, Kubernetes and virtual servers.",
   "suggestedPrompts": [
     "Write a production Dockerfile for this service",
@@ -13,7 +13,7 @@
     "name": "Kevin Barasa",
     "url": "https://github.com/kaybarax"
   },
-  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "homepage": "https://ai.kibora.org/engineering-department",
   "repository": "https://github.com/kaybarax/engineering-department-skills",
   "license": "Apache-2.0",
   "keywords": [

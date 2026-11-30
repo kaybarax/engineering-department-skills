@@ -22,7 +22,7 @@ export function hiddenEntries(gitBytes) {
 const toLf = (b) => (b.includes('\r\n') ? Buffer.from(b.toString('latin1').replaceAll('\r\n', '\n'), 'latin1') : b);
 const oid = (b, like) => createHash(like.length === 64 ? 'sha256' : 'sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
 /** Stored content that a working file legitimately never equals: Git LFS pointers and git-crypt files. */
-const isEncoded = (b) => /^version https:\/\/git-lfs\.github\.com\/spec\//.test(b.subarray(0, 60).toString('latin1')) || b.subarray(0, 10).toString('latin1') === '\0GITCRYPT\0';
+const isEncoded = (b) => b.subarray(0, 60).toString('latin1').startsWith('version https://git-lfs.github.com/spec/') || b.subarray(0, 10).toString('latin1') === '\0GITCRYPT\0';
 
 /**
  * @returns {{ modified: string[], added: string[], deleted: string[], unseen: string[] }}

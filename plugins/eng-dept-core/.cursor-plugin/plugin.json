@@ -1,11 +1,11 @@
 {
   "name": "eng-dept-core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Engineering process skills: specification, planning, test-first work, debugging, review, completion checks and shared project contracts.",
   "author": {
     "name": "Kevin Barasa"
   },
-  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "homepage": "https://ai.kibora.org/engineering-department",
   "repository": "https://github.com/kaybarax/engineering-department-skills",
   "license": "Apache-2.0",
   "keywords": [

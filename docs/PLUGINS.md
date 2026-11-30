@@ -57,6 +57,18 @@ Known points:
 
 From https://claude.com/docs/plugins/pre-submission-checklist.md, read 2026-11-29, against the generated folder. `[x]` checked here, `[ ]` fails, `[?]` only the portal or the owner can tell.
 
+**Not accepted as it is (portal validation of `v0.1.0`, 2026-11-30; nothing was submitted).** The directory takes scripts, programs and other restricted files only from Verified organizations. `claude plugin validate --profile directory --strict` does not test this rule, so its pass is not a sign of readiness; validate in the portal.
+
+| Result | Finding | Cause | What we do |
+|---|---|---|---|
+| Blocking | `LOCAL_CODE_FILE_TYPE` | scripts and some templates: by our count 33 files in 13 of the 19 core skills; by file type, not checked one by one | Verified status, or a separate edition without those files. Do not rename scripts to an allowed type. |
+| Will be refused (5) | `UNREAD_ASSET_REFERENCED` | `02-hygiene.sh` reads every tracked file to check its size, so the validator links it to `assets/icon.png` and to the four manifests that name the icon | Nothing to fix: the check must read all files. Appeal. |
+| Will be refused (1) | `MCP_FORWARDS_CREDENTIAL_ENV` | `git-changes.mjs` passes the environment to `git` and held an escaped Git LFS address in a pattern | 0.1.1 writes the address plainly; not validated again. Nothing is sent. Appeal if it remains. |
+| Warning | `RUNTIME_FETCH_EXEC` | `toolchain-version-pinning/SKILL.md`: `curl` piped to `jq` for version lookups; nothing downloaded is run | Keep. |
+| Warning | fields `icon`, `supportUrl`, `privacyPolicyUrl` | read by the directory only | Keep. |
+
+Verified status: the portal asks for a paid plan and a proven domain, then a person checks that the legal name and website match. Custom icons are listed as a Verified benefit. Until then, install from GitHub; that route is unaffected.
+
 Repository and layout
 
 - [x] `.claude-plugin/plugin.json` in the folder; one folder per submission.
@@ -81,7 +93,7 @@ What it runs and connects to
 - [?] No real credentials. Synthetic values exist in a test and as detection patterns: `engineering-contract/scripts/manifest.mjs` and `manifest.test.mjs` (a fake database URL). A scanner may report them.
 - [x] No credential of the user's environment is sent to a server (no such variable beside a request).
 - [x] No MCP server, hook, agent, command or LSP server; no lockfile; no dynamic-context line. The "reviewer always checks" items for hooks and servers do not apply.
-- [x] Skill front matter: validator and `claude plugin validate plugins/eng-dept-core --profile directory --strict` (2.1.330, exit 0, "These checks found nothing to report", 2026-11-29).
+- [x] Skill front matter: validator and `claude plugin validate plugins/eng-dept-core --profile directory --strict` (2.1.330, exit 0, "These checks found nothing to report", 2026-11-29). It does not cover the file-type rule above.
 
 Scan and behavior
 
@@ -103,10 +115,10 @@ The page does not say whether text in `SKILL.md` counts; only the neighbouring r
 
 Agents do none of this. Common fields, from `shared/plugin-packs.json`:
 
-- Repository `https://github.com/kaybarax/engineering-department-skills`, folder `plugins/eng-dept-core`, ref: the release tag (`v0.1.0`).
+- Repository `https://github.com/kaybarax/engineering-department-skills`, folder `plugins/eng-dept-core`, ref: the release tag (`v0.1.1`).
 - Name `eng-dept-core`; display name `Engineering Department: Core`; short description `Process for software work`; description: "Engineering process skills: specification, planning, test-first work, debugging, review, completion checks and shared project contracts."
 - Prompts: "Use the engineering department orchestrator to plan the next step in this project"; "Find the root cause of this failing test before changing any code"; "Review my uncommitted changes and list the problems by severity".
-- Support `https://github.com/kaybarax/engineering-department-skills/issues`; privacy `https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md`; website `https://github.com/kaybarax/engineering-department-skills#readme`; licence Apache-2.0; author Kevin Barasa.
+- Support `https://github.com/kaybarax/engineering-department-skills/issues`; privacy `https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md`; website `https://ai.kibora.org/engineering-department`; licence Apache-2.0; author Kevin Barasa.
 
 | Vendor | URL | Steps and fields | Asks the owner to accept |
 |---|---|---|---|

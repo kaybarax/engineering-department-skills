@@ -1,11 +1,11 @@
 {
   "name": "eng-dept-quality",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Skills for automated tests, linting, formatting, workspace layout and continuous integration, with checks that can fail.",
   "author": {
     "name": "Kevin Barasa"
   },
-  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "homepage": "https://ai.kibora.org/engineering-department",
   "repository": "https://github.com/kaybarax/engineering-department-skills",
   "license": "Apache-2.0",
   "keywords": [

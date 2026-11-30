@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Agent Skills for a software engineering department: process, build, deploy and operate, for new and existing projects.",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "plugins": [
     {

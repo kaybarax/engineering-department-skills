@@ -1,13 +1,13 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "eng-dept-backend-data",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Skills for APIs, gateways, databases, queues, workers and AI agent services, from setup to safe schema changes.",
   "author": {
     "name": "Kevin Barasa",
     "url": "https://github.com/kaybarax"
   },
-  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "homepage": "https://ai.kibora.org/engineering-department",
   "repository": "https://github.com/kaybarax/engineering-department-skills",
   "license": "Apache-2.0",
   "keywords": [
@@ -30,7 +30,7 @@
           "Read",
           "Write"
         ],
-        "websiteURL": "https://github.com/kaybarax/engineering-department-skills#readme",
+        "websiteURL": "https://ai.kibora.org/engineering-department",
         "supportURL": "https://github.com/kaybarax/engineering-department-skills/issues",
         "defaultPrompt": [
           "Add a NestJS API with health checks and tests",

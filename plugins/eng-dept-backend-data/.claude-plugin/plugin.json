@@ -1,13 +1,13 @@
 {
   "name": "eng-dept-backend-data",
   "displayName": "Eng Department: Backend, Data",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Skills for APIs, gateways, databases, queues, workers and AI agent services, from setup to safe schema changes.",
   "author": {
     "name": "Kevin Barasa",
     "url": "https://github.com/kaybarax"
   },
-  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "homepage": "https://ai.kibora.org/engineering-department",
   "repository": "https://github.com/kaybarax/engineering-department-skills",
   "license": "Apache-2.0",
   "keywords": [

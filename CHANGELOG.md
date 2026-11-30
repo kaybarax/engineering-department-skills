@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 (2026-11-30)
+
+- Plugins: homepage is https://ai.kibora.org/engineering-department. The version change lets installed 0.1.0 plugins update, including copies installed from a commit before the `v0.1.0` tag.
+- `completion-verification`: the Git LFS pointer check compares a plain prefix instead of an escaped pattern. Same result, now covered by a test.
+- `docs/PLUGINS.md`: Claude's directory does not accept the plugins from a publisher that is not Verified, because they ship scripts. The earlier checklist missed this rule.
+
 ## 0.1.0 (2026-11-30)
 
 - Validator rewritten: strict frontmatter, required sections, working-rules block, references, links, contract conflicts, forbidden patterns, bundles and catalogue.
