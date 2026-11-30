@@ -16,11 +16,20 @@ Cloud Run services from an image that is already built. Cloud Run jobs and migra
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing Terraform, the shared release gate and registry.
 
-- **Promote by digest**: The workflow takes a commit and an image digest. It checks that CI passed for the commit, that `<repository>:sha-<commit>` in the registry has that digest (the tag `deployable-service-contract` writes), and copies the same bytes to the cloud registry. It never builds.
-- **Keyless federation**: short-lived tokens, no JSON keys.
-- **Tagged revision, then traffic shift**: a new revision gets no traffic until its own URL answers. Trade-off: propagation is not instant, and during a shift either revision can answer, so schema changes must work with both (`database-migration-safety`).
+**Usually fits here:**
+
+- **Immutable artefact, promoted by digest:** the workflow takes a commit and an image digest. It checks that CI passed for the commit, that `<repository>:sha-<commit>` in the registry has that digest (the tag `deployable-service-contract` writes), and copies the same bytes to the cloud registry. It never builds.
+- **Keyless federation (least privilege)**: short-lived tokens, no JSON keys.
+- **Blue/green by tagged revision**: a new revision gets no traffic until its own URL answers, then traffic shifts. Trade-off: propagation is not instant, and during a shift either revision can answer, so schema changes must work with both (`database-migration-safety`).
+- **Expand and contract** for schema changes, for the same reason.
+
+**Usually wrong here:**
+
+- JSON keys and the default compute service account (broad, long-lived); long background work inside a request service (use a job).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: account, project or paid resource creation, applies, deploys, traffic moves and rollbacks.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +63,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Action SHAs and CLI versions in the asset were looked up on 2026-11-29. Re-check before use: `git ls-remote --tags https://github.com/<owner>/<action>` (use the `^{}` commit of an annotated tag) and `npm view <package> version`. Checked: Cloud Run traffic-migration docs, Workload Identity Federation pipeline docs. `gcloud` was not run for this skill; check flags with `gcloud run deploy --help`.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Accounts, targets, recipients and spending have no safe default: ask.
 
 1. Project ID and number, region, service name; separate projects for preview and production (recommended).
 2. Public or internal ingress.

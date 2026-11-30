@@ -16,7 +16,9 @@ Prove a fact about private data without revealing it, on chain or off chain. Shi
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and state the patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the shipped circuit and audited library gadgets.
+
+**Usually fits here:**
 
 - **Client-side proving.** The witness never leaves the device. Server-side proving is not private.
 - **Commitment and nullifier.** One definition, used everywhere, with a tag so a leaf can never be a nullifier:
@@ -25,6 +27,12 @@ Follow [`software-engineering-architecture-patterns`](../software-engineering-ar
   - `scopeHash = keccak256(abi.encode(chainId, gate, action)) mod FIELD`
 - **Adapter** for the verifier: the gate depends on `verify(bytes, bytes32[])`, which the generated contract implements.
 - **Bind the recipient** as a public input, so a copied proof is useless to a front-runner.
+
+**Usually wrong here:**
+
+- Own hash or proof system (fails silently); a circuit where a signature or access check would do (KISS).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under Approval stops, and the audit gate.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -58,6 +66,8 @@ Checked 2026-11-29. `nargo` and `bb` must be a matching pair: install `nargo`, t
 Circom path: circom 2.2.3, snarkjs 0.7.6, circomspect 0.9.0. Optional research tools: Picus (R1CS, little recent activity) and zkFuzz (the name is one word; Circom). We know of no equivalent detector for Noir.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
 
 1. Noir/UltraHonk (default: universal setup, no ceremony per circuit) or Circom/Groth16 (cheaper verification, ceremony per circuit)?
 2. On-chain, off-chain or both? Value protected?

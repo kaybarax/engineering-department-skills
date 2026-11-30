@@ -18,11 +18,20 @@ Two jobs only: (1) produce a sourced **decision record** for where an applicatio
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing files, tell the user which patterns you apply and why, including trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first a mature shared chain before any own chain.
+
+**Usually fits here:**
 
 - **ADR with measured inputs:** a score without a source is an opinion; mark it as one.
 - **Anti-corruption layer:** chain-specific fee, finality and messaging behaviour sits behind one interface, so the app can move.
 - **Configuration as data:** `config/chain-profile.json` drives one generic check.
+- **YAGNI:** a shared L2 unless a requirement is proven unmet by test.
+
+**Usually wrong here:**
+
+- Own rollup or appchain for branding or a guess about load (operations and trust cost); L1 assumptions about block time in application code.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: launch, spend, vendor contracts, bridge deposits and value-moving migration.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -55,6 +64,8 @@ Node 22+. Read on the day, with URLs in the record: each stack's docs and releas
 
 ## Inputs to Confirm
 
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
+
 1. Measured or estimated transactions per second, size, latency target, and where the numbers come from.
 2. What the app needs that a shared chain cannot give (custom gas token, permissioning, isolation).
 3. Value at risk, acceptable withdrawal delay, acceptable upgrade-key trust.
@@ -71,7 +82,7 @@ Node 22+. Read on the day, with URLs in the record: each stack's docs and releas
 4. **Chain profile.** Copy [chain-profile.example.json](assets/chain-profile.example.json); fill every `<verify: …>` from the chain's official docs. The placeholders fail the check on purpose.
 5. **Application rules:** include the L1 data fee in fee estimates; do not assume `block.number` or `block.timestamp` behave like L1 (read the chain's docs); use `safe` or `finalized` for value; define behaviour when the sequencer is down. On the OP Stack, forced transactions go to `OptimismPortal` on L1 and are included when the sequencer resumes or after the 12-hour sequencing window.
 6. **Schedule** [check-chain-profile.mjs](scripts/check-chain-profile.mjs) `--live` and alert on a non-zero exit. A run that cannot reach the chain is a failure.
-7. **Stop: decision approval.** The user signs off the record. Any launch, spend, vendor contract or bridge deposit is outside this skill.
+7. **Decision.** Give the user the record with the choice and the reason, and continue with reversible work (profile, check, adapters). Any launch, spend, vendor contract or bridge deposit is outside this skill and needs the user's explicit yes.
 
 ### Brownfield Path
 

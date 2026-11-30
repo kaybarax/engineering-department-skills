@@ -16,11 +16,20 @@ One typed config module that fails at start-up, a `.env.example` that cannot dri
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before changing config loading or secret delivery, state to the user which patterns you apply and why, with trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the config module, validator and secret store already in use.
+
+**Usually fits here:**
 
 - **Fail-fast configuration boundary:** only the config module reads `process.env` / `os.environ`.
-- **Schema as single source of truth:** types, start-up validation and the drift check come from one schema.
+- **Single source of truth (DRY):** types, start-up validation and the drift check come from one schema.
 - **Ports and adapters:** the app sees a variable or a `<NAME>_FILE`; SOPS, Vault or a cloud store sits behind that. Changing the store does not change app code. Trade-off: rotation needs a restart or an explicit reload.
+- **Least privilege:** one store per environment, readers named.
+
+**Usually wrong here:**
+
+- A store SDK in feature code (locks in the vendor); a self-run Vault for one small service (cost to operate); defaults for secrets (production starts with them).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under STOP.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +63,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Look up current stable versions of the validator (`zod`, `pydantic-settings`, or a Go loader) and of `sops` and `age`. The assets were run with zod 4.6, pydantic-settings 2, sops 3.13.0 and age 1.3.1.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. Runtime and validator already in use.
 2. Secret store. Default: SOPS + `age` on a VPS; the platform's own store on a managed platform. One store per environment.

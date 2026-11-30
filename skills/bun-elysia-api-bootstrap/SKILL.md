@@ -16,11 +16,19 @@ Creates or hardens a domain API on Bun and Elysia from tested files. To route se
 
 ## Architecture & Design Pattern Mandate
 
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- Default: **modular monolith**, one Elysia plugin per domain in `src/modules/<domain>`.
-- **Composition root**: `createApp(dependencies)` takes verifier, checks and logger, so tests call `app.handle()` without a port.
-- **Schema at the boundary**: one TypeBox schema gives validation, types and OpenAPI.
+**Usually fits here:**
+
+- **Modular monolith** (default), one Elysia plugin per domain in `src/modules/<domain>`: one deploy, clear owners.
+- **Dependency Injection** at one composition root: `createApp(dependencies)` takes verifier, checks and logger, so tests call `app.handle()` without a port.
+- **Parse at the boundary, Data Transfer Object**: one TypeBox schema gives validation, types and OpenAPI (DRY).
+- **Chain of Responsibility**: request context, errors, auth and handlers as plugins in order.
+- **Health Check, Liveness and Readiness**: one check per required dependency.
+
+**Usually wrong here:** microservices or an event bus at the start (no requirement names them); a Repository that only forwards to the ORM; a second validation library beside TypeBox on routes.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -52,6 +60,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Tested with Bun 1.3.14, Elysia 1.4.32, `@elysiajs/openapi` 1.4.17, `@sinclair/typebox` 0.34 (Elysia's peer range). Check npm before pinning; keep the peer ranges.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Topology, name, port if 3002 is taken?
 2. PostgreSQL, MongoDB or none? Redis required or optional?

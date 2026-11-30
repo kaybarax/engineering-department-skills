@@ -16,10 +16,17 @@ Local hooks for JavaScript/TypeScript repositories that catch secrets, bad commi
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Defence in depth**: hook, CI, server rule. Trade-off: every contributor must install gitleaks.
-- **Fail closed**: a missing scanner, a scan that errors, or a scan of zero commits is a failure. gitleaks exits 0 when its git call fails; the shipped files check for that.
+**Usually fits here:**
+
+- **Defence in depth**: hook, CI, server rule, because hooks can be skipped. Trade-off: every contributor must install gitleaks.
+- **Fail closed** (fail fast): a missing scanner, a scan that errors, or a scan of zero commits is a failure. gitleaks exits 0 when its git call fails; the shipped files check for that.
+- **Chain of Responsibility**: small checks in order, the first failure stops.
+
+**Usually wrong here:** a second hook manager beside an existing one; network checks such as dependency audits in a hook (they block pushes for issues with no fix).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -58,6 +65,8 @@ Check `engines.node`: current lint-staged and commitlint need a recent Node 22 o
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Protected branches (default `main master production`, edit the list in `pre-push`).
 2. Allowed commit scopes, if any.
 3. Is gitleaks acceptable for all contributors? If not, record that secrets are caught only in CI.
@@ -85,7 +94,7 @@ Dependency audits are not in the hook: they need the network and block pushes fo
    git config --get core.hooksPath; ls -la .husky .git/hooks 2>/dev/null | grep -v sample
    cat .husky/* 2>/dev/null; ls -a | grep -E 'lintstaged|commitlint|gitleaks|lefthook|pre-commit'
    ```
-   Another hook manager in use (lefthook, pre-commit)? Stop and ask; port the checks into it instead of adding Husky.
+   Another hook manager in use (lefthook, pre-commit)? Port the checks into it instead of adding Husky, and say why.
 2. Husky 8 files: remove the `. "$(dirname -- "$0")/_/husky.sh"` line, keep the team's own lines.
 3. Show the diff of each hook. **Stop for a yes** before removing or weakening any existing check.
 4. Existing findings: create a baseline only with the user's approval (`gitleaks git --report-path <file>`, then `--baseline-path`), after the real ones are rotated.

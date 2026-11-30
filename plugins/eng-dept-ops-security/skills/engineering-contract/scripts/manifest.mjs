@@ -19,15 +19,16 @@ const HELP = `Usage: node manifest.mjs <command> [options]
               or --document <path> --summary "<text>"
               or --command "<command>" --exit-code <n> --summary "<text>"   (reported, not captured)
        any command form: --needs-env A,B   names of variables it needs to run again, never values
+       rationale: --rationale "<your choice and why>" --assumptions "a;b" (or none)   the agent's own, never an approval
        approval: --approved-by <name> --approval "<the user's own words>" --decision approved|rejected
-       new stage: --title "<text>" [--depends-on a,b] [--required-by x,y]
-                  [--evidence-required command|document] [--approval-required true|false]
+       new stage: --title "<text>" [--depends-on a,b] [--required-by x,y] [--evidence-required command|document]
+                  [--rationale-required true|false] [--approval-required true|false]
        other:    --owner <who> --files a,b --skills a,b --reason "<text>"
   record service <name> [--status planned|active|retired] [--port n] [--extra-port name=n ...]
        [--path p] [--runtime r] [--owner skill] [--live /p] [--ready /p] [--metrics /p] [--env A,B] [--note t]
   record skill <skill-name> [--files a,b] [--note t] [evidence options as above]
   record decision <id> --title "<text>" [--status proposed|accepted|rejected|superseded]
-       [--adr path] [--alternatives "a;b"] [--superseded-by id]
+       [--adr path] [--alternatives "a;b"] [--superseded-by id] [--rationale "<why>" --assumptions "a;b"]
   record command <name> "<command>"
   record test-runner <package-path> <runner>
   record known-failures --run "<test command>" (--junit <report file>|--tap) --summary "<text>"
@@ -38,9 +39,11 @@ const HELP = `Usage: node manifest.mjs <command> [options]
   record field <packageManager|cloudTarget|imageRegistry> <value>
 
 Options: --file <path> (default ./engineering-manifest.json), --help
-A stage passes only when its dependencies passed, its approval is recorded if required, and the
-latest run of every recorded command exited 0 (or matched its known failures). Approval words must name what
+A stage passes only when its dependencies passed, its approval is recorded if required, its rationale (or an
+approval) is recorded if that is required, and the latest run of every recorded command exited 0 (or matched its known failures). Approval words must name what
 was approved: the stage id, its title or the document, and --decision says yes or no: words alone never approve.
+A rationale never replaces a required approval. Stages named release, deploy, deployment, publish,
+cutover, production or go-live always require one.
 --run executes the command in the manifest's folder with bash -o pipefail. Commands that hide a failure (";", "&",
 "|| <other command>") are refused: join checks with "&&" or put them in a script.
 Exit codes: 0 ok, 1 invalid or gate not met, 2 wrong usage, 3 file, lock or I/O problem.`;
@@ -217,6 +220,7 @@ function ownProblems(stage, m) {
   const p = [];
   if (stage.approval?.decision === 'rejected') p.push(`it was rejected by ${stage.approval.by}; change it, ask again and record the new answer`);
   else if (stage.approvalRequired && !stage.approval) p.push('approval is required and not recorded');
+  else if (stage.rationaleRequired && !stage.rationale && !stage.approval) p.push('a rationale is required and not recorded: state the choice, why, and what you assume with --rationale and --assumptions');
   const kinds = new Set(stage.evidence.map((e) => e.kind));
   if (!kinds.has(stage.evidenceRequired)) p.push(`needs at least one ${stage.evidenceRequired} evidence entry`);
   const latest = new Map();
@@ -296,6 +300,7 @@ function inspect(m, dir) {
       const why = e.kind !== 'command' ? null : hidesFailure(e.command) ?? (e.source === 'captured' && e.shell === undefined && /\|(?!\|)/.test(bare(e.command).replaceAll('||', '')) ? `${MASK}: it was run without pipefail` : null);
       if (why) warnings.push(`stage "${s.id}": "${e.command}" ${why}; run it again`);
     }
+    if (s.rationale?.assumptions.length && !s.approval) warnings.push(`stage "${s.id}" rests on assumptions the user has not confirmed: ${s.rationale.assumptions.join('; ')}`);
     if (s.status === 'blocked' && !s.reason) errors.push(`stage "${s.id}" is blocked without a reason`);
     warnings.push(...changedDocuments(s, dir));
   }
@@ -318,7 +323,7 @@ function changedDocuments(stage, dir) {
     let buf = null;
     try { buf = fs.readFileSync(path.join(dir, e.path)); } catch { /* reported below */ }
     if (buf === null) out.push(`stage "${stage.id}": ${e.path} is missing`);
-    else if (sha(buf) !== e.sha256 && contentSha(buf) !== e.contentSha256) out.push(`stage "${stage.id}": ${e.path} changed since it was recorded${stage.approvalRequired ? '; get approval again and record it' : ''}`);
+    else if (sha(buf) !== e.sha256 && contentSha(buf) !== e.contentSha256) out.push(`stage "${stage.id}": ${e.path} changed since it was recorded${stage.approvalRequired ? '; get approval again and record it' : stage.rationaleRequired ? '; record it again with its rationale' : ''}`);
   }
   return out;
 }
@@ -481,24 +486,28 @@ function judge(ev, m) {
 }
 
 // --- commands
-const stageOf = (id, title, dependsOn, approvalRequired, evidenceRequired, skills) =>
-  ({ id, title, status: 'pending', dependsOn, approvalRequired, evidenceRequired, evidence: [], skills });
+/** needs: 'rationale' for design choices the agent makes and states, 'approval' for what only a person may allow, or null. */
+const stageOf = (id, title, dependsOn, needs, evidenceRequired, skills) =>
+  ({ id, title, status: 'pending', dependsOn, approvalRequired: needs === 'approval', ...(needs === 'rationale' ? { rationaleRequired: true } : {}), evidenceRequired, evidence: [], skills });
+/** Design stages: older manifests required approval here, which may be exchanged for a rationale. */
+const DESIGN = new Set(['requirements', 'architecture', 'adoption-plan']);
+const RELEASE = /(^|-)(release|deploy|deployment|publish|cutover|production|go-live)(-|$)/;
 const STAGES = {
   greenfield: () => [
-    stageOf('requirements', 'Specification agreed', [], true, 'document', ['requirements-intake-and-spec']),
-    stageOf('architecture', 'Architecture agreed', ['requirements'], true, 'document', ['software-engineering-architecture-patterns']),
-    stageOf('plan', 'Plan covers every requirement', ['architecture'], false, 'document', ['implementation-planning']),
-    stageOf('walking-slice', 'One user action works end to end with tests and CI', ['plan'], false, 'command', []),
-    stageOf('breadth', 'All planned capabilities pass', ['walking-slice'], false, 'command', []),
-    stageOf('hardening', 'Security, recovery and load checks pass', ['breadth'], false, 'command', []),
-    stageOf('release', 'Released and verified', ['hardening'], true, 'command', ['completion-verification']),
+    stageOf('requirements', 'Specification complete', [], 'rationale', 'document', ['requirements-intake-and-spec']),
+    stageOf('architecture', 'Architecture decided', ['requirements'], 'rationale', 'document', ['software-engineering-architecture-patterns']),
+    stageOf('plan', 'Plan covers every requirement', ['architecture'], null, 'document', ['implementation-planning']),
+    stageOf('walking-slice', 'One user action works end to end with tests and CI', ['plan'], null, 'command', []),
+    stageOf('breadth', 'All planned capabilities pass', ['walking-slice'], null, 'command', []),
+    stageOf('hardening', 'Security, recovery and load checks pass', ['breadth'], null, 'command', []),
+    stageOf('release', 'Released and verified', ['hardening'], 'approval', 'command', ['completion-verification']),
   ],
   brownfield: () => [
-    stageOf('discovery', 'Read-only discovery report', [], false, 'document', []),
-    stageOf('baseline', 'Current build, lint and test results captured', ['discovery'], false, 'document', []),
-    stageOf('adoption-plan', 'Increments agreed', ['baseline'], true, 'document', ['implementation-planning']),
-    stageOf('increments', 'All agreed increments pass', ['adoption-plan'], false, 'command', []),
-    stageOf('final-check', 'Compared with baseline', ['increments'], false, 'command', ['completion-verification']),
+    stageOf('discovery', 'Read-only discovery report', [], null, 'document', []),
+    stageOf('baseline', 'Current build, lint and test results captured', ['discovery'], null, 'document', []),
+    stageOf('adoption-plan', 'Increments chosen', ['baseline'], 'rationale', 'document', ['implementation-planning']),
+    stageOf('increments', 'All chosen increments pass', ['adoption-plan'], null, 'command', []),
+    stageOf('final-check', 'Compared with baseline', ['increments'], null, 'command', ['completion-verification']),
   ],
 };
 
@@ -586,6 +595,31 @@ function approvalFrom(o) {
   return { by: o['approved-by'], words: o.approval, decision: o.decision, at: now() };
 }
 
+/** The agent's own choice, why, and what it assumed. Kept apart from an approval, which only the user gives. */
+function rationaleFrom(o) {
+  if (o.rationale === undefined && o.assumptions === undefined) return null;
+  if (!o.rationale?.trim() || !o.assumptions?.trim()) throw usage('--rationale and --assumptions go together (--assumptions none if there are none)');
+  const list = o.assumptions.split(';').map((x) => x.trim()).filter(Boolean);
+  return { why: o.rationale.trim(), assumptions: list.length === 1 && /^none\.?$/i.test(list[0]) ? [] : list, at: now() };
+}
+/** Gates can be added, not removed, except that a design stage may exchange the approval for a rationale. */
+function setGates(s, o) {
+  if (o['approval-required'] !== undefined) {
+    const v = bool(o['approval-required'], '--approval-required');
+    if (!v && RELEASE.test(s.id)) throw gate(`"${s.id}" is a release stage: the user's approval cannot be switched off`);
+    if (!v && s.approvalRequired) {
+      if (!DESIGN.has(s.id)) throw gate(`the approval of "${s.id}" cannot be switched off; only design stages (${[...DESIGN].join(', ')}) may use a rationale instead`);
+      s.rationaleRequired = true;
+    }
+    s.approvalRequired = v;
+  }
+  if (o['rationale-required'] !== undefined) {
+    const v = bool(o['rationale-required'], '--rationale-required');
+    if (!v && s.rationaleRequired) throw gate(`the rationale of "${s.id}" cannot be switched off`);
+    if (v) s.rationaleRequired = true;
+  }
+}
+
 async function recordStage(file, o, id) {
   const before = parseFile(file); // fail before running a long command
   requireValid(before, file);
@@ -598,11 +632,12 @@ async function recordStage(file, o, id) {
   }
   const given = approvalFrom(o);
   if (given?.decision === 'rejected' && ['passed', 'skipped'].includes(o.status)) throw gate(`a rejected stage cannot be ${o.status}`);
+  const rationale = rationaleFrom(o);
   const ev = await evidenceFrom(o, path.dirname(fs.realpathSync(file)), parseFile(file));
   return update(file, (m) => {
     let s = m.stages.find((x) => x.id === id);
     if (!s) {
-      s = { id, title: o.title, status: 'pending', dependsOn: csv(o['depends-on']) ?? [], approvalRequired: false, evidenceRequired: 'command', evidence: [] };
+      s = { id, title: o.title, status: 'pending', dependsOn: csv(o['depends-on']) ?? [], approvalRequired: RELEASE.test(id), evidenceRequired: 'command', evidence: [] };
       m.stages.push(s);
     } else if (o['depends-on'] !== undefined) s.dependsOn = csv(o['depends-on']);
     put(s, 'title', o.title);
@@ -611,7 +646,7 @@ async function recordStage(file, o, id) {
     put(s, 'skills', csv(o.skills));
     put(s, 'reason', o.reason);
     put(s, 'evidenceRequired', o['evidence-required']);
-    if (o['approval-required'] !== undefined) s.approvalRequired = bool(o['approval-required'], '--approval-required');
+    setGates(s, o);
     for (const other of csv(o['required-by']) ?? []) {
       const t = m.stages.find((x) => x.id === other);
       if (!t) throw usage(`--required-by: no stage "${other}"`);
@@ -619,15 +654,23 @@ async function recordStage(file, o, id) {
       if (t.status === 'passed') { t.status = 'in-progress'; console.error(`WARN "${other}" reopened: it now depends on "${id}"`); }
     }
     if (given) s.approval = given;
+    if (rationale) s.rationale = rationale;
     const wasDoc = ev?.kind === 'document' && s.evidence.findLast?.((e) => e.kind === 'document' && e.path === ev.path);
     if (ev) {
       judge(ev, m);
       s.evidence.push(ev);
     }
     if (o.approval !== undefined && !names(o.approval, approvable(s))) throw gate(`the approval must name what was approved: "${s.id}", "${s.title}" or the document. Ask the user again, naming it, and record those words`);
-    if (wasDoc && wasDoc.sha256 !== ev.sha256 && wasDoc.contentSha256 !== ev.contentSha256 && s.approvalRequired && o.approval === undefined && s.approval) {
-      delete s.approval;
-      console.error(`WARN approval for "${id}" removed: ${ev.path} changed, ask again`);
+    if (wasDoc && wasDoc.sha256 !== ev.sha256 && wasDoc.contentSha256 !== ev.contentSha256) {
+      // A rejection stays until the user answers again.
+      if ((s.approvalRequired || s.rationaleRequired) && o.approval === undefined && s.approval && s.approval.decision !== 'rejected') {
+        delete s.approval;
+        console.error(`WARN approval for "${id}" removed: ${ev.path} changed${s.approvalRequired ? ', ask again' : ''}`);
+      }
+      if (s.rationale && !rationale) {
+        delete s.rationale;
+        console.error(`WARN rationale for "${id}" removed: ${ev.path} changed, state it again`);
+      }
     }
     if (given?.decision === 'rejected') {
       if (done(s)) { s.status = 'in-progress'; delete s.reason; }
@@ -730,6 +773,8 @@ function recordDecision(file, o, id) {
     put(d, 'status', o.status);
     put(d, 'adr', o.adr);
     put(d, 'supersededBy', o['superseded-by']);
+    const rationale = rationaleFrom(o);
+    if (rationale) d.rationale = rationale;
     if (o.alternatives !== undefined) d.alternatives = o.alternatives.split(';').map((x) => x.trim()).filter(Boolean);
     return { code: 0, text: `decision "${id}": ${d.status}` };
   });
@@ -741,12 +786,12 @@ const setKey = (obj, k, value) => Object.defineProperty(obj, k, { value, enumera
 
 const EVIDENCE = ['run', 'command', 'exit-code', 'document', 'summary', 'timeout-seconds', 'needs-env'];
 const RECORD = {
-  stage: { opts: ['status', 'title', 'depends-on', 'required-by', 'evidence-required', 'approval-required', 'approved-by', 'approval', 'decision', 'owner', 'files', 'skills', 'reason', ...EVIDENCE],
+  stage: { opts: ['status', 'title', 'depends-on', 'required-by', 'evidence-required', 'rationale-required', 'approval-required', 'rationale', 'assumptions', 'approved-by', 'approval', 'decision', 'owner', 'files', 'skills', 'reason', ...EVIDENCE],
     run: (f, o, p) => { need(p, 1, 'stage id'); return recordStage(f, o, p[0]); } },
   service: { opts: ['status', 'port', 'extra-port', 'path', 'runtime', 'owner', 'live', 'ready', 'metrics', 'env', 'note'],
     run: (f, o, p) => { need(p, 1, 'service name'); return recordService(f, o, p[0]); } },
   skill: { opts: ['files', 'note', ...EVIDENCE], run: (f, o, p) => { need(p, 1, 'skill name'); return recordSkill(f, o, p[0]); } },
-  decision: { opts: ['title', 'status', 'adr', 'alternatives', 'superseded-by'], run: (f, o, p) => { need(p, 1, 'decision id'); return recordDecision(f, o, p[0]); } },
+  decision: { opts: ['title', 'status', 'adr', 'alternatives', 'superseded-by', 'rationale', 'assumptions'], run: (f, o, p) => { need(p, 1, 'decision id'); return recordDecision(f, o, p[0]); } },
   command: { opts: [], run: (f, o, p) => { need(p, 2, 'name and command'); return simple(f, (m) => setKey(m.commands, p[0], p[1]), `command "${p[0]}" recorded`); } },
   'test-runner': { opts: [], run: (f, o, p) => { need(p, 2, 'package path and runner'); return simple(f, (m) => setKey(m.testRunner, p[0], p[1]), `test runner for "${p[0]}" recorded`); } },
   'known-failures': { opts: ['run', 'junit', 'tap', 'summary', 'timeout-seconds', 'approved-by', 'approval', 'decision', 'replace'],

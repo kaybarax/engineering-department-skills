@@ -16,10 +16,19 @@ Before paid resources exist: state the expected cost and who gets the alert. Aft
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and report which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing budget modules and alert receivers.
 
-- **One interface, provider modules**: every module takes `name`, `monthly_limit`, `emails`, `actual_thresholds`, `forecast_threshold`.
-- **Defence in layers**: estimate before apply, budget alert, anomaly or forecast alert, quota or instance caps. Quotas are the only layer that limits damage quickly.
+**Usually fits here:**
+
+- **One interface, provider modules (Strategy)**: every module takes `name`, `monthly_limit`, `emails`, `actual_thresholds`, `forecast_threshold`.
+- **Defence in depth**: estimate before apply, budget alert, anomaly or forecast alert, quota or instance caps. Quotas are the only layer that limits damage quickly.
+- **Infrastructure as code**: budgets are reviewed and versioned like the resources they watch.
+
+**Usually wrong here:**
+
+- A budget treated as a brake (it only sends mail); automatic shutdown of stateful resources (an outage or data loss to save money).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: applies, deletions, resizes and anything billable.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -60,6 +69,8 @@ OpenTofu or Terraform, `jq`. Prices change: take them from the provider's pricin
 | Others (Vercel, Railway, Cloudflare, Supabase) | look up spend limits in their own docs; some have a hard cap | say which are caps and which are alerts |
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Accounts, targets, recipients and spending have no safe default: ask.
 
 1. Monthly limit and currency. 2. At least two recipients who can act. 3. Who may shut things down, and which resources must never be stopped automatically. 4. Accounts in scope, including forgotten test projects.
 

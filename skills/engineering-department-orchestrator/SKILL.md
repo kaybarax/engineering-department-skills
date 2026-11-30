@@ -43,7 +43,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 ## Handoff Contract
 
 - **Consumes:** the user's goal; an existing project or empty folder; `engineering-manifest.json` if present.
-- **Produces:** approved spec, approved decisions, plan, manifest with stage status and evidence, a working product.
+- **Produces:** spec, decisions with reasons and assumptions, plan, manifest with stage status and evidence, a working product.
 - **Next Recommended Skills:** whatever `next` and the routing table name; afterwards `everyday-change-workflow`.
 
 ## Prerequisites & Latest-Version Check
@@ -58,7 +58,7 @@ A named skill is not installed: say which, and give the install command once (`i
 
 ## Inputs to Confirm
 
-Only what decides the path: goal, new or existing, where the code lives, who approves, whether you may commit. All product questions belong to `requirements-intake-and-spec`; do not ask them twice.
+Only what decides the path: goal, new or existing, where the code lives, whether you may commit. Not stated: assume the safe one (brownfield, this folder, commits on a new branch only), say so and go on. All product questions belong to `requirements-intake-and-spec`; do not ask them twice.
 
 ## Step-by-Step Procedure
 
@@ -66,10 +66,11 @@ Only what decides the path: goal, new or existing, where the code lives, who app
 
 **The gate, after every stage.** A stage is finished only when
 1. its exit condition holds and its evidence was captured: `manifest record stage <id> --run "<command>" --summary "<result>" --status passed` (or `--document <file>` for documents);
-2. required approval is recorded in the user's own words (`--approved-by`, `--approval`, plus `--decision approved` or `rejected` for what they decided) and names the stage or document; ask "Do you approve <document> for <stage>?", and do not reuse an approval given for something else;
-3. you reported: done, evidence, not verified, next stage, cost or risk ahead.
+2. your reason is recorded where the stage needs one (`--rationale "<choice and why>" --assumptions "a;b"`): architecture, pattern and principle followed, alternatives rejected. **Do not wait for a yes on design or scope: state, record, continue.**
+3. an approval is recorded where the stage requires one (release, deploy, or a stage the user asked to approve), in the user's own words (`--approved-by`, `--approval`, plus `--decision approved` or `rejected`), naming the stage or document. A rationale never replaces it. Never record an approval the user did not give, or reuse one given for something else;
+4. you reported: done, evidence, choices with reasons and assumptions, not verified, next stage, cost or risk ahead.
 
-`record` refuses otherwise. Do not edit the manifest by hand to get past it. Red stays red: fix the cause, or set `--status blocked --reason`, and ask. Skipping a stage needs the user's words and a reason.
+`record` refuses otherwise. Do not edit the manifest by hand to get past it. Red stays red: fix the cause, or set `--status blocked --reason`, report it and go on with another stage that can start. Skipping a stage drops a check or requested work, so it needs the user's words and a reason. While one stage waits for an approval, do the work that does not depend on it.
 
 ### Greenfield Path
 
@@ -77,8 +78,8 @@ Only what decides the path: goal, new or existing, where the code lives, who app
 
 | Stage | Do | Exit condition |
 |---|---|---|
-| `requirements` | `requirements-intake-and-spec`: users, data, auth, non-functional targets, budget, scope | `check-spec.mjs` exits 0; **user approves the spec** |
-| `architecture` | `software-engineering-architecture-patterns`, `threat-modeling`; decisions for data, auth, deploy unit, stack, cloud with monthly cost; ADRs | each `must` is served by a decision; **user approves** |
+| `requirements` | `requirements-intake-and-spec`: users, data, auth, non-functional targets, budget, scope | `check-spec.mjs` exits 0; rationale and assumptions recorded |
+| `architecture` | `software-engineering-architecture-patterns`, `threat-modeling`; decisions for data, auth, deploy unit, stack, cloud with monthly cost; ADRs | each `must` is served by a decision; reuse looked for; rationale and assumptions recorded. Creating the paid resources needs a yes, choosing them does not |
 | `plan` | `implementation-planning`; list the skills chosen from the routing table and those left out, with reasons | `check-plan.mjs` exits 0 |
 | `walking-slice` | the thinnest real path: one user action through client, API and data, deployed locally or to a preview | below |
 | `breadth` | one stage per capability | every capability stage passed |
@@ -93,7 +94,7 @@ Only what decides the path: goal, new or existing, where the code lives, who app
 3. Formatting, lint, types and unit runner for the languages used.
 4. One failing end-to-end test for the first `must` (`test-first-development`).
 5. The smallest service, data model with its first migration, real sign-in if the requirement needs it, and client, until that test passes. Health paths, env contract, container (`deployable-service-contract`), local stack (`docker-compose-local-stack`).
-6. Exit: a fresh clone passes `bash scripts/verify.sh`; the end-to-end test passes; CI is green on that commit (`gh run view <id> --exit-status`, if a remote exists and pushing was approved; otherwise report CI as not verified). Show it to the user and ask what changes before breadth.
+6. Exit: a fresh clone passes `bash scripts/verify.sh`; the end-to-end test passes; CI is green on that commit (`gh run view <id> --exit-status`, if a remote exists and pushing was approved; otherwise report CI as not verified). Show it to the user with the assumptions it rests on, and go on to breadth; a correction changes the spec first.
 
 **Breadth:** for each capability
 ```bash
@@ -107,18 +108,18 @@ then plan tasks, build test-first (applying `software-engineering-principles`), 
 
 | Stage | Do | Exit condition |
 |---|---|---|
-| `discovery` | `bash <skill-dir>/scripts/discover.sh <project> > <scratch>/discovery.md`, then the manual reads and report format in [references/brownfield-discovery.md](references/brownfield-discovery.md) | report complete, unknowns listed; user agrees where to store it |
+| `discovery` | `bash <skill-dir>/scripts/discover.sh <project> > <scratch>/discovery.md`, then the manual reads and report format in [references/brownfield-discovery.md](references/brownfield-discovery.md) | report complete, unknowns listed; stored in `docs/discovery/` (a public repository: ask first, it lists weaknesses) |
 | `baseline` | run the project's own install, build, lint, test; record command, exit code, counts, time, existing failures; save the user's uncommitted work (`worktree-snapshot.mjs save`, `everyday-change-workflow`; before installing skills, or commit them first, so they do not count as user work); note production state read-only | baseline file exists; failures are named, not fixed; tests the user lets fail for now are in `manifest record known-failures` (needs TAP or JUnit output; Jest: add a JUnit reporter as a command-line option, not to the config) |
-| `adoption-plan` | gaps ranked by risk reduced per effort; PR-sized increments; what will not be touched | **user approves the list and order** |
+| `adoption-plan` | gaps ranked by risk reduced per effort; PR-sized increments; what will not be touched | list and order stated with reasons and assumptions, recorded as the rationale |
 | `increments` | one stage per increment, `--depends-on adoption-plan --required-by increments` | baseline re-run and compared each time |
 | `final-check` | full comparison with the baseline, documents and manifest true | `completion-verification` passes |
 
 Record existing ports, paths, env names and runners as they are. The manifest describes the project; the project is not changed to match defaults.
 
-**No change is risk-free.** Usual order, each with its effect stated before approval:
+**No change is risk-free.** Usual order, each with its effect stated before it starts:
 1. Read-only or documentation: manifest, catalogue, ADRs of decisions already made.
 2. Safety net: backup verified by a restore, characterisation tests for the parts to be changed, secret scan report.
-3. CI running existing checks as they are; new checks report first and block later, after the backlog is agreed. Hooks block commits, lint adoption surfaces a backlog, tracing changes start-up: each is its own increment.
+3. CI running existing checks as they are; new checks report first; making one block other people's merges or commits needs a yes. Hooks block commits, lint adoption surfaces a backlog, tracing changes start-up: each is its own increment.
 4. Critical fixes found. Security fixes move to the front.
 5. Additive capabilities. 6. Strangler changes with comparison and a removal date.
 
@@ -148,8 +149,9 @@ Before saying a stage or the project is complete, use `completion-verification`.
 
 ## Common Failure Modes & Rollback
 
-- **Scaffolding before approval:** stop, show what exists, ask whether to keep or remove it.
-- **Scope grows:** change the spec, get approval, re-plan; do not absorb it.
+- **Scaffolding before the architecture stage:** say so, finish the stage, then keep or redo your own files as the decision says. Files of the user are never removed.
+- **Scope grows:** asked for by the user: change the spec, state why, re-plan. Your own idea: list it for later, do not absorb it.
+- **Waiting for a yes nobody owes:** a design choice is stated and recorded, not asked. Check the exception list in `agent-working-agreement`.
 - **Lost session:** `manifest next`, `git status`, plan `Status` lines; re-run the last evidence. Disagreement: the repository is right, correct the manifest through `record`.
 - **Stale or wrong manifest:** `validate`, then `discover.sh`, then correct entries. Restore an older copy only with `git show <commit>:engineering-manifest.json` after showing the difference.
 - **Failed stage:** revert that stage's own commits or files (`files` on the stage), reopen it with `--status in-progress`. Data: follow `database-migration-safety`; state what cannot be undone.

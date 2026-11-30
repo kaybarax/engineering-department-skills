@@ -13,7 +13,7 @@ Every skill in the repository, by the need that triggers it. Choose the fewest r
 | Vague goal, specification | `requirements-intake-and-spec` | RQ |
 | Choose a design, pattern, technology | `software-engineering-architecture-patterns` | AR |
 | Judge or improve code quality (SOLID, KISS, DRY, YAGNI) | `software-engineering-principles` | any |
-| Break approved work into tasks | `implementation-planning` | PL |
+| Break specified work into tasks | `implementation-planning` | PL |
 | Add or fix behaviour | `test-first-development` | WS on |
 | Something is wrong | `systematic-debugging-workflow` | any |
 | Review a change | `code-review-workflow` | WS on |

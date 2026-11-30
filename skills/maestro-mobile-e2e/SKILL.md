@@ -21,11 +21,18 @@ Test the few journeys a user cannot do without (start, sign in, main task) on a 
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Black-box flows against stable identifiers.** The app exposes `testID` or semantics identifiers and knows nothing about Maestro. Another tool can replace the flows and one script; the app does not change.
+**Usually fits here:**
+
+- **Black-box flows against stable identifiers** (low coupling). The app exposes `testID` or semantics identifiers and knows nothing about Maestro. Another tool can replace the flows and one script; the app does not change.
 - **Plug-in gate.** One `verify.d` script and one JUnit report, judged by the same `check-tests.mjs` as every other suite. CI settings do not name the flows.
-- **Static check always, device run on request.** An emulator must not be needed for every local check. Trade-off: the device run has its own workflow, and a release needs it.
+- **Fail fast, static check always, device run on request.** An emulator must not be needed for every local check. Trade-off: the device run has its own workflow, and a release needs it.
+- **Composition**: subflows for shared steps.
+
+**Usually wrong here:** a second tool beside a working Detox, Appium or Patrol suite; logic tests as flows (test pyramid); test hooks inside production code.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -64,6 +71,8 @@ What was run on which platform, build commands and the browser sign-in notes: [p
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. The journeys, from the acceptance criteria.
 2. Platforms. Device and build: which emulator or simulator is yours to use. Never take a device that somebody else started.
 3. Which API the test build calls: local or test. **Never production.**
@@ -92,7 +101,7 @@ What was run on which platform, build commands and the browser sign-in notes: [p
    git grep -cE 'testID=|Semantics\(' | head
    ```
 2. **Existing Detox, Appium or Patrol suite:** keep it. Offer only `smoke.yaml` and the gate.
-3. **Existing Maestro flows:** run them twice and record passes, failures and time. Then `node <skill>/scripts/check-flows.mjs .maestro` as a report; agree the order of fixing.
+3. **Existing Maestro flows:** run them twice and record passes, failures and time. Then `node <skill>/scripts/check-flows.mjs .maestro` as a report; state the order of fixing and the reason, and continue.
    - **No `.maestro/config.yaml`:** copy [config.yaml](assets/maestro/config.yaml); the gate fails on flows without it. Its `**` also runs flows in sub-folders, which Maestro leaves out by default: list the flows that run for the first time, and run them before you commit it. An existing `config.yaml` or `config.yml` is not overwritten: show the diff, and rename `.yml`.
    - **YAML that the reader refuses** (anchors, tags, explicit keys): write it out in full. [Accepted YAML and limits](references/flow-rules.md).
    - Copy the gate when the list is empty. Keep names and folders, except that helpers move to `.maestro/subflows/`.

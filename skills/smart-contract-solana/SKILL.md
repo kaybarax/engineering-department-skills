@@ -16,17 +16,22 @@ Build and release Solana programs on localnet, devnet and mainnet-beta, with acc
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and state the patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first SPL programs, and the reference program in [assets/workspace](assets/workspace), which shows all of these.
+
+**Usually fits here:**
 
 - **Minimal on-chain state in PDAs, off-chain indexer** on events.
 - **Checks, effects, then CPIs.** Every account has an owner, seeds, signer or `has_one` check. `UncheckedAccount` needs a written reason.
 - **Pull payments:** one payout PDA per recipient; the recipient signs.
 - **Separate roles** (admin, pauser, operator) in a config PDA, two-step admin transfer, deployer holds none.
-- **Initialization only by the upgrade authority;** otherwise anyone can front-run it and become admin.
-- **Pause stops new credits, not withdrawals.**
-- **Upgrade authority:** multisig on mainnet, or immutable after audit.
+- **Guarded initialization:** only by the upgrade authority; otherwise anyone can front-run it and become admin.
+- **Pausable:** stops new credits, not withdrawals. **Upgrade authority:** multisig on mainnet, or immutable after audit.
 
-The reference program in [assets/workspace](assets/workspace) shows all of these.
+**Usually wrong here:**
+
+- EVM habits such as one contract holding all balances in a map (accounts are the storage and the lock); single-key upgrade authority on mainnet (one theft replaces the program).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under Approval stops.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -61,6 +66,8 @@ Changed in Anchor 1.x: the TypeScript client is `@anchor-lang/core`; `anchor tes
 
 ## Inputs to Confirm
 
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
+
 1. Program names and clusters? SOL, SPL Token or Token-2022 (which extensions)?
 2. Fresh program key, or an existing program ID? Who keeps the program keypair?
 3. Squads multisig address and threshold, or immutable after audit?
@@ -94,7 +101,7 @@ Addresses (multisig, mints, oracles, other programs): copy from the owner's curr
    ```
 2. Baseline: `anchor build && cargo test` (and the TypeScript suite if present); keep counts. Compare the build hash with the deployed program.
 3. Report. Account layouts, seeds and discriminators of a live program are fixed: changing one needs a migration instruction and a test that loads an account in the old layout.
-4. Add negative tests, then one constraint per change. A 0.x to 1.x move is a separate, approved migration.
+4. Add negative tests, then one constraint per change. A 0.x to 1.x move is a separate migration: its own change, only when the request needs it, with the reason stated.
 
 ### Everyday use
 

@@ -16,13 +16,18 @@ Ships a tested reverse proxy: identity boundary, limits, timeouts, safe retries,
 
 ## Architecture & Design Pattern Mandate
 
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **API gateway** plus **strangler fig** for moving a backend. The gateway owns no domain data.
-- **Ports**: `TokenVerifier`, `RateLimiter` and `fetch` are passed to `createApp`, so each can be swapped.
-- **Two rules that must not be relaxed** (both are tested):
-  1. Identity and forwarding headers from clients are always removed; only verified values are set.
-  2. Only `GET`, `HEAD` and `OPTIONS` are ever sent twice, whether by retry or by canary fallback. A failed write is reported to the client.
+**Usually fits here:**
+
+- **Gateway** and reverse **Proxy**, plus **Strangler** for moving a backend. The gateway owns no domain data.
+- **Dependency Injection with ports**: `TokenVerifier`, `RateLimiter` and `fetch` are passed to `createApp`, so each can be swapped (**Strategy**).
+- **Timeout, Retry with backoff and jitter, Rate Limiting** at this one layer, so calls are not retried twice.
+- **Two rules that must not be relaxed** (both are tested): 1. Identity and forwarding headers from clients are always removed; only verified values are set. 2. Only `GET`, `HEAD` and `OPTIONS` are ever sent twice, whether by retry or by canary fallback. A failed write is reported to the client.
+
+**Usually wrong here:** domain rules or tables in the gateway (it becomes a distributed monolith); a gateway for one client and one backend; replacing the backends' own token check (defence in depth).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +59,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Tested with Bun 1.3.14, Elysia 1.4.32, `@elysiajs/cors` 1.4.3, `jose` 6.2.18. Check npm before pinning.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Backends and prefixes?
 2. Paths reachable without a token? (Default: only login, callback, refresh and logout.)

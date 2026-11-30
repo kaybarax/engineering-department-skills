@@ -20,12 +20,19 @@ Subscriptions, one-time payments, entitlements, refunds, disputes and an auditab
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State which patterns you apply and why before writing files.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Ports and adapters with an anti-corruption layer:** provider objects never leave the adapter.
-- **Inbox:** verify, store, acknowledge; a worker does the rest. Cost: entitlements follow a second or two later.
+**Usually fits here:**
+
+- **Hexagonal with an Anti-Corruption Layer:** provider objects never leave the adapter.
+- **Inbox** (deduplicated **Competing Consumers**): verify, store, acknowledge; a worker does the rest. Cost: entitlements follow a second or two later.
 - **State sync, not event replay:** an event only says which object to read. The worker locks the **customer** the object belongs to, fetches the object's current state and writes it. Per object is not enough: invoice and subscription events change the same entitlements. Providers do not guarantee order, and Stripe's `created` has one-second resolution and must not be used for ordering ([docs](https://docs.stripe.com/webhooks)).
-- **Double-entry, append-only ledger** enforced by the database, not by the service.
+- **Double-entry, append-only ledger** enforced by the database, not by the service (illegal states unrepresentable).
+- **Idempotency Key** on every mutating call, **Transactional Outbox**, **State** for subscription status, **Dead-Letter Queue** for poison events.
+
+**Usually wrong here:** rebuilding state by **Event Sourcing** from provider webhooks (unordered, incomplete); access granted on the success URL; a **Saga** where one transaction covers it; floating-point money.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -67,6 +74,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Lemon Squeezy retries only three times, so reconciliation is required there.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
 
 1. Provider, and whether a merchant of record should carry tax.
 2. Seat, tier, usage, one-time or mixed; who pays: user or tenant.

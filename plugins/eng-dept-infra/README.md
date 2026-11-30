@@ -43,7 +43,7 @@ copilot plugin install eng-dept-infra@engineering-department
 
 | Skill | Description |
 |---|---|
-| `agent-working-agreement` | Use when starting any engineering task as an agent: rules on evidence, looking things up, approval before risky actions, test integrity and rollback. |
+| `agent-working-agreement` | Use when starting any engineering task as an agent: rules on evidence, looking things up, stated choices and assumptions, approval before risky actions, test integrity and rollback. |
 | `engineering-contract` | Use when choosing or checking a port, health path, env variable, auth claim, error shape, CI gate or shared file, or when reading or updating engineering-manifest.json. |
 | `software-engineering-principles` | Use when writing, refactoring or reviewing code and judging its quality: SOLID, KISS, DRY, YAGNI, coupling, complexity, staff-level trade-offs, reliability, code smells and which principle wins in a conflict. |
 | `software-engineering-architecture-patterns` | Use when choosing or judging an architecture, design pattern, boundary, integration or technology: sizes the decision, compares alternatives, tests it against later change and records an ADR when it matters. |

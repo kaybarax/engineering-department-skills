@@ -16,9 +16,13 @@ One recorded version per tool, used by developers, CI and images. Fixes "works o
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the pin files and version manager already in use.
 
-- **Single source of truth with a drift check**. Trade-off: exact pins need regular updates.
+**Usually fits here:** **Single source of truth (DRY) with a drift check**; trade-off: exact pins need regular updates.
+
+**Usually wrong here:** A second literal version in CI or an image (drifts); pin and upgrade in one change (a failure has two causes).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: changing what production runs and removing files.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -56,6 +60,8 @@ npm view pnpm dist-tags --json; curl -s https://endoflife.date/api/python.json |
 Pick a supported LTS that every dependency's `engines` accepts. Corepack is not bundled from Node 25 on.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. What does production run today? 2. Version manager in use (nvm, fnm, mise, asdf, Volta)? Keep it. 3. Upgrade now, or only pin?
 

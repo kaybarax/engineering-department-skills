@@ -16,11 +16,19 @@ Ordered `migrate-mongo` migrations, indexes, validators and seed profiles (`mini
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Layered data lifecycle:** migrations (schema) and seeds (fixtures) are separate and never call each other.
-- **Command:** each migration exports `up` and `down`. **Strategy:** seed profiles. **Expand and contract** for live changes.
-- Trade-off: `migrate-mongo` does not wrap a migration in a transaction, so each `up` must be safe to rerun.
+**Usually fits here:**
+
+- **Layered data lifecycle** (separation of concerns): migrations (schema) and seeds (fixtures) are separate and never call each other.
+- **Command:** each migration exports `up` and `down`.
+- **Strategy:** seed profiles.
+- **Expand and contract** for live changes.
+- **Idempotency**: `migrate-mongo` does not wrap a migration in a transaction, so each `up` must be safe to rerun (trade-off).
+
+**Usually wrong here:** schema changes at startup (`autoIndex`, `syncIndexes` can drop indexes); trusting `down` to bring data back (only a backup does); editing an applied migration.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -52,6 +60,8 @@ Standalone (default): `db/` in the service repository. Monorepo: `packages/db/`,
 `npm view migrate-mongo version peerDependencies` and `npm view mongodb version`; pin both. Checked with migrate-mongo 14.0.7, mongodb 7.9.1, MongoDB 8.3 (`mongo:8`).
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
 
 1. Replica set or standalone? Transactions need a replica set. DocumentDB or other compatible service? Check its supported commands.
 2. Collections, unique keys, TTL indexes and the queries they serve.
@@ -87,7 +97,7 @@ Standalone (default): `db/` in the service repository. Monorepo: `packages/db/`,
    ```
 2. Report unmanaged indexes, Mongoose `autoIndex` or `syncIndexes` (which can drop indexes) and other migration tools.
 3. Write a baseline migration that recreates the current state with the same names and options; `createIndex` is then a no-op. Run it against a restored copy first and compare the discovery output before and after.
-4. Keep an existing tool unless a switch is approved.
+4. Keep an existing tool unless a requirement forces a switch; state it.
 
 ### Everyday change
 

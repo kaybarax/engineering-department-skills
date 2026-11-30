@@ -16,9 +16,20 @@ Create or modernize an Angular single-page application that calls the API gatewa
 **It needs a gateway with the login module** of `identity-provider-auth-contract` (cookies, `/api/v1/auth/*`), for example `elysia-api-gateway-bootstrap`. An API that only reads `Authorization: Bearer` cannot serve this app: put such a gateway in front of it first.
 
 ## Architecture & Design Pattern Mandate
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why:
-- **Feature-sliced standalone components**: `core/` (infrastructure), `features/<domain>/` (lazy routes), `shared/` (presentational). Trade-off: cross-feature reuse must go through `shared/` or a facade.
-- **Dependency injection** for configuration and adapters, **chain of responsibility** for HTTP, **facade with signals** for feature state, **container/presentational** components.
+
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
+
+- **Feature-based standalone components**: `core/` (infrastructure), `features/<domain>/` (lazy routes), `shared/` (presentational). Trade-off: cross-feature reuse must go through `shared/` or a facade.
+- **Dependency Injection** for configuration and adapters.
+- **Chain of Responsibility** for HTTP interceptors.
+- **Facade** with signals for feature state (**Observer** built in); **Container and Presentational** components.
+- **Strangler** for moving off `NgModule`s in an existing app.
+
+**Usually wrong here:** a global store for server data or local state (YAGNI); **micro-frontends** for one team; tokens in script (the login module holds the session).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -37,7 +48,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Topology & Execution Mode
 - **Standalone** (default) or **monorepo** (`apps/web-angular`).
-- **Greenfield** scaffolds; **Brownfield** adds standalone features beside `NgModule`s and migrates in approved steps.
+- **Greenfield** scaffolds; **Brownfield** adds standalone features beside `NgModule`s and migrates in small steps, each with its reason.
 
 ## Handoff Contract
 - **Consumes**: `design-tokens-pipeline` CSS (`variables.css`, optional `tailwind-theme.css`), gateway origin and OpenAPI document, cookie session from `identity-provider-auth-contract`.
@@ -54,6 +65,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
 - On another version, check these points again with `ng <command> --help`.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Topology, package manager, project name in `angular.json`.
 2. Single-page app on NGINX (default) or server rendering on Node.js. The container files here are for the first.
 3. Styling: tokens with SCSS, Tailwind CSS, or Angular Material themed from tokens.
@@ -83,7 +97,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    ```
 2. **Baseline**: run existing lint, test and build; keep counts. Note which runner is configured: if it is Karma, keep it.
 3. **Increment**: new features standalone; import token CSS additively; bridge old services through injection tokens.
-4. **Ask first**, one at a time and each on its own commit: `ng update <package>` one major at a time, official migrations (`ng generate @angular/core:standalone`, control flow, signals), Karma to Vitest, zone.js to zoneless. Re-run the baseline after each. An upgrade to 22 changes the change-detection default, so check components that relied on the old one.
+4. One at a time, each on its own commit with its reason: `ng update <package>` one major at a time, official migrations (`ng generate @angular/core:standalone`, control flow, signals), Karma to Vitest, zone.js to zoneless. Re-run the baseline after each. An upgrade to 22 changes the change-detection default, so check components that relied on the old one.
 5. **Every day**: a new private route gets the guard and a page entry in the accessibility list; new HTTP calls go through `HttpClient`, never raw `fetch`.
 
 ## Owned Files & Environment Contract

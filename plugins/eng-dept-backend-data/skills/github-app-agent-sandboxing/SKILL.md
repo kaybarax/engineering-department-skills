@@ -16,11 +16,18 @@ Give an agent a narrow GitHub identity, and a place to run where a successful pr
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State which patterns you apply and why before writing files.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
 
 - **Least privilege identity:** a GitHub App with short-lived, per-repository tokens, instead of a personal token. Cost: a one-time setup by a person.
-- **Sidecar proxy:** the model key lives in a proxy beside the sandbox. The agent has no internet, host, metadata or DNS route, and cannot read the key. The proxy enforces cost, passes only allowlisted fields, beta values and headers, and refuses provider-side fetch tools. Cost: no package downloads during a run.
+- **Sidecar, Proxy:** the model key lives in a proxy beside the sandbox. The agent has no internet, host, metadata or DNS route, and cannot read the key. The proxy enforces cost, passes only allowlisted fields, beta values and headers, and refuses provider-side fetch tools. Cost: no package downloads during a run.
 - **Adapter:** the agent is `agent-entrypoint.sh` in the image; the proxy's upstream, path and header are settings.
+- **Bulkhead, Rate Limiting**: limits per run; **fail closed** on unknown fields.
+
+**Usually wrong here:** a personal access token; the Docker socket or a home directory mounted (the sandbox is then gone); denylists for fields or hosts (they miss new ones).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -55,6 +62,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 - Environment secrets and required reviewers on private repositories depend on the GitHub plan. Check before relying on them.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Owner account and the exact repositories.
 2. Model provider, allowed models, limits per run.

@@ -16,11 +16,19 @@ Container Apps from an image that is already built. Static Web Apps is covered i
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing Bicep or Terraform, the shared release gate and registry.
 
-- **Promote by digest**: The workflow takes a commit and an image digest. It checks that CI passed for the commit, that `<repository>:sha-<commit>` in the registry has that digest (the tag `deployable-service-contract` writes), and copies the same bytes to the cloud registry. It never builds.
-- **Federated managed identity**: no client secret.
+**Usually fits here:**
+
+- **Immutable artefact, promoted by digest:** the workflow takes a commit and an image digest. It checks that CI passed for the commit, that `<repository>:sha-<commit>` in the registry has that digest (the tag `deployable-service-contract` writes), and copies the same bytes to the cloud registry. It never builds.
+- **Federated managed identity (least privilege)**: no client secret.
 - **Blue/green by revision**: the new revision has 0% until its label URL answers, then 100%. Trade-off: multiple-revision mode keeps old replicas billable if they have minimum replicas; deactivate old revisions after a release.
+
+**Usually wrong here:**
+
+- A `latest` traffic rule (sends users to an untested revision); client secrets or ACR admin user (long-lived); AKS for one service (cost to run).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: account, project or paid resource creation, applies, deploys, traffic moves and rollbacks.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +62,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Action SHAs and CLI versions in the asset were looked up on 2026-11-29. Re-check before use: `git ls-remote --tags https://github.com/<owner>/<action>` (use the `^{}` commit of an annotated tag) and `npm view <package> version`. Checked: Microsoft Learn pages on Container Apps blue-green deployment and federated credentials. `az` was not run for this skill; check with `az containerapp update --help`.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Accounts, targets, recipients and spending have no safe default: ask.
 
 1. Subscription, resource group, region, app and registry names; separate groups for preview and production.
 2. External or internal ingress.

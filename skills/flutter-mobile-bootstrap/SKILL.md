@@ -14,8 +14,19 @@ metadata:
 Create or improve a Flutter app for iOS and Android that uses the same gateway contracts and design tokens as the rest of the product.
 
 ## Architecture & Design Pattern Mandate
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why:
-- **Feature-first with layered dependencies**: `features/<domain>/{data,domain,presentation}`, `core/` for infrastructure; domain models know nothing of transport. **Repository**, **dependency injection** (Riverpod or the existing choice), **interceptor**, sealed UI states. Trade-off: more files for tiny features; a small feature may skip the domain layer.
+
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
+
+- **Feature-based with layered dependencies**: `features/<domain>/{data,domain,presentation}`, `core/` for infrastructure; domain models know nothing of transport. Trade-off: more files for tiny features; a small feature may skip the domain layer.
+- **Repository**: network and local storage both exist, so storage really varies.
+- **Dependency Injection** (Riverpod or the existing choice); **MVVM** / **State** with sealed UI states (illegal states unrepresentable).
+- **Chain of Responsibility**: the auth interceptor on the gateway's client only; **Adapter** for token storage.
+
+**Usually wrong here:** a second state-management library beside the existing one; clean architecture layers for a screen without rules; a Singleton `Dio` shared with other hosts (leaks the token).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -45,6 +56,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
 - `flutter pub add <package>` picks compatible versions; check with `flutter pub outdated`. The Dart files here were analyzed and tested on 2026-11-29 with Flutter 3.44.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
+
 1. State management, routing, REST or GraphQL: existing choice first.
 2. App name, bundle identifier, application id. **Permanent once published: get a yes.**
 3. Flavors (`development`, `staging`, `production`) and the API origin of each.
@@ -72,7 +86,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    grep -rnE "Color\(0x|Colors\." lib | wc -l; grep -rnE "SharedPreferences.*[tT]oken|textScaler|badCertificateCallback" lib | head
    ```
 2. **Baseline**: `flutter analyze`, `flutter test`, one build per flavor; keep counts.
-3. **Increment**: token theme extension beside the current theme, then screens one by one. Move tokens from shared preferences to secure storage with a one-time migration that keeps users signed in. Introducing flavors changes every build command and CI job: show the list and **ask first**.
+3. **Increment**: token theme extension beside the current theme, then screens one by one. Move tokens from shared preferences to secure storage with a one-time migration that keeps users signed in. Introducing flavors changes every build command and CI job: show the list and the reason, and update them in the same change.
 4. `badCertificateCallback` that returns true is a security finding: report it at once.
 5. **Every day**: new screen = widget test plus an entry in the accessibility test; new plugin = `flutter build` on both platforms.
 

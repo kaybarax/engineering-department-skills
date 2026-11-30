@@ -15,6 +15,9 @@ manifest() { node "<skill-dir>/scripts/manifest.mjs" "$@"; }
 | A service exists or changes | `manifest record service api --status active --port 3001 --live /health/live --ready /health/ready --env DATABASE_URL` |
 | A skill finishes | `manifest record skill <name> --files a,b --run "bash scripts/verify.sh" --summary "<result in one line>"` |
 | A stage is done | `manifest record stage walking-slice --run "bash scripts/verify.sh" --summary "<result>" --status passed` |
+| A design stage is done: your choice, why, what you assume | `manifest record stage requirements --document docs/spec.md --summary "<one line>" --rationale "<choice and why>" --assumptions "<a>;<b>" --status passed` |
+| A decision was made | `manifest record decision <id> --title "<text>" --alternatives "a;b" --rationale "<why>" --assumptions "<a>;<b>" --status accepted` |
+| An older manifest still asks approval for a design stage and the user did not ask to approve it | the stage command above with `--approval-required false` |
 | The user approved a document | `manifest record stage requirements --document docs/spec.md --summary "<one line>" --approved-by <name> --approval "<their words, naming the stage or document>" --decision approved --status passed` |
 | The user said no, or withdrew an approval | `manifest record stage requirements --approved-by <name> --approval "<their words, naming it>" --decision rejected` |
 | Tests already fail and the user agrees to go on | `manifest record known-failures --run "npm test" --tap --summary "<result>" --approved-by <name> --approval "<their words, saying known failures>" --decision approved` |
@@ -26,12 +29,15 @@ Rules the tool enforces:
 - Commands that cannot fail (`true`, `echo`, `|| true`, `--version`) and values that look like secrets are refused.
 - `--run` uses `bash -o pipefail`, so `npm test | tail -5` fails when the tests fail; without bash nothing is recorded. `;`, line breaks, `&`, `|| <another command>` and an inner `sh -c` with a pipe are refused, because they can hide a failure: join checks with `&&` or put them in a script.
 - Recorded commands that could hide a failure (older evidence) are listed by `validate`; run them again.
+- **Rationale** (`--rationale` with `--assumptions`, `none` if none) is the agent's own reason. It passes `requirements`, `architecture`, `adoption-plan` and any stage with `--rationale-required true`; a recorded approval passes them too. It holds no name and never counts as an approval. `validate` lists assumptions the user has not confirmed.
+- **Approval** stays mandatory for stages named release, deploy, deployment, publish, cutover, production or go-live, and for any stage with `--approval-required true`. It cannot be switched off, except on the three design stages above, where the rationale takes its place.
+- If a document changes, its rationale is removed: state it again with the new version. A rejection stays until the user answers again.
 - Skipping a stage needs a reason and the user's words.
 - An approval must name the stage id, its title or the document. "Yes" or an approval of something else is refused: ask again, naming it. Never complete the user's words yourself.
 - `--decision approved|rejected` is what the user decided; the words alone approve nothing. Unclear answer: ask, do not choose. Words that read like a refusal cannot be recorded as approved. A rejection reopens a passed stage and blocks it until a new approval. An approval from before `--decision` existed warns and passes no stage: ask again.
 - `breadth` and `increments` pass only with at least one passed stage of their own, and when no task of the recorded plan is open. `next` lists the open tasks and the command to re-run.
 - `--needs-env A,B` records the names of variables a command needs to run again. Values never go in the manifest.
-- If an approved document changes, `validate` warns; recording the new version removes the approval.
+- If an approved document changes, `validate` warns; recording the new version removes the approval and the rationale.
 - Changing only `- Status:` lines of a plan is not a change of the document.
 - Writes are locked and atomic. An invalid result is never written.
 

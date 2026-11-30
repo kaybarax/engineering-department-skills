@@ -43,14 +43,14 @@ copilot plugin install eng-dept-core@engineering-department
 
 | Skill | Description |
 |---|---|
-| `agent-working-agreement` | Use when starting any engineering task as an agent: rules on evidence, looking things up, approval before risky actions, test integrity and rollback. |
+| `agent-working-agreement` | Use when starting any engineering task as an agent: rules on evidence, looking things up, stated choices and assumptions, approval before risky actions, test integrity and rollback. |
 | `engineering-contract` | Use when choosing or checking a port, health path, env variable, auth claim, error shape, CI gate or shared file, or when reading or updating engineering-manifest.json. |
 | `software-engineering-principles` | Use when writing, refactoring or reviewing code and judging its quality: SOLID, KISS, DRY, YAGNI, coupling, complexity, staff-level trade-offs, reliability, code smells and which principle wins in a conflict. |
 | `software-engineering-architecture-patterns` | Use when choosing or judging an architecture, design pattern, boundary, integration or technology: sizes the decision, compares alternatives, tests it against later change and records an ADR when it matters. |
 | `code-review-workflow` | Use when asked to review a diff, branch or pull request, before merging, or when responding to review comments: checks requirements, correctness, security, tests and contract, and reports findings with evidence. |
 | `completion-verification` | Use when about to say done, fixed, passing or ready, before committing, opening a pull request or handing over: runs the checks fresh, looks for weakened tests and reports only what evidence supports. |
-| `requirements-intake-and-spec` | Use when an idea or feature is vague, or someone says 'build me', 'I want an app', 'gather requirements' or 'write a spec': asks the missing questions and produces a testable, approved specification before design. |
-| `implementation-planning` | Use when a spec or multi-step change is approved and needs a plan, task breakdown, estimate of order or 'what do we do first': produces small ordered tasks with files, tests, verification and undo. |
+| `requirements-intake-and-spec` | Use when an idea or feature is vague, or someone says 'build me', 'I want an app', 'gather requirements' or 'write a spec': asks the blocking questions, states assumptions for the rest and writes a testable specification before design. |
+| `implementation-planning` | Use when a spec or multi-step change is ready and needs a plan, task breakdown, estimate of order or 'what do we do first': produces small ordered tasks with files, tests, verification and undo. |
 | `test-first-development` | Use when adding or changing behaviour, fixing a bug, or someone says TDD, 'write tests' or 'test first': write a failing test, see it fail for the right reason, make it pass with the least code, then tidy. |
 | `everyday-change-workflow` | Use when changing an existing project: add a feature, fix, refactor, upgrade a dependency, change config or CI, or 'just make this small change'. Sizes the work and picks only the needed steps and skills. |
 | `engineering-department-orchestrator` | Use when starting a whole new project or product, taking over or modernizing an existing codebase, or unsure which engineering skill applies: runs gated stages from requirements to release and routes to the right skills. |

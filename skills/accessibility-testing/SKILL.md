@@ -14,9 +14,19 @@ metadata:
 Add automated accessibility gates to a web or mobile app, and run the manual checks that tools cannot do. Automated checks find only part of the problems: passing them is not "accessible" or "compliant", and this skill never claims so.
 
 ## Architecture & Design Pattern Mandate
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and state your choices:
+
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
+
 - **Test pyramid**: token contrast → component → page → device. Each layer catches what the one below cannot. Trade-off: page tests need a running app.
 - **Plug-in gate**: attaches through `scripts/verify.d/`, so CI needs no change.
+- **Headless UI**, native element first: reuse accessible primitives, and fix the shared component (DRY).
+- **Reuse before writing**: an existing rule engine (axe), not home-made checks.
+
+**Usually wrong here:** overlay widgets (they fix nothing); automated checks as proof of compliance; per-page fixes for a shared component's defect.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -46,6 +56,9 @@ Runs in any repository with a user interface. **Greenfield**: all gates from the
 - Legal requirements differ by market. EN 301 549 V4.1.1 (September 2026) uses WCAG 2.2 AA; whether it is already cited as the harmonised standard was not confirmed. Ask the user's legal owner; do not give legal advice.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Level (default WCAG 2.2 AA), markets, deadline.
 2. Pages and states to cover: every template, open menu, dialog, error, empty and signed-in state.
 3. Devices and assistive technology available for manual checks, and who does them.

@@ -16,11 +16,18 @@ Own `.github/workflows/ci.yml`: the one workflow that installs tools and runs `s
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Single gate, plug-in checks.** CI, hooks and people run the same script. Adding a check means adding `scripts/verify.d/NN-name.sh`; `ci.yml` does not change. Trade-off: one job runs everything, so split only when measured time demands it.
+**Usually fits here:**
+
+- **Single gate, Plug-in checks** (open/closed). CI, hooks and people run the same script. Adding a check means adding `scripts/verify.d/NN-name.sh`; `ci.yml` does not change. Trade-off: one job runs everything, so split only when measured time demands it.
 - **Least privilege.** Read-only token by default, write scopes on the one job that needs them, OIDC instead of stored cloud keys.
-- **Verify once, promote.** Build, deploy and release workflows call `release-gate.yml` (`deployable-service-contract`), which requires this workflow green for the exact commit. They never repeat lint or tests. CI file and check name are set once, in `.github/release-gate.json`.
+- **Immutable infrastructure: verify once, promote.** Build, deploy and release workflows call `release-gate.yml` (`deployable-service-contract`), which requires this workflow green for the exact commit. They never repeat lint or tests. CI file and check name are set once, in `.github/release-gate.json`.
+- **Fail closed**: the gate job has no `if`, `needs` or path filter.
+
+**Usually wrong here:** a pipeline per check or per folder (required checks stop reporting); repeated lint and tests in deploy workflows (DRY); split jobs or caches before time is measured.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +61,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 - Look up each action's release and its commit: `git ls-remote https://github.com/<owner>/<repo> 'refs/tags/<tag>' 'refs/tags/<tag>^{}'`. If a `^{}` line appears, use that SHA; the other one is the tag object. Never write a SHA from memory. Asset pins were looked up on 2026-11-29.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Default branch name (asset assumes `main`) and existing required checks.
 2. Package manager. The asset handles pnpm, npm, Bun, uv and Go; add a pinned setup step for anything else.

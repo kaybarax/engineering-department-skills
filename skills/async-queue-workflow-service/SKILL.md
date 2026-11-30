@@ -22,10 +22,20 @@ Durable background work outside the request path. Choose one engine:
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Producer-consumer** with typed contracts validated at both ends; **idempotent consumer**; **dead-letter queue**; **transactional outbox** when a database write and a job must not diverge; **saga** in Temporal.
-- Trade-off: every engine here delivers at least once. Handlers must tolerate a repeat.
+**Usually fits here:**
+
+- **Competing Consumers** (producer-consumer) with typed contracts validated at both ends.
+- **Idempotency Key** and idempotent consumer. Trade-off: every engine here delivers at least once. Handlers must tolerate a repeat.
+- **Dead-Letter Queue, Checkpoint** for poison and long jobs.
+- **Transactional Outbox** when a database write and a job must not diverge.
+- **Saga, with compensation** (orchestration) in Temporal for multi-step work.
+- **Retry with backoff and jitter** at one layer, **Backpressure** by explicit concurrency.
+
+**Usually wrong here:** a queue when the caller needs the result now; Temporal for a one-step job (a server to run for nothing); retries in the SDK and in the queue at once.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -57,6 +67,8 @@ Standalone (default): a worker entrypoint on port 3012, sharing contracts with p
 Pin the engine you chose; check its changelog for breaking changes. Checked with bullmq 6.7.10 and ioredis 6.1.0 on Redis 8.12, pg-boss 12.40.0 on PostgreSQL 17 (needs Node 22.12+), Temporal SDK 1.27.0 on dev server 1.32.2, zod 4.6.7.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
 
 1. Engine, throughput, longest job, acceptable delay.
 2. For each job: what happens if it runs twice, what is retryable, provider rate limits.
@@ -90,7 +102,7 @@ Pin the engine you chose; check its changelog for breaking changes. Checked with
    redis-cli -u "${QUEUE_REDIS_URL:-$REDIS_URL}" INFO persistence | grep aof_enabled
    ```
 2. Report: work lost on deploy, cache and queue on one evicting Redis, handlers that are not idempotent, retries without limit.
-3. Move one low-risk job type first. Keep an existing engine unless a change is approved. To change engine, stop new work on the old one and let it drain; do not copy jobs.
+3. Move one low-risk job type first. Keep an existing engine unless a requirement forces a change; state it. To change engine, stop new work on the old one and let it drain; do not copy jobs.
 
 ### Everyday operation
 

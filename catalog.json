@@ -73,7 +73,7 @@
     {
       "name": "agent-working-agreement",
       "department": "engineering-foundations",
-      "description": "Use when starting any engineering task as an agent: rules on evidence, looking things up, approval before risky actions, test integrity and rollback.",
+      "description": "Use when starting any engineering task as an agent: rules on evidence, looking things up, stated choices and assumptions, approval before risky actions, test integrity and rollback.",
       "path": "skills/agent-working-agreement/SKILL.md",
       "kind": "standard",
       "requires": [],
@@ -281,7 +281,7 @@
     {
       "name": "implementation-planning",
       "department": "engineering-process",
-      "description": "Use when a spec or multi-step change is approved and needs a plan, task breakdown, estimate of order or 'what do we do first': produces small ordered tasks with files, tests, verification and undo.",
+      "description": "Use when a spec or multi-step change is ready and needs a plan, task breakdown, estimate of order or 'what do we do first': produces small ordered tasks with files, tests, verification and undo.",
       "path": "skills/implementation-planning/SKILL.md",
       "kind": "process",
       "requires": [
@@ -329,7 +329,7 @@
     {
       "name": "requirements-intake-and-spec",
       "department": "engineering-process",
-      "description": "Use when an idea or feature is vague, or someone says 'build me', 'I want an app', 'gather requirements' or 'write a spec': asks the missing questions and produces a testable, approved specification before design.",
+      "description": "Use when an idea or feature is vague, or someone says 'build me', 'I want an app', 'gather requirements' or 'write a spec': asks the blocking questions, states assumptions for the rest and writes a testable specification before design.",
       "path": "skills/requirements-intake-and-spec/SKILL.md",
       "kind": "process",
       "requires": [

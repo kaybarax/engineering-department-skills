@@ -18,11 +18,20 @@ metadata:
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing files, tell the user which patterns you apply and why, including trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing metrics, alerting and chain-read code.
 
-- **Snapshot pipeline:** one finalized block per snapshot; pure scoring; storage and alerting as adapters.
+**Usually fits here:**
+
+- **Snapshot pipeline (pipes and filters):** one finalized block per snapshot; pure scoring; storage and alerting as adapters.
 - **Specification rules:** each rule is independent and testable.
 - **Fail-unknown:** missing, partial or old data is `UNKNOWN`, never `HEALTHY`.
+- **Least privilege:** read-only, no key.
+
+**Usually wrong here:**
+
+- Event-by-event running totals (one missed log makes the grade wrong without notice); automatic enforcement from the first day (false positives stop the product).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: anything automatic that pauses or changes a product.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -58,6 +67,8 @@ Node 22+, `viem` (pin the current version). Take addresses from the protocol rep
 - Read on mainnet on the recorded date: `DEALLOCATION_DELAY()` and `DelegationManager.minWithdrawalDelayBlocks()` 100800 blocks, `ALLOCATION_CONFIGURATION_DELAY()` 126000. Read them again; testnets differ.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
 
 1. Which service, operator set ids and strategies; where they are documented.
 2. Value secured and its price source (stakes in different tokens need one audited conversion; without it, score each strategy separately).

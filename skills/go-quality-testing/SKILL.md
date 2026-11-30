@@ -16,7 +16,13 @@ One gate for a Go module: tidy check, lint, race-enabled shuffled tests with cov
 
 ## Architecture & Design Pattern Mandate
 
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why. Default: **test pyramid**, **consumer-defined interfaces with hand-written fakes**, and a **plug-in gate** (`scripts/verify.d/`, so CI files do not change).
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:** **test pyramid**; **Dependency Injection** with consumer-defined interfaces (interface segregation) and hand-written fakes; a **Plug-in gate** (`scripts/verify.d/`, so CI files do not change).
+
+**Usually wrong here:** generated mocks for every type (tests copy the implementation); sleeping in concurrency tests; a blanket `nolint`.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -49,6 +55,8 @@ Go only: `40-go.sh` builds pinned golangci-lint v2.15.0 and govulncheck v1.10.0 
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Modules and build tags (for example `integration`)?
 2. Is cgo available? The race detector needs it.
 3. Coverage floor: the measured value today.
@@ -75,7 +83,7 @@ Go only: `40-go.sh` builds pinned golangci-lint v2.15.0 and govulncheck v1.10.0 
    rg -n "nolint|t\.Skip|time\.Sleep" -g '*.go' -c
    ```
 2. If lint debt is large, gate only new findings: `issues: new-from-merge-base: <main branch>` in `.golangci.yml`, with a dated note to remove it.
-3. **Stop for a yes** before `golangci-lint run --fix` or a Go toolchain upgrade across the repository; do each in its own commit.
+3. `golangci-lint run --fix` or a Go toolchain upgrade across the repository: only when the request covers it, each in its own commit with the reason.
 4. Re-run the baseline and compare.
 
 Day to day: `go test -run TestName ./pkg` while fixing; `go test -count=50 -race -run TestName ./pkg` to confirm a flake is gone. A `//nolint:name // reason` without both parts fails the gate.

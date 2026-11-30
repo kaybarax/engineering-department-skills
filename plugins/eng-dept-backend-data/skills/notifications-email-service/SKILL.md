@@ -16,12 +16,19 @@ Transactional email, push and in-app messages sent from a queue, with a delivery
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State which patterns you apply and why before writing files.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Event-driven, ports and adapters:** producers emit events; `EmailProviderPort`, `PushProviderPort` and `InAppStorePort` hide vendors. Cost: delivery is asynchronous.
-- **Claim-first delivery ledger:** insert, claim, commit, call, record. This is the only send order ([send-protocol.sql](assets/sql/send-protocol.sql)). It is the set-based form of `runDurable` in `idempotency-durable-operations` for many sends; do not add a second key store around it. Webhook events use `provider_events` as the inbox because their ids are text.
+**Usually fits here:**
+
+- **Event-driven, Hexagonal:** producers emit events; `EmailProviderPort`, `PushProviderPort` and `InAppStorePort` hide vendors (**Adapter** each). Cost: delivery is asynchronous.
+- **Claim-first delivery ledger** (**Idempotency Key**, lease): insert, claim, commit, call, record. This is the only send order ([send-protocol.sql](assets/sql/send-protocol.sql)). It is the set-based form of `runDurable` in `idempotency-durable-operations` for many sends; do not add a second key store around it. Webhook events use `provider_events` as the inbox because their ids are text.
 - **Honest delivery semantics:** exactly-once does not exist across a provider call. With provider idempotency keys (Resend: `Idempotency-Key`, kept 24 hours) retry is safe inside the window, which starts at the first call and is checked **at the claim**; after it, or without keys, a crash leaves `unknown`, which is never resent automatically.
-- **Template registry:** each template has a payload schema, subject, HTML and plain text.
+- **Registry** of templates: each template has a payload schema, subject, HTML and plain text.
+- **State**, forward only, for delivery status.
+
+**Usually wrong here:** sending inside an HTTP handler; SDK **Retry** on top of the ledger (duplicates); a **Bridge** of message kinds and channels before two of each exist.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +61,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 `npm view <package> version` for the chosen ones: `resend`, `postmark`, `@aws-sdk/client-sesv2`, `nodemailer`; `firebase-admin`, `expo-server-sdk`, `web-push`; `sns-validator` (AWS). React Email: use `react-email` and `@react-email/render`; `@react-email/components` is marked deprecated on npm. Local mail: Mailpit; MailHog has had no release since 2020.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Channels, provider, sending domain, and who controls its DNS.
 2. Categories, and which are mandatory (security, legal). Marketing needs recorded consent: ask who owns that decision.

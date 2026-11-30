@@ -16,12 +16,19 @@ Ships a tested realtime service: authenticated SSE and WebSocket, ordered delive
 
 ## Architecture & Design Pattern Mandate
 
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Publish/subscribe with a short log**: one Lua script stores the event in a Redis stream and announces it, so order and IDs agree.
+**Usually fits here:**
+
+- **Publish-Subscribe with a short log**: one Lua script stores the event in a Redis stream and announces it, so order and IDs agree.
 - **Observer** per topic on each replica; nothing durable lives in the process.
 - **Strategy**: SSE by default; WebSocket only when clients must send low-latency frames.
-- Delivery is at most once beyond the retained log (1000 events or one hour per topic). Anything that must not be lost belongs in the database; realtime says "something changed".
+- **Transactional Outbox** where losing the signal matters. Delivery is at most once beyond the retained log (1000 events or one hour per topic). Anything that must not be lost belongs in the database; realtime says "something changed".
+- **Backpressure, Retry with backoff and jitter**: bounded send buffers and spread reconnects.
+
+**Usually wrong here:** in-memory broadcast with more than one replica (some clients miss events); event sourcing on the retained log (it is not durable); WebSocket where polling every 30 seconds is enough.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -53,6 +60,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Tested with Bun 1.3.14, `ioredis` 6.1.0, Redis 8. Needs Redis 6.2+ (`GETDEL`, exclusive ranges) or Valkey. Other stacks: FastAPI (`sse-starlette`, native WebSocket), Go (`github.com/coder/websocket`), NestJS (`@nestjs/websockets`); port the tests first, they are the specification.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. SSE, WebSocket or both?
 2. Topics, and who may listen to each?

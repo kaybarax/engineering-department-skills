@@ -14,8 +14,20 @@ metadata:
 Create or improve an iOS/Android app with Expo and Expo Router that calls a GraphQL BFF or REST gateway. Store builds, updates and submission belong to `eas-mobile-deployment` and `mobile-release-signing`.
 
 ## Architecture & Design Pattern Mandate
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why:
-- **Feature slices with thin routes**: route files only compose; logic in `src/features/<domain>/`. **BFF client** to cut over-fetching; **adapter** for token storage; **optimistic update with rollback** where the server confirms. Trade-off: a BFF is one more service.
+
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
+
+- **Feature-based slices with thin routes**: route files only compose; logic in `src/features/<domain>/`.
+- **BFF client** to cut over-fetching. Trade-off: a BFF is one more service.
+- **Adapter** for token storage; **Dependency Injection** of `refresh` into the API client.
+- **Optimistic Update with rollback** where the server confirms.
+- **Server-State Cache**, and a **Virtualized List** for long lists.
+
+**Usually wrong here:** a global store for server data; optimistic updates for money; one **Adapter** for web and native sessions (web uses cookies).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -46,6 +58,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
 - Checked on 2026-11-29 by scaffolding SDK 58.1: the default template puts routes in `src/app`, pins TypeScript 6.0, and enables typed routes and the React Compiler. `jest-expo` needs Jest 30 and React Native Testing Library 14.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
+
 1. Topology; GraphQL, REST or both; gateway origin per environment.
 2. App name, scheme, iOS bundle identifier, Android package. **Identifiers are permanent once published: get a yes.**
 3. Web target? If yes, web sessions use cookies, not this token store.
@@ -79,7 +94,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 2. **Baseline**: typecheck, lint, test and `npx expo export -p ios -p android --output-dir <temp dir>`.
 3. **Metro in a monorepo**: on SDK 52 or later delete the four settings found above, as the Expo guide says, run `npx expo start --clear`, and keep the change only if the app still resolves everything.
 4. **Tokens in AsyncStorage**: on next start read, write to secure storage, delete the old entry; test that a signed-in user stays signed in.
-5. **SDK upgrade**: one SDK at a time, `npx expo install expo@<version> --fix`, doctor, baseline, device test. **Ask first**; it usually needs a new store build.
+5. **SDK upgrade**: one SDK at a time, `npx expo install expo@<version> --fix`, doctor, baseline, device test. Its own commit, with the reason; it usually needs a new store build, and submitting that is **ask first**.
 6. **Every day**: new native package means a new development build; new screen means role-based test and an accessibility entry.
 
 ## Owned Files & Environment Contract

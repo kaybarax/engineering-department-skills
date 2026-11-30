@@ -16,11 +16,20 @@ One or a few Ubuntu or Debian servers running containers behind Caddy: hardened 
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and report which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the server's existing edge, firewall rules and compose stack.
+
+**Usually fits here:**
 
 - **Defence in depth**: provider firewall, host firewall, key-only SSH, private data network, loopback by default for published ports.
 - **Commit-confirm**: access changes undo themselves unless confirmed from a new session.
-- **Immutable release**: image by digest, previous digest kept for rollback.
+- **Immutable artefact**: image by digest, previous digest kept for rollback.
+- **Health-gated release with automatic rollback**: an unhealthy release is replaced by the previous one.
+
+**Usually wrong here:**
+
+- Kubernetes on one machine (control plane cost, same failure domain); hand edits on the server (lost on rebuild); a single access change without a tested recovery path.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: server creation, firewall and SSH changes, deploys and volume deletion.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -58,6 +67,8 @@ Ubuntu 22.04+ or Debian 12+; an SSH key held by a person; the pinned images in t
 - **Docker publishes ports past UFW.** Do not publish databases. The script also makes unaddressed ports bind to loopback.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Accounts, targets, recipients and spending have no safe default: ask.
 
 1. Provider, OS, address, and the **recovery path**: web console or rescue mode, tested, with a working login. No recovery path, no access changes.
 2. Operator's public key and fixed address, if any. 3. Domain and images. 4. Backup storage and where the second copy of the backup password lives. 5. Expected monthly cost.

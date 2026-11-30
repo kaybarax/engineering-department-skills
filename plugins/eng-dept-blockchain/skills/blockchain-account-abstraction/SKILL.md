@@ -16,13 +16,20 @@ Give users smart accounts (ERC-4337) or delegated EOAs (EIP-7702) with batching,
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and state the patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first an audited, deployed account and module set (ERC-7579).
+
+**Usually fits here:**
 
 - **Ports and adapters:** `BundlerPort`, `PaymasterSignerPort`, `AccountPort`, `BudgetLedger`. Vendors differ in SDKs, so they sit behind these; the app never imports one directly.
 - **Specification, deny by default** for sponsorship: what cannot be decoded is refused.
-- **Capability** for session keys: target, selector, value, count and time are enforced **on chain** by an audited validator module, never only in the backend.
-- **Timelocked M-of-N recovery** the current owner can cancel.
-- Use an audited, deployed account and module set (ERC-7579). Do not write your own account.
+- **Capability (least privilege)** for session keys: target, selector, value, count and time are enforced **on chain** by an audited validator module, never only in the backend.
+- **Timelock with M-of-N recovery** the current owner can cancel.
+
+**Usually wrong here:**
+
+- Writing your own account (unaudited code holds user funds); session limits only in the backend (a leaked key bypasses them).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under Approval stops.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -71,6 +78,8 @@ curl -fsS "$BUNDLER_RPC_URL" -H 'content-type: application/json' \
 Apply the same rule to the account factory, implementation, validator modules and paymaster. If a chain is missing from the file, compare the address and hash with the release and audit report first.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
 
 1. ERC-4337 accounts, EIP-7702 delegation, or both? Which account implementation and audit report?
 2. Root signer: passkey, embedded wallet, hardware wallet?

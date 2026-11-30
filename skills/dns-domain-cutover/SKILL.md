@@ -15,10 +15,19 @@ Moves traffic for a hostname to a new target with proof before and after, and a 
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and report which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the zone's existing records-as-code and provider export.
+
+**Usually fits here:**
 
 - **Blue/green cutover**: old and new targets both serve for the whole window; DNS decides. Cost: two stacks for a few days, and shared state must tolerate both writing.
-- **Records as code** (`terraform-terragrunt-iac`) when the provider supports it, so the change is reviewed as a diff.
+- **Infrastructure as code** (`terraform-terragrunt-iac`) when the provider supports it, so the change is reviewed as a diff.
+- **Canary hostname**: the least important one moves first.
+
+**Usually wrong here:**
+
+- Big-bang zone move (mail and verification records get lost); DNS as fast failover (some clients ignore TTL).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: every record change, TTL change, cutover and decommissioning.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -50,6 +59,8 @@ Same for **standalone** and **monorepo**: DNS is per domain. **greenfield**: new
 `dig`, `curl`, `openssl`. Look up the provider's current record limits (apex CNAME flattening or ALIAS, proxy mode, minimum TTL) in its own documentation.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Accounts, targets, recipients and spending have no safe default: ask.
 
 1. Hostnames, current target, new target (IPv4 and IPv6), DNS provider and who can change it.
 2. Is a proxy or CDN in front? Then public answers show the proxy, and the origin is what moves.

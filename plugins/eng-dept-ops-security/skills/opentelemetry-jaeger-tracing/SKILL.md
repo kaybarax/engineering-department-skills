@@ -16,12 +16,21 @@ Follow one request across services. Metrics and alerts are `prometheus-metrics-a
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before changing telemetry, state to the user which patterns you apply and why, with trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first an existing collector and tracer.
 
-- **Collector gateway:** services speak OTLP to a collector; the backend can change without touching them. Trade-off: one more process; losing it loses telemetry, never requests.
+**Usually fits here:**
+
+- **Gateway (collector):** services speak OTLP to a collector; the backend can change without touching them. Trade-off: one more process; losing it loses telemetry, never requests.
 - **Pipes and filters:** `memory_limiter` first, `batch` last.
 - **Interceptor instrumentation** with W3C `traceparent`.
-- **Sampling in one place:** SDK head sampling *or* collector tail sampling. Head sampling at 10 % drops 90 % of errors before the collector sees them, so "10 % plus all errors" needs tail sampling with the SDK sending everything.
+- **Sampling in one place:** SDK head sampling *or* collector tail sampling. "10 % plus all errors" needs tail sampling with the SDK sending everything.
+
+**Usually wrong here:**
+
+- Head sampling at 10 % when errors matter: it drops 90 % of errors before the collector sees them.
+- Two tracers patching the same modules (they conflict); vendor SDK in services (locks in the backend).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under STOP.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -55,6 +64,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Docker, `jq`. Look up the collector, Jaeger v2 and SDK versions together; SDK packages release in step. Component names change: the gRPC exporter is `otlp_grpc` in 0.166 (`otlp` still accepted). Always run `validate` with your version.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. Services and runtimes, including queue workers.
 2. Share of normal traces to keep, and retention (storage cost).

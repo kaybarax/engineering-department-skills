@@ -16,12 +16,19 @@ Creates or hardens a Go service from tested files that use only the standard lib
 
 ## Architecture & Design Pattern Mandate
 
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- Default: **hexagonal** with `internal/<domain>` (types, service, small consumer-defined interfaces) and adapters beside it.
-- **Constructor injection** in `cmd/server/main.go`; no globals, no framework container.
-- **Decorator chain** for request ID, access log, panic recovery, CORS and body limit.
-- Router: `net/http` patterns (method and wildcards). Use `chi` only if the project already does or needs route groups.
+**Usually fits here:**
+
+- **Hexagonal** (default) with `internal/<domain>` (types, service, small consumer-defined interfaces: interface segregation) and adapters beside it.
+- **Dependency Injection** by constructor in `cmd/server/main.go`; no globals, no framework container.
+- **Decorator** chain (**Chain of Responsibility**) for request ID, access log, panic recovery, CORS and body limit.
+- **Timeout and graceful drain** on the server, **Health Check** per required dependency.
+- **KISS** for the router: `net/http` patterns (method and wildcards). Use `chi` only if the project already does or needs route groups.
+
+**Usually wrong here:** an interface per struct on the producer side (no second implementation); a framework container for dependencies; Repository layers for a stateless or single-query service.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -53,6 +60,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Needs Go 1.25+ (`sync.WaitGroup.Go`); tested with 1.26. Check go.dev/dl; only the two newest minor releases get security fixes. Check pkg.go.dev before adding a module.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Module path, topology, port if 8080 is taken?
 2. HTTP, gRPC or both?
@@ -90,7 +99,7 @@ Needs Go 1.25+ (`sync.WaitGroup.Go`); tested with 1.26. Check go.dev/dl; only th
 2. Report: servers without timeouts, no drain on SIGTERM, trusted forwarding headers, missing probes.
 3. `middleware.RealIP` (chi) overwrites `RemoteAddr` with a client-supplied header. Remove it unless every path to the service goes through a proxy that sets the header itself; then accept it only from that proxy's address.
 4. Add in this order, tests between: server timeouts and drain, health, errors, auth.
-5. **Stop for a yes** before: changing the error body, renaming routes, changing the migration tool, any migration run.
+5. **Stop for a yes** before: changing the error body, renaming routes, any migration run outside local or test. Keep the migration tool; if a requirement forces another, state the reason and make it its own change.
 
 Day to day: a new route needs a 401 test, a bad-body test and a happy path. A handler longer than 30 seconds extends its deadline with `http.ResponseController`.
 

@@ -16,12 +16,19 @@ Set up or extend unit and integration tests whose result can be trusted, and ins
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
 
 - **Hexagonal test boundaries.** Unit tests exercise domain code through its public interface with in-memory fakes at ports. Integration tests exercise real adapters against a real, disposable datastore.
-- **Test data builders** keep the one relevant value visible in each test.
-- **Neutral report as the interface.** Every runner writes JUnit XML; one script judges it. Changing the runner does not change the gate.
+- **Builder** for test data keeps the one relevant value visible in each test.
+- **Adapter by neutral report.** Every runner writes JUnit XML; one script judges it. Changing the runner does not change the gate.
 - **Ratchet.** `quality-baseline.json` records the current level; it may rise, not fall. Trade-off: removing a feature needs a recorded, approved decrease.
+- **Plug-in gate** through `scripts/verify.d/`.
+
+**Usually wrong here:** mocks of what you own or of the database (they repeat the code); a shared mutable fixture (**Singleton**); a runner change without a named need.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -56,6 +63,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
+
 1. Runner: keep the existing one; otherwise Vitest.
 2. Datastores for integration tests: Testcontainers (default) or a local Compose database.
 3. Who approves a baseline decrease. Put `quality-baseline.json`, `scripts/` and `.github/` under that person in `CODEOWNERS`.
@@ -87,10 +96,10 @@ These apply to every step below. Full version: `agent-working-agreement`.
    ```bash
    d=$(mktemp -d) && cp <skills>/vitest-jest-unit-integration-testing/scripts/test-integrity.mjs <skills>/repository-hygiene/scripts/list-installed-skills.mjs <skills>/completion-verification/scripts/installed-skills.mjs "$d" && node "$d/test-integrity.mjs" --root .
    ```
-   **Stop:** agree the order of fixing. Fix the tests; do not add exclusions. Install `20-test-integrity.sh` when the list is empty.
+   State the order of fixing and the reason, and continue. Fix the tests; do not add exclusions. Install `20-test-integrity.sh` when the list is empty.
 4. Add a JUnit reporter and write the baseline at today's level of counts and coverage, even if low. Raise it with each change. **A baseline needs a suite without failed or skipped tests**; `--write` refuses any other. Until then do not install `40-unit-tests.sh` (or the `70-` script): with the user's yes, record the failing tests with `manifest.mjs record known-failures --run "node --run test:unit" --junit reports/unit.xml ...` (`engineering-contract`, `references/manifest.md`), which names them, may only shrink and needs an approval. Then fix each one, quarantine it or remove it (`flaky-test-management`, approval), and install the gate.
-5. Installed earlier? Delete the old `scripts/verify.d/50-integration-tests.sh` and move `TEST_DATASTORE_HOSTS` entries to `DESTRUCTIVE_ALLOWED_HOSTS`. Keep existing file names. New files use `*.test.*` and `*.int.test.*`. Renaming needs approval.
-6. Moving a package from Jest to Vitest (needs approval): follow [jest-to-vitest.md](references/jest-to-vitest.md), with test names and counts compared before and after.
+5. Installed earlier? Delete the old `scripts/verify.d/50-integration-tests.sh` and move `TEST_DATASTORE_HOSTS` entries to `DESTRUCTIVE_ALLOWED_HOSTS`. Keep existing file names. New files use `*.test.*` and `*.int.test.*`. Rename only when the request covers it.
+6. Moving a package from Jest to Vitest (only for a named need; state it): follow [jest-to-vitest.md](references/jest-to-vitest.md), with test names and counts compared before and after.
 
 ### Everyday Work
 
@@ -101,7 +110,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ### Approval Stops
 
-Show the exact change and wait for a yes before: lowering a baseline value (add an `approvedDecreases` entry naming the person who approved; never fill in a name yourself), deleting or disabling a test, quarantining a test (`flaky-test-management`), adding to `DESTRUCTIVE_ALLOWED_HOSTS`, loosening a gate script, or changing runner.
+Show the exact change and wait for a yes before: lowering a baseline value (add an `approvedDecreases` entry naming the person who approved; never fill in a name yourself), deleting or disabling a test, quarantining a test (`flaky-test-management`), adding to `DESTRUCTIVE_ALLOWED_HOSTS`, or loosening a gate script.
 
 ## Owned Files & Environment Contract
 

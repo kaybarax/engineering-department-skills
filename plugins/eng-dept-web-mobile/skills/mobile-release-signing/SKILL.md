@@ -14,8 +14,21 @@ metadata:
 Set up signing for an iOS or Android app, check a signed artifact before upload, prepare a store submission, or recover from a lost, leaked or expired key. For Expo cloud builds use it together with `eas-mobile-deployment`.
 
 ## Architecture & Design Pattern Mandate
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and state your choices:
-- **Separation of duties**: people own accounts and keys; CI holds only what it needs to sign; the agent never sees key material. **Build once, promote**: the artifact tested is the artifact submitted. Trade-off: a person is needed for key steps.
+
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
+
+- **Separation of duties, least privilege**: people own accounts and keys; CI holds only what it needs to sign; the agent never sees key material. Trade-off: a person is needed for key steps.
+- **Build once, promote** (immutable artifact): the artifact tested is the artifact submitted.
+- **Fail closed**: checks refuse debug-signed or wrongly signed artifacts and committed key material.
+- **Canary** by staged rollout, so a bad release can be halted.
+
+**The agent must not** create, read, copy or print private keys, keystore passwords, `.p8`/`.p12` files or service-account JSON, sign in to Apple or Google, or accept their terms. It prepares commands, configuration and checks. A person runs the key steps.
+
+**Usually wrong here:** keys in the repository or in build-time variables; rebuilding per track (untested artifact); two signing owners (EAS and CI) at once.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -48,6 +61,9 @@ Store rules change. Read the current pages before each submission: [Apple upcomi
 - **Google Play**: new apps and updates target API 36; 16 KB page support is enforced for updates from 1 February 2027.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Is the app already published? Under which account, identifier and key?
 2. Who owns the Apple and Google accounts, and who is the second person with access?
 3. EAS-managed, CI-managed or local signing. Keep one.

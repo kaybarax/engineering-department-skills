@@ -14,9 +14,19 @@ metadata:
 One source of colors, type and spacing for web and mobile. Use it to start a design system or to replace hardcoded values. The pipeline ships ready to run in [assets/design-tokens](assets/design-tokens): copy it and change the values.
 
 ## Architecture & Design Pattern Mandate
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why:
-- **Layered tokens**: `core` (raw scales) → semantic (`color.*`, one file per theme, aliases only) → platform outputs. Trade-off: components can use only what the semantic layer names.
-- **Builder pipeline** with one Style Dictionary instance per theme, **adapter** per platform, **fail fast**: nothing is written until every check passes.
+
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
+
+- **Layered tokens** (the first level of **Atomic design**): `core` (raw scales) → semantic (`color.*`, one file per theme, aliases only) → platform outputs. Trade-off: components can use only what the semantic layer names.
+- **Pipes and filters** build (validate, transform, write) with one Style Dictionary instance per theme.
+- **Adapter** per platform output: consumers keep their native format.
+- **Fail fast**: nothing is written until every check passes. **Single source of truth** (DRY).
+
+**Usually wrong here:** components reading `core` tokens (a theme change then misses them); hand-edited generated files; a token for every one-off value (YAGNI).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -58,6 +68,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
 - Style Dictionary 5.8.0 pulls a `glob`/`minimatch` version with moderate advisories (build time only). Re-check; do not run `npm audit fix --force`, which downgrades to version 3.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Package scope and topology.
 2. Brand values, themes and font licences.
 3. Which consumers exist. Themes, outputs and the variable prefix are constants in the script.
@@ -85,7 +98,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    ```
 2. Enter the existing values as core tokens first, without changing them. If `tokens:validate` reports low contrast, list the pairs for the user: changing a brand color is their decision. Do not lower `min`.
 3. Import `variables.css` beside the current styles, then replace one component at a time: `var(--ds-color-primary, <old value>)`. Compare screenshots before and after each batch.
-4. An existing Tailwind 3 project keeps its config file: map its theme keys to `var(--ds-…)`. Moving to Tailwind 4 is a separate, approved change.
+4. An existing Tailwind 3 project keeps its config file: map its theme keys to `var(--ds-…)`. Moving to Tailwind 4 is a separate change with its own reason.
 5. **Every day**: change JSON, run `tokens:build`, commit the sources and `flutter/`. Removing or renaming a token is a breaking release.
 
 ## Owned Files & Environment Contract

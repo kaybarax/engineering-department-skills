@@ -119,7 +119,7 @@ Tests: unit `*.test.*`, integration `*.int.test.*`, end-to-end `e2e/**/*.e2e.*`.
 
 ## Manifest
 
-`engineering-manifest.json` at the project root. Schema: [engineering-manifest.schema.json](assets/engineering-manifest.schema.json). Use [manifest.mjs](scripts/manifest.mjs) (`init`, `validate`, `record`, `next`; Node 18+); run it with `--help` for arguments. Examples: [manifest.md](references/manifest.md). Each skill records its services, ports, files and verification evidence when it finishes. The manifest holds no secrets.
+`engineering-manifest.json` at the project root. Schema: [engineering-manifest.schema.json](assets/engineering-manifest.schema.json). Use [manifest.mjs](scripts/manifest.mjs) (`init`, `validate`, `record`, `next`; Node 18+); run it with `--help` for arguments. Examples: [manifest.md](references/manifest.md). Each skill records its services, ports, files and verification evidence when it finishes. Design stages pass on a recorded rationale with assumptions; release-type stages only on the user's approval; the two are separate fields and one never stands in for the other. The manifest holds no secrets.
 
 ## Verification
 

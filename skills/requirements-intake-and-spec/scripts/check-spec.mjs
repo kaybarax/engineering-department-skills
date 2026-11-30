@@ -31,7 +31,7 @@ for (const s of SECTIONS) {
   else if (!sections.get(s).some((x) => x.line.trim())) problems.push(`section "${s}" is empty`);
 }
 const open = (sections.get('Open questions') ?? []).map((x) => x.line.trim()).filter(Boolean).join(' ');
-if (open && !/^none\.?$/i.test(open)) problems.push('open questions remain; answer them or move them to Assumptions with the user');
+if (open && !/^none\.?$/i.test(open)) problems.push('open questions remain: ask the blocking ones once; decide the others and move them to Assumptions with the reason');
 
 const reqs = [];
 for (const { n, line } of sections.get('Requirements') ?? []) {

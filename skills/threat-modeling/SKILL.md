@@ -51,7 +51,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Inputs to Confirm
 
-1. Scope, and what is out of scope. 2. Worst outcomes for the business, in the user's words. 3. Who may accept a risk: a named person, never the agent.
+1. Scope, and what is out of scope. 2. Worst outcomes for the business, in the user's words; not given: take them from the spec and the data handled, marked as assumed. 3. Who may accept a risk: a named person, never the agent.
 
 ## Step-by-Step Procedure
 
@@ -66,7 +66,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 7. **Copy** [threat-model.yaml](assets/threat-model.yaml) and [check-threat-model.sh](scripts/check-threat-model.sh) (to `scripts/`); `scripts/verify.d/45-threat-model.sh` runs `bash scripts/check-threat-model.sh`.
 8. **Turn each open mitigation into a task** with an abuse-case test written first: the attack must fail, and must be shown to succeed without the control.
 
-> **STOP - ask first:** accepting any risk (`accepted_by` and `reason` come from the user), publishing the model outside the team, shipping with an open high/high threat.
+> **STOP - ask first:** accepting any risk (`accepted_by` and `reason` come from the user), publishing the model outside the team, shipping with an open high/high threat. Choosing a mitigation is not on this list: state the control, why it fits and what it assumes, and go on.
 
 ### Brownfield Path
 

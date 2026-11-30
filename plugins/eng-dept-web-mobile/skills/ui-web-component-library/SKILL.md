@@ -14,8 +14,19 @@ metadata:
 A reusable, accessible React library for several web apps, with no routing, data fetching or business state. A working starting point is in [assets/ui-web](assets/ui-web): library build, Storybook, a Button, unit tests, and stories that fail on accessibility violations.
 
 ## Architecture & Design Pattern Mandate
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why:
-- **Component-driven UI**: controlled, presentational components. **Compound components** over long prop lists; **variant mapping** with class-variance-authority; **dependency inversion** for themes through CSS variables. Trade-off: apps compose more themselves.
+
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
+
+- **Component-based UI** (**Atomic design**): controlled, presentational components. Trade-off: apps compose more themselves.
+- **Compound Components, Headless UI** over long prop lists; reuse an accessible primitive before writing one.
+- **Strategy as data: variant mapping** with class-variance-authority instead of branches.
+- **Dependency inversion** for themes through CSS variables.
+
+**Usually wrong here:** data fetching, routing or business state in the library; own dialog, menu or combobox behaviour (accessibility is hard to get right); inheritance between components.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -50,6 +61,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
   - Chromatic exits 1 on visual changes by default, but its GitHub Action defaults `exitZeroOnChanges` to true. The shipped config sets it to false.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
+
 1. Package scope, topology, React versions of the consumers.
 2. Tailwind only, Tailwind + daisyUI, or a headless primitive library for dialogs, menus and comboboxes. Prefer an existing accessible primitive to writing one.
 3. Visual regression: Chromatic (third-party upload of your UI, may cost money: **ask first**) or Playwright screenshots.
@@ -74,7 +88,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    ```
 2. Baseline: build, tests and a Storybook build; keep counts and the CSS size.
 3. Turn `a11y.test` to `'error'` per story file as it is fixed. A list of remaining files with owners is fine; global `'off'` is not.
-4. **Ask before** major upgrades (Storybook, Tailwind 3 to 4, React). Use the official tools (`npx storybook@<version> upgrade`, `npx @tailwindcss/upgrade@<version>`) on their own commit and compare screenshots.
+4. Major upgrades (Storybook, Tailwind 3 to 4, React) only when the task needs them, with the reason stated. Use the official tools (`npx storybook@<version> upgrade`, `npx @tailwindcss/upgrade@<version>`) on their own commit and compare screenshots.
 5. **Every day**: new component = component, stories, test, export. Removing a prop is a breaking release.
 
 ## Owned Files & Environment Contract

@@ -16,16 +16,23 @@ Build and maintain FRAME pallets for a parachain or solo chain: deterministic we
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and state the patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first maintained FRAME pallets, and [assets/workspace](assets/workspace), a working example.
+
+**Usually fits here:**
 
 - **Minimal pallet, off-chain indexer** on events. Bounded storage only (`MaxEncodedLen`).
-- **Origin-based roles** as `Config` types; no account IDs in the pallet. Unpausing needs a stronger origin than pausing.
+- **Origin-based roles** as `Config` types (dependency inversion); no account IDs in the pallet. Unpausing needs a stronger origin than pausing.
 - **Checks, effects, external trait calls last.** Extrinsics are transactional; test that a late failure rolls back.
-- **Pull payouts.** Never iterate an unbounded map in a hook. Transfer out with `Preservation::Preserve`: `Expendable` can reap the pallet account and burn other users' dust.
-- **Invariants in `try_state`,** checked in tests and on live state.
+- **Pull payouts** out of the pallet with `Preservation::Preserve`.
+- **Design by contract:** invariants in `try_state`, checked in tests and on live state.
 - **Versioned migrations** with `VersionedMigration`.
 
-[assets/workspace](assets/workspace) is a working example.
+**Usually wrong here:**
+
+- Iterating an unbounded map in a hook: the block can exceed its weight.
+- `Expendable` transfers out: they can reap the pallet account and burn other users' dust.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under Approval stops.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -61,6 +68,8 @@ Checked 2026-11-29: polkadot-sdk stable2611 (crates 2611.0.0: frame-support and 
 - Use `core` and `alloc` in new code, not `sp_std`.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
 
 1. Pallet only, or runtime integration? Which chain and release?
 2. Which origins are admin, pauser and operator (Root, OpenGov track, collective)?

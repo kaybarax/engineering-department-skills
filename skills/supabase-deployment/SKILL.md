@@ -16,12 +16,20 @@ Git-driven Supabase schema and functions. For other Postgres hosts use `postgres
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing migrations, policies and generated types.
 
-- **Migrations in Git are the only source of schema**: no dashboard edits in shared environments.
-- **Plan, approve, apply**: the workflow prints the pending SQL, a reviewer approves, and apply runs only if the pending files still hash to what was approved.
+**Usually fits here:**
+
+- **Single source of truth**: migrations in Git are the only source of schema; no dashboard edits in shared environments.
+- **Plan, approve, apply**: the workflow prints the pending SQL, a reviewer approves, and apply runs only if the pending files still hash to what was approved. Trade-off: production approval is asked twice, because the dry run already needs production credentials.
 - **Defence in depth**: row level security on every exposed table, tested in CI.
-- Trade-off: production approval is asked twice (read the plan, then apply), because the dry run already needs production credentials.
+- **Expand and contract** for incompatible schema changes.
+
+**Usually wrong here:**
+
+- Service key in a client (bypasses row level security); business rules spread over triggers without tests; rollback by editing history.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: pushes to a shared database, destructive SQL, restores and history repair.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -55,6 +63,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Action SHAs and CLI versions in the asset were looked up on 2026-11-29. Re-check before use: `git ls-remote --tags https://github.com/<owner>/<action>` (use the `^{}` commit of an annotated tag) and `npm view <package> version`. Checked: Supabase CLI 3.4.0 `--help` and a local stack, Supabase docs on environments and API keys. CLI v3 commands target the **local** stack unless `--remote` is given; `--local` and `--db-url` are deprecated, and `link` ignores `--password`. On CLI v2 check `--help` first. The `anon` and `service_role` keys are being replaced by publishable (`sb_publishable_...`) and secret (`sb_secret_...`) keys, which are not JWTs.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Accounts, targets, recipients and spending have no safe default: ask.
 
 1. Cloud or self-hosted. Exact project reference of preview and production.
 2. Components in use: Auth, Storage, Realtime, Edge Functions.

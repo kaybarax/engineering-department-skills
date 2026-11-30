@@ -16,11 +16,20 @@ Who may do what, in which tenant, and a record of it that the application cannot
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before changing authorization or audit code, state to the user which patterns you apply and why, with trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing guards, roles and tenant context.
 
-- **PEP + pure PDP:** guards at every route call one side-effect-free policy; default deny.
+**Usually fits here:**
+
+- **PEP and pure PDP:** guards at every route call one side-effect-free policy; default deny.
 - **Defence in depth:** policy in code, row security in the database, role without ownership.
 - **Append-only ledger with a per-tenant hash chain:** inserts for one tenant are serialised by a row lock. Trade-off: one tenant's audited writes cannot run in parallel, so do not audit high-volume reads.
+- **Least privilege:** the application may append, never insert, update or delete directly.
+
+**Usually wrong here:**
+
+- Full event sourcing (only an audit log is needed); role checks scattered in handlers (one is forgotten); a policy engine before tenants define their own rules (YAGNI).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under STOP.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +63,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 PostgreSQL 15+ (tested on 18) and permission to create roles; three roles: migration owner, application, reader. Use a policy engine (look up Casbin, OpenFGA, OPA) only when tenants define their own rules. MongoDB: a collection-level role without update/remove gives append-only, but there is no row security and no shipped asset; say so.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. The role matrix and cross-tenant access have no safe default: ask.
 
 1. Tenancy model, and who may act across tenants (support staff).
 2. Role matrix, approved by the user. Do not invent business permissions.

@@ -14,10 +14,20 @@ metadata:
 Create or improve a customer-facing Next.js App Router application that talks to an API gateway and consumes a shared design system. One image runs in every environment. For internal tools use `admin-dashboard-bootstrap`.
 
 ## Architecture & Design Pattern Mandate
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why:
-- **Server-first, feature-sliced**: features in `src/features/<domain>/`, React Server Components by default, `'use client'` only at interactive leaves. Trade-off: request-time data needs `<Suspense>` boundaries.
-- **Backend for frontend**: the browser calls its own origin; a route handler forwards to the gateway. Tokens stay in HttpOnly cookies and no URL is compiled into the bundle. Trade-off: one extra network hop.
-- **Data access layer**: authorization happens next to the data (`requireSession()`), never only in `proxy.ts` or a layout.
+
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
+
+- **Server and Client Components, feature-based**: features in `src/features/<domain>/`, React Server Components by default, `'use client'` only at interactive leaves. Trade-off: request-time data needs `<Suspense>` boundaries.
+- **BFF**: the browser calls its own origin; a route handler forwards to the gateway. Tokens stay in HttpOnly cookies and no URL is compiled into the bundle. Trade-off: one extra network hop.
+- **Data access layer as Proxy** (defence in depth): authorization happens next to the data (`requireSession()`), never only in `proxy.ts` or a layout.
+- **Islands / static first** for content pages.
+- **Optimistic Update with rollback** only for reversible effects.
+
+**Usually wrong here:** a global client store for server data (Server Components already hold it); **micro-frontends** for one team; business rules in route handlers (the API owns them).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -49,6 +59,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
 - Checked on 2026-11-29 with Next.js 16.4: `middleware.ts` is deprecated and renamed `proxy.ts`; Turbopack is the default bundler, so `webpack`/`resolve.fallback` settings are ignored; the generated lint script is plain `eslint`; `typescript-eslint` accepts TypeScript below 6.1, so do not install TypeScript 7 yet.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Topology, package manager, deployment target.
 2. Auth: HttpOnly cookies from the login module of `identity-provider-auth-contract` (default), and where it runs: behind the gateway, or in this app when there is no gateway.
 3. Design system package or tokens only; locales (`internationalization`).
@@ -82,7 +95,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    ```
 2. **Baseline**: run the existing lint, typecheck, test and build scripts; keep exit codes and counts.
 3. **Report before changing**: protected routes and Server Actions without their own check; tokens in `localStorage`; environment values baked at build; major-version gap.
-4. **Increment**: health routes, then the backend-for-frontend next to existing fetchers, then one feature at a time. For a major upgrade, propose the official codemod (for example `npx @next/codemod@<version> middleware-to-proxy .`) and **wait for a yes**.
+4. **Increment**: health routes, then the backend-for-frontend next to existing fetchers, then one feature at a time. For a major upgrade, when the task needs it, run the official codemod (for example `npx @next/codemod@<version> middleware-to-proxy .`) on its own commit and state the reason.
 5. **Every day**: a new protected page or Server Action needs `requireSession()` and a test that calls it signed out; a new page goes into the accessibility page list.
 
 ## Owned Files & Environment Contract

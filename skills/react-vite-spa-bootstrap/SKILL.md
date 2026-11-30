@@ -16,14 +16,22 @@ Create or modernize a React single-page app that calls the API gateway, holds no
 **It needs a gateway with the login module** of `identity-provider-auth-contract` (cookies, `/api/v1/auth/*`), for example `elysia-api-gateway-bootstrap`. An API that only reads `Authorization: Bearer` cannot serve this app: put such a gateway in front of it first.
 
 ## Architecture & Design Pattern Mandate
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why:
-- **Feature folders with thin routes**: `app/` (routes, layout), `features/<domain>/` (lazy pages), `lib/` (infrastructure without UI). Trade-off: shared feature code must move to `lib/`.
-- **Server state in a query cache** (TanStack Query), no global client store until something needs one.
-- **Backend for frontend for the session**: the login module at the gateway sets HttpOnly cookies. Rejected: tokens in script, because any injected script could read them.
+
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
+
+- **Feature-based folders with thin routes**: `app/` (routes, layout), `features/<domain>/` (lazy pages), `lib/` (infrastructure without UI). Trade-off: shared feature code must move to `lib/`.
+- **Server-State Cache** (TanStack Query), no global client store until something needs one.
+- **BFF for the session**: the login module at the gateway sets HttpOnly cookies. Rejected: tokens in script, because any injected script could read them.
 - **Runtime configuration** instead of build-time variables, so one image is promoted.
-- **One composition root** (`lib/services.ts`) and one function that calls `fetch` (`lib/http.ts`): swapping the router or the query library leaves both alone.
+- **Dependency Injection** at one composition root (`lib/services.ts`) and one function that calls `fetch` (`lib/http.ts`, a **Facade**): swapping the router or the query library leaves both alone.
 
 Alternatives and when they win (framework mode, TanStack Router, Next.js): [routers.md](references/routers.md). Apply its table first and state the choice.
+
+**Usually wrong here:** Redux-style unidirectional data flow for server data (two sources of truth); **micro-frontends** for one team; a `fetch` call outside `lib/http.ts`.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -59,6 +67,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
 - The code uses `URL.parse` and `AbortSignal.any` (all current browsers since 2024). Older browsers need a polyfill.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Topology, package manager, existing router or data library (keep them).
 2. Which pages are public, and must any be pre-rendered?
 3. Session: cookies from the login module at the gateway (default). App and gateway share one registrable domain.
@@ -94,7 +105,7 @@ A new feature: `features/<domain>/<page>.tsx`, one lazy route below `requireSess
    Report names of secrets, never values.
 2. **Baseline**: existing lint, test and build with exit codes and counts; bundle size (`du -sk` of the output folder).
 3. **Report before changing**: tokens readable by script, secrets in the bundle (already public: rotate), `react-scripts`, environment URLs frozen at build, guards that are not enforced by the API.
-4. **Increments, each with a yes and its own commit**, baseline after each:
+4. **Increments, each with its reason and its own commit**, baseline after each:
    - health, runtime configuration and CSP in the container. Send the CSP as `Content-Security-Policy-Report-Only` first and read the reports;
    - `lib/` beside the existing fetch calls, one feature at a time;
    - cookies instead of tokens in script. Needs the login module at the gateway first; signs users out once: **stop for a yes**;

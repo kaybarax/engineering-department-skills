@@ -16,12 +16,21 @@ Token verification, refresh rotation and HTTP hardening for APIs and gateways. C
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before changing auth or security middleware, state to the user which patterns you apply and why, with trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the existing identity provider and middleware chain.
+
+**Usually fits here:**
 
 - **Local verification against JWKS:** one issuer holds the private key; every service verifies with cached public keys. Trade-off: a revoked access token lives until `exp`, so keep it short.
 - **Token family with reuse detection:** rotation plus a bounded grace window; replay revokes the family.
-- **Chain of responsibility:** TLS, headers, CORS, rate limit, token, CSRF, authorization.
+- **Chain of Responsibility:** TLS, headers, CORS, rate limit, token, CSRF, authorization.
 - **Key registry by `kid`:** publish the next key before signing with it.
+- **Defence in depth:** the gateway check does not replace the service check.
+
+**Usually wrong here:**
+
+- Own login system (an identity provider does it better); symmetric signing shared by services (each could issue tokens); algorithm taken from the token.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under STOP.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +63,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Look up current stable `jose` (or the language's JOSE library), `helmet` or equivalent, and an Argon2 binding. Assets were tested with jose 6.2 and PostgreSQL 18.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. Issuer: existing provider (default) or own service.
 2. The algorithms the issuer signs with: exactly those go in the list (EdDSA, ES256 or RS256).

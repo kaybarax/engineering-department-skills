@@ -16,11 +16,20 @@ One container service on ECS with Fargate. **App Runner is closed to new custome
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing Terraform modules, the shared release gate and VPC.
 
-- **Promote by digest**: The workflow takes a commit and an image digest. It checks that CI passed for the commit, that `<repository>:sha-<commit>` in the registry has that digest (the tag `deployable-service-contract` writes), and copies the same bytes to the cloud registry. It never builds.
-- **Keyless federation**: an OIDC role per environment.
-- **Pick the mode by need**: *Express Mode* for one public HTTP container (ECS creates the load balancer, TLS, autoscaling, alarms and canary rollout; no extra charge, you pay for the resources). *Standard service* for workers, private services, several containers, or an existing service. Trade-off: Express sets deployment behaviour for you (5% canary, 3-minute bakes, alarm rollback); a standard service gives control and more to own.
+**Usually fits here:**
+
+- **Immutable artefact, promoted by digest:** the workflow takes a commit and an image digest. It checks that CI passed for the commit, that `<repository>:sha-<commit>` in the registry has that digest (the tag `deployable-service-contract` writes), and copies the same bytes to the cloud registry. It never builds.
+- **Keyless federation (least privilege)**: an OIDC role per environment.
+- **Canary with automatic rollback**: Express Mode sets it up (5% canary, 3-minute bakes, alarm rollback); a standard service gives control and more to own.
+- **Choose the mode by need**: *Express Mode* for one public HTTP container (ECS creates the load balancer, TLS, autoscaling, alarms and canary rollout; no extra charge, you pay for the resources). *Standard service* for workers, private services, several containers, or an existing service.
+
+**Usually wrong here:**
+
+- Static access keys (long-lived and copied); rebuilding per environment (untested bytes); Kubernetes for one service (cost to run).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: account, project or paid resource creation, applies, deploys, traffic moves and rollbacks.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +63,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Action SHAs and CLI versions in the asset were looked up on 2026-11-29. Re-check before use: `git ls-remote --tags https://github.com/<owner>/<action>` (use the `^{}` commit of an annotated tag) and `npm view <package> version`. Checked: AWS documentation for App Runner availability, Express Mode resources, update behaviour and deletion, stopping service deployments, and OIDC trust. No AWS API was called.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Accounts, targets, recipients and spending have no safe default: ask.
 
 1. Account IDs (separate accounts for preview and production recommended), region, service name.
 2. `ECS_MODE`: `express` or `service`.

@@ -20,11 +20,21 @@ Put a deterministic policy service between an AI agent and a signer. The agent m
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing files, tell the user which patterns you apply and why, including trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first an existing signer, policy or approval service.
+
+**Usually fits here:**
 
 - **Policy enforcement point:** agent, policy service and signer run as three identities; only the policy service can call the signer.
 - **Defence in depth:** off-chain policy plus on-chain caps plus a small wallet balance. If one fails the loss stays bounded.
 - **Maker-checker:** one person may freeze; loosening anything takes two.
+- **Idempotency key and state machine** per intent: a retry cannot pay twice.
+
+**Usually wrong here:**
+
+- Agent holding a key or building calldata: one prompt injection spends the wallet.
+- Language-model judgement as the policy: limits must be deterministic.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: every value transfer, funding a wallet, loosening policy, enabling mainnet; the agent never signs or approves.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -56,6 +66,8 @@ Standalone service (port 3025, `/api/v1`), never in the agent's process or conta
 Node 22+, a SQL database. Confirm the signer's current documentation and pin SDK versions. Verify every token address with `verify-addresses.mjs`.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
 
 1. Per agent: chains, tokens, recipients, automatic limit, per-transaction limit, 24-hour limit, transactions per hour, wallet balance ceiling.
 2. Named people: approvers, freezers, at least two admins. No service account and no agent in these roles.

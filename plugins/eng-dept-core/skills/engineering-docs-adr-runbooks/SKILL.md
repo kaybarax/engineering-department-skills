@@ -52,7 +52,7 @@ Templates follow MADR 4 (`adr/madr`, `template/adr-template.md`): the field is `
 
 ## Inputs to Confirm
 
-1. Which decisions were really made, and by whom? Never invent a reason or an alternative that nobody considered.
+1. Which decisions were really made, and by whom? Take them from the manifest, commits and code; unknown stays unknown. Never invent a reason or an alternative that nobody considered.
 2. Which runbooks matter now? 3. Where may commands be rehearsed (local, staging)?
 
 ## Step-by-Step Procedure
@@ -60,7 +60,7 @@ Templates follow MADR 4 (`adr/madr`, `template/adr-template.md`): the field is `
 ### Greenfield Path
 
 1. Copy [adr-template.md](assets/adr-template.md) to `docs/adr/0000-template.md`, [runbook-template.md](assets/runbook-template.md) to `docs/runbooks/_template.md`, [service-catalog.yaml](assets/service-catalog.yaml) to `docs/`, [check-doc-links.mjs](scripts/check-doc-links.mjs) to `scripts/`, [verify.d/50-docs.sh](assets/verify.d/50-docs.sh) to `scripts/verify.d/`.
-2. ADRs: one decision each, starting as `proposed`. Only a named person moves it to `accepted`.
+2. ADRs: one decision each, with reason, alternatives, assumptions and undo. The work follows it: `accepted`, and `decision-makers` names who really decided. Decided by an agent: `decision-makers: [agent]`, no waiting; add a person only after their own words, quoted under *Confirmation*. Only what needs an approval (`agent-working-agreement`) stays `proposed` until it is given.
 3. Catalogue: copy values from the manifest; unknown is `null`.
 4. **Runbook rule: document only commands verified in this repository.** Each command cites its source file and is either rehearsed (date, environment) or marked **NOT VERIFIED**. No generic steps such as "roll back to the previous tag" unless that script exists here; if it does not, write "no rollback procedure exists" and report the gap.
 5. Rehearse read-only steps now. **Stop for a yes** before rehearsing anything that changes data, traffic or access, and never in production.

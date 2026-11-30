@@ -16,9 +16,13 @@ Static analysis for every shell script in a repository: unquoted variables, mask
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Policy as code**: one runner used by people, hooks and CI. Trade-off: a Docker fallback is slower than a native binary.
+**Usually fits here:** **policy as code**: one runner used by people, hooks and CI (DRY). Trade-off: a Docker fallback is slower than a native binary. **Fail fast**: zero scripts found is a failure.
+
+**Usually wrong here:** global disables (they hide the next real defect); a home-made shell parser.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -52,6 +56,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Must scripts run on macOS system Bash 3.2? If yes: no `mapfile`, associative arrays, `${x,,}` or `wait -n`.
 2. Minimum severity. Default `info`: the unquoted-variable finding (SC2086) is info, so `warning` hides it.
 
@@ -73,7 +79,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    jq -r '.comments[] | "\(.level) SC\(.code)"' /tmp/sc-before.json | sort | uniq -c | sort -rn
    ```
 2. Fix by severity. Adding quotes or `set -e` changes behaviour: scripts may rely on word splitting. Run each changed script, or its dry-run mode, before and after.
-3. **Stop for a yes** before editing deploy, backup, restore or migration scripts.
+3. Deploy, backup, restore and migration scripts: a separate commit, with the reason and the behaviour before and after. **Stop for a yes** before running them outside local or test.
 4. Disable inline only, with a reason: `# shellcheck disable=SC2086 # flags must split`. No global disables.
 
 ## Owned Files & Environment Contract

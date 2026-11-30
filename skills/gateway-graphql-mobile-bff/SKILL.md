@@ -16,12 +16,19 @@ Adds a read-focused `/graphql` that composes REST backends for screens. If one s
 
 ## Architecture & Design Pattern Mandate
 
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Backend for frontend**: no database access, no business rules.
-- **Request-scoped DataLoader**: created in `createContext`, never at module level.
-- **Persisted operations** as an allowlist: production clients send hashes only.
-- **Anti-corruption adapter**: only `upstream.ts` knows backend URLs.
+**Usually fits here:**
+
+- **BFF** (backend for frontend): no database access, no business rules.
+- **Request-scoped DataLoader** (batching and cache-aside for one request): created in `createContext`, never at module level.
+- **Persisted operations** as an allowlist (secure by default): production clients send hashes only.
+- **Anti-Corruption Layer**: only `upstream.ts` knows backend URLs.
+- **Timeout** on every upstream call, and limits that fail fast when invalid.
+
+**Usually wrong here:** GraphQL for one or two calls per screen (KISS: plain REST); a Singleton loader or cache (one user sees another's data); writes retried through the BFF.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -53,6 +60,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Tested with `graphql` 16.15.0, `graphql-yoga` 6.1.1, the four `@escape.tech/graphql-armor-*` plugins and Bun 1.3.14. Stay on `graphql` 16 while the armor plugins depend on `^16`: two copies of `graphql` in one process fail with "another module or realm". Check with `bun pm ls --all | grep ' graphql@'`; exactly one line.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Mounted or standalone?
 2. First screens and their fields?

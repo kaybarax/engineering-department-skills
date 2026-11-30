@@ -16,11 +16,21 @@ Local and CI backing services: started by profile, bound to loopback, health-gat
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and report which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first an existing compose file, its volumes and ports.
 
-- **Backing-service isolation**: applications run on the host for fast reload and reach services through URLs, so a local service can be swapped for a managed one by changing a variable.
+**Usually fits here:**
+
+- **Backing services as attached resources**: applications run on the host for fast reload and reach services through URLs, so a local service can be swapped for a managed one by changing a variable.
 - **Profiles as feature toggles**: nothing starts unless asked for.
-- **Telemetry gateway**: only the collector publishes OTLP ports; the trace store stays inside the network.
+- **Gateway for telemetry**: only the collector publishes OTLP ports; the trace store stays inside the network.
+- **Health-gated start**: ready means healthy, not started.
+- **Dev/production parity**: same major versions as production.
+
+**Usually wrong here:**
+
+- Compose as the production platform without the hardening of `self-managed-vps-cloud`; ports on all interfaces (the database becomes reachable from the network).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: volume deletion, database major upgrades and volume renames.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -56,6 +66,8 @@ Docker Engine with Compose v2 or later (`docker compose version`). Image tags in
 - Jaeger 2 takes OTLP; the old Jaeger gRPC port 14250 is no longer the ingestion path. MailHog is unmaintained; Mailpit replaces it on the same ports.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. Which profiles: `postgres`, `mongo`, `redis`, `observability`, `mail`, `chain`?
 2. Production major versions of each. 3. Ports already used on this machine (below).

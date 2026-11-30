@@ -12,15 +12,24 @@ metadata:
 
 ## Purpose & When to Use
 
-A tested NGINX edge configuration: TLS, headers, rate limits, WebSockets, DNS-following upstreams. Choose NGINX when the project already uses it or needs its features. On a new single server, Caddy (`self-managed-vps-cloud`) renews certificates by itself. **One edge owns 80/443 per host**, recorded as `edge` in the manifest; if another is recorded, stop and ask.
+A tested NGINX edge configuration: TLS, headers, rate limits, WebSockets, DNS-following upstreams. Choose NGINX when the project already uses it or needs its features. On a new single server, Caddy (`self-managed-vps-cloud`) renews certificates by itself. **One edge owns 80/443 per host**, recorded as `edge` in the manifest; if another is recorded, extend that one and say so; replacing it or adding a second needs a yes.
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and report which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the edge already recorded in the manifest.
+
+**Usually fits here:**
 
 - **Reverse proxy as facade**: one hostname, several private upstreams.
-- **Token-bucket rate limiting** per client and route class.
+- **Rate limiting** (NGINX's leaky bucket with burst) per client and route class.
 - **Trust boundary**: forwarding and identity headers from clients are replaced here.
+- **Tested configuration**: the rendered file is checked before every reload.
+
+**Usually wrong here:**
+
+- Business rules or authorization decisions in the proxy (services still need their own check); a second edge on 80/443; a retry of non-idempotent requests.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: production reloads, opening ports and HSTS.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -55,6 +64,8 @@ NGINX **1.29.3 or newer** (the tested image is `nginx:1.30.8-alpine`). Check wit
 Compression is gzip. The official image has no brotli module; use brotli only with an image that contains it, and prove it with `nginx -V` or a `content-encoding: br` response.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. Domain, upstreams, paths that need WebSockets or streaming.
 2. Certificate source: mounted files, or an ACME client writing them (webroot `/var/www/acme`), and who renews and reloads.

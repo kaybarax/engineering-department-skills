@@ -16,11 +16,19 @@ Measure throughput, tail latency, the point where a service breaks and whether i
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
 
 - **Open workload model** (arrival rate): slow responses do not slow the arrivals, so latency is not under-reported (coordinated omission). Trade-off: needs enough virtual users; `dropped_iterations` shows when it had too few.
-- **Thresholds as code:** service objectives live in one file and make k6 exit non-zero (99).
-- **Generated report:** results are data, the report is a pure function of them.
+- **Policy as code: thresholds**: service objectives live in one file and make k6 exit non-zero (99).
+- **Pure function report:** results are data, the report is a pure function of them.
+- **Strategy**: smoke, load, stress and soak share one journey.
+- **No premature optimisation**: change one thing between two measured runs.
+
+**Usually wrong here:** fixed-user loops as the only evidence; load runs in shared CI (noise); **Cache-Aside**, **Sharding** or other fixes proposed before a measurement names the bottleneck.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -55,8 +63,10 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
+
 1. The question to answer (a number to reach, a size to choose, a regression to find).
-2. Objectives and expected peak rate, with their source. If the user has none, propose values, label them as proposals and get agreement.
+2. Objectives and expected peak rate, with their source. If the user has none, use proposed values, label them as proposals and continue.
 3. Target environment, its size and data volume, and who else uses it.
 4. Third parties behind it (payment, email, AI APIs): replace with stubs, or get a yes with expected cost.
 

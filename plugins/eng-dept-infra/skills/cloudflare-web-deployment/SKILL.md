@@ -16,12 +16,20 @@ Static sites, SPAs and SSR apps on Workers with static assets. An existing Cloud
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the existing framework build and `wrangler` configuration.
+
+**Usually fits here:**
 
 - **Edge static-first with compute fallthrough**: assets are served without running the Worker; only SSR and API paths run code.
 - **Adapter** (`@opennextjs/cloudflare`): keeps Next.js code portable.
-- **Separate preview Worker**: a version URL of the production Worker runs against production bindings, so preview is its own Worker with its own data.
-- Trade-off: production cannot be tested on a private URL when the Worker has Durable Objects (no version URLs are generated), so the workflow releases, tests, and restores the previous version on failure.
+- **Separate preview Worker (bulkhead)**: a version URL of the production Worker runs against production bindings, so preview is its own Worker with its own data.
+- **Automatic restore**: production cannot be tested on a private URL when the Worker has Durable Objects (no version URLs are generated), so the workflow releases, tests, and restores the previous version on failure.
+
+**Usually wrong here:**
+
+- KV as the Next.js cache (eventually consistent); preview sharing production data.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: resource creation, deploys, route and domain changes, rollbacks.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -55,6 +63,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Action SHAs and CLI versions in the asset were looked up on 2026-11-29. Re-check before use: `git ls-remote --tags https://github.com/<owner>/<action>` (use the `^{}` commit of an annotated tag) and `npm view <package> version`. Checked: wrangler 4.169.0 and `@opennextjs/cloudflare` 1.20.19 `--help` and types, Cloudflare preview-URL and Pages-migration docs, OpenNext caching docs. Confirm the Next.js versions OpenNext supports.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Accounts, targets, recipients and spending have no safe default: ask.
 
 1. Framework and build output folder.
 2. Bindings (R2, D1, KV, Durable Objects) and one copy of each for preview.

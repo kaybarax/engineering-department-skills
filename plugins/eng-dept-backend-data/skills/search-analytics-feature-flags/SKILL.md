@@ -16,12 +16,19 @@ Three independent parts; install only those asked for: search as a read model (M
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State which patterns you apply and why before writing files.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **CQRS projection:** the primary database is the truth; the index can be rebuilt at any time. Cost: eventual consistency.
+**Usually fits here:**
+
+- **CQRS / read models:** the primary database is the truth; the index can be rebuilt at any time. Cost: eventual consistency.
 - **Blue/green index:** build beside, check, switch, keep the old one.
-- **Allowlist filter:** analytics sends only declared fields. Denylists miss new fields.
-- **OpenFeature facade:** one file names the vendor. **Safe default:** a flag or analytics failure never fails a request.
+- **Allowlist filter** (secure by default): analytics sends only declared fields. Denylists miss new fields.
+- **Facade** (OpenFeature): one file names the vendor, so it is plug and play. **Null Object** as safe default: a flag or analytics failure never fails a request.
+- **Registry** of flags with owner and expiry; **Strategy** per provider.
+
+**Usually wrong here:** a search service where PostgreSQL full-text search is enough (KISS); flags as authorisation; dual writes to database and index without an idempotent indexer.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -60,6 +67,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 | OpenSearch | `_aliases` with remove and add in one request |
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Which parts. 2. Engine or vendor, self-hosted or paid (state cost). 3. Is search per tenant? 4. Consent rules, retention, where analytics data is stored. 5. Who may change production flags.
 

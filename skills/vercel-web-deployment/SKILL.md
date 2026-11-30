@@ -16,11 +16,19 @@ Next.js, Vite, Angular or Astro on Vercel, where CI decides what may ship. For W
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the existing project, build settings and `ci.yml`.
 
-- **Deploy pipeline separated from verification**: `ci.yml` verifies, [deploy-vercel.yml](assets/deploy-vercel.yml) only deploys a verified commit. Changing CI rules does not touch this file.
-- **Staged production, then promote**: production is uploaded with `--skip-domain`, smoke-tested on its own URL, and only then given the domain.
-- Trade-off: preview and production are separate builds, because client variables are inlined at build time. Both come from the same verified commit. The deploy token shares a runner with the project's build; use a token scoped to one team.
+**Usually fits here:**
+
+- **Separation of concerns, deploy apart from verification**: `ci.yml` verifies, [deploy-vercel.yml](assets/deploy-vercel.yml) only deploys a verified commit. Changing CI rules does not touch this file.
+- **Blue/green, staged then promoted**: production is uploaded with `--skip-domain`, smoke-tested on its own URL, and only then given the domain.
+- **Same verified commit**: preview and production are separate builds, because client variables are inlined at build time. The deploy token shares a runner with the project's build; use a token scoped to one team.
+
+**Usually wrong here:**
+
+- Git auto-deploy beside the gate (ships unverified commits, deploys twice); secrets under a client prefix (public).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: first run, production, domain changes and rollbacks.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +62,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Action SHAs and CLI versions in the asset were looked up on 2026-11-29. Re-check before use: `git ls-remote --tags https://github.com/<owner>/<action>` (use the `^{}` commit of an annotated tag) and `npm view <package> version`. Checked: Vercel CLI 68.0.0 `--help`, Vercel docs on external pipelines, `--skip-domain` and instant rollback.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Accounts, targets, recipients and spending have no safe default: ask.
 
 1. Vercel team and project IDs, and who creates the token.
 2. Root directory, and health path.

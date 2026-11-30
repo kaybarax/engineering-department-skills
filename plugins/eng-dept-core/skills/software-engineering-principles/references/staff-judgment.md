@@ -12,7 +12,7 @@ Principles for decisions that outlive one function. Take the section for the wor
 - **Design it twice.** Sketch two different designs before choosing.
 - **CUPID** as a check on feel: composable, does one thing, predictable, idiomatic, domain-based. [S1]
 - **Connascence.** Coupling is worse when it is stronger, farther apart, or wider. Weaken it, bring it closer, or reduce it: positional arguments to named, shared magic values to one definition, call-order dependence to one call.
-- **Package rules.** Group what changes together; do not force users to depend on what they do not use; no cycles; depend toward stability.
+- **Package rules.** Group what changes together; do not force users to depend on what they do not use; no cycles; depend toward stability. Names and conflicts: [design-vocabulary.md](design-vocabulary.md).
 - **Orthogonality, easier to change.** Unrelated things stay independent; between two correct designs choose the one easier to change.
 - **Delete.** Remove dead code and permanently disabled flags instead of keeping them. [S10]
 - **Wait for real cut points.** Factoring too early fixes the wrong boundaries. [S9]
@@ -68,7 +68,7 @@ Principles for decisions that outlive one function. Take the section for the wor
 - **Money, time and identity** get explicit types, units, zones and rounding rules.
 
 ## Delivery as a service
-- Twelve-factor: one codebase, declared dependencies, config in the environment, backing services as attached resources, separate build/release/run, stateless processes, environments alike, logs as streams. [S19]
+- Twelve-factor: one codebase, declared dependencies, config in the environment, backing services as attached resources, separate build/release/run, stateless processes, environments alike, logs as streams. [S19] All twelve, the fifteen-factor extension and limits: [systems-and-laws.md](systems-and-laws.md).
 
 ## Working with AI-written code
 - The author is accountable for every line, whoever typed it. Do not submit what cannot be explained.

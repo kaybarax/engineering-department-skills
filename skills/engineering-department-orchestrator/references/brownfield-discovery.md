@@ -28,7 +28,7 @@ Secrets: run the scanner the project already has. Otherwise propose one from `hu
 
 Read in full: instructions files, root manifest, CI workflows, container and deploy files, the newest migrations, the entry point of each service, the auth code. Follow one real request from edge to database.
 
-## Report format (`docs/discovery/YYYY-MM-DD.md`, stored after the user agrees)
+## Report format (`docs/discovery/YYYY-MM-DD.md`, stored when discovery ends; a public repository: ask first)
 
 ```markdown
 # Discovery: <project> at <commit>
@@ -49,7 +49,7 @@ Every row cites a file and line or a command output. "None found" is stated with
 
 ## Baseline
 
-Ask before installing dependencies or starting services. Use the lockfile-respecting install of the detected package manager and the project's own scripts, in this order: install, build, lint, types, unit, integration. Point tests at throwaway databases only. Record failing checks as they are; do not fix anything in this stage. If nothing runs, that is the finding, and making it run is the first increment. Tests the user agrees may fail for now: `manifest.mjs record known-failures` (`engineering-contract`), never a note alone.
+Say what you will install or start, then do it locally. Ask first if it needs credentials, costs money, reaches a shared system, or runs code of doubtful origin. Use the lockfile-respecting install of the detected package manager and the project's own scripts, in this order: install, build, lint, types, unit, integration. Point tests at throwaway databases only. Record failing checks as they are; do not fix anything in this stage. If nothing runs, that is the finding, and making it run is the first increment. Tests the user agrees may fail for now: `manifest.mjs record known-failures` (`engineering-contract`), never a note alone.
 
 ## Increment format
 
@@ -58,5 +58,6 @@ Ask before installing dependencies or starting services. Use the lockfile-respec
 Gap: <risk or finding>   Skill: <name>   Files: <paths>
 Effect on daily work: <what people will notice>
 Baseline to compare: <commands>
-Verify: <command>   Undo: <how>   Approval: <who, what for>
+Why now: <risk reduced per effort, pattern followed>   Assumes: <what, or none>
+Verify: <command>   Undo: <how>   Approval: <only for shared systems, cost, public, deletion, weaker security: who, what for>
 ```

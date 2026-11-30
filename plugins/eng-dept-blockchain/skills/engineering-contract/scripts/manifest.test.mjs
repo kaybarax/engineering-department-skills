@@ -25,6 +25,9 @@ const bad = (code, pattern, ...a) => {
 };
 const init = (l = 'greenfield') => ok('init', '--project', 'demo', '--lifecycle', l);
 const APPROVE = (what) => ['--approved-by', 'owner', '--approval', `yes, ${what} is approved`, '--decision', 'approved'];
+const WHY = (assume = 'one region') => ['--rationale', 'Modular monolith, because one team runs it', '--assumptions', assume];
+/** What init wrote before rationales existed. */
+const oldGates = () => edit((m) => { for (const s of m.stages) { if (s.rationaleRequired) s.approvalRequired = true; delete s.rationaleRequired; } });
 const passDoc = (id, name, approve) => {
   fs.writeFileSync(path.join(dir, name), 'content');
   ok('record', 'stage', id, '--document', name, '--summary', 's', ...(approve ? APPROVE(id) : []), '--status', 'passed');
@@ -110,7 +113,7 @@ test('a __proto__ key in the file is rejected, not merged', () => {
 });
 
 test('approval and evidence gates', () => {
-  init();
+  init(); oldGates();
   fs.writeFileSync(path.join(dir, 'spec.md'), 'spec');
   bad(1, /approval is required/, 'record', 'stage', 'requirements', '--document', 'spec.md', '--summary', 's', '--status', 'passed');
   assert.equal(read().stages[0].status, 'in-progress');
@@ -167,7 +170,7 @@ test('reported evidence passes with a warning', () => {
 });
 
 test('a changed approved document warns and needs a new approval', () => {
-  init(); passDoc('requirements', 'spec.md', true);
+  init(); oldGates(); passDoc('requirements', 'spec.md', true);
   fs.writeFileSync(path.join(dir, 'spec.md'), 'changed');
   assert.match(ok('validate').stderr, /spec\.md changed since/);
   bad(1, /approval is required/, 'record', 'stage', 'requirements', '--document', 'spec.md', '--summary', 'v2');
@@ -177,7 +180,7 @@ test('a changed approved document warns and needs a new approval', () => {
 
 test('next: start, resume, blocked, added stage, complete', () => {
   init();
-  assert.match(ok('next').stdout, /START requirements[\s\S]*approval is required/);
+  assert.match(ok('next').stdout, /START requirements[\s\S]*a rationale is required/);
   ok('record', 'stage', 'requirements', '--status', 'in-progress', '--owner', 'agent-a');
   assert.match(ok('next').stdout, /RESUME requirements.*agent-a/);
   passDoc('requirements', 'a.md', true); passDoc('architecture', 'b.md', true); passDoc('plan', 'c.md');
@@ -258,7 +261,7 @@ test('an approval that names nothing, or another stage, is refused', () => {
   const rec = (words) => ['record', 'stage', 'requirements', '--document', 'spec.md', '--summary', 's', '--approved-by', 'o', '--approval', words, '--decision', 'approved', '--status', 'passed'];
   for (const w of ['yes', 'approve local commits in the trial repo only', 'the architecture is approved', 'prerequirements ok']) bad(1, /must name what was approved/, ...rec(w));
   assert.equal(read().stages[0].approval, undefined);
-  for (const w of ['Requirements: approved', 'I approve docs spec.md', 'the spec is fine', 'specification agreed, go']) { ok(...rec(w)); }
+  for (const w of ['Requirements: approved', 'I approve docs spec.md', 'the spec is fine', 'specification complete, go']) { ok(...rec(w)); }
   bad(1, /must name/, 'record', 'stage', 'release', '--status', 'skipped', '--reason', 'r', '--approved-by', 'o', '--approval', 'skip it', '--decision', 'approved');
   edit((m) => { m.stages[0].approval.words = 'ok'; });
   assert.match(ok('validate').stderr, /does not name the stage/);
@@ -418,6 +421,73 @@ test('validate warns about older evidence that could hide a failure', () => {
   init();
   edit((m) => { m.stages[0].evidence = [{ kind: 'command', command: 'npm test | tail -5', exitCode: 0, source: 'captured', summary: 's', at: '2026-01-01T00:00:00Z' }, { kind: 'command', command: 'npm test; date', exitCode: 0, source: 'captured', summary: 's', at: '2026-01-01T00:00:00Z' }]; });
   assert.match(ok('validate').stderr, /npm test \| tail -5[\s\S]*npm test; date/);
+});
+
+// ---------- a rationale is the agent's, an approval is the user's
+test('design stages pass on a rationale with assumptions, without any approval', () => {
+  init();
+  const spec = path.join(dir, 'spec.md');
+  fs.writeFileSync(spec, 'spec');
+  const rec = (...a) => ['record', 'stage', 'requirements', '--document', 'spec.md', '--summary', 's', ...a];
+  bad(1, /a rationale is required/, ...rec('--status', 'passed'));
+  bad(2, /go together/, ...rec('--rationale', 'because'));
+  bad(2, /go together/, ...rec('--assumptions', 'a'));
+  bad(2, /go together/, ...rec('--rationale', ' ', '--assumptions', 'a'));
+  ok(...rec(...WHY('one region; English only'), '--status', 'passed'));
+  const s = read().stages[0];
+  assert.equal(s.approval, undefined);
+  assert.deepEqual(s.rationale.assumptions, ['one region', 'English only']);
+  assert.match(ok('validate').stderr, /assumptions the user has not confirmed: one region; English only/);
+  ok('record', 'stage', 'requirements', ...APPROVE('requirements'));
+  assert.doesNotMatch(ok('validate').stderr, /not confirmed/);
+  edit((m) => { delete m.stages[0].approval; delete m.stages[0].rationale; });
+  bad(1, /passed but a rationale is required/, 'validate');
+});
+test('a changed document needs its rationale again, and a rejection outlives both', () => {
+  init(); fs.writeFileSync(path.join(dir, 'spec.md'), 'v1');
+  const rec = (...a) => ['record', 'stage', 'requirements', '--document', 'spec.md', '--summary', 's', ...a];
+  ok(...rec(...WHY('none'), '--status', 'passed'));
+  assert.deepEqual(read().stages[0].rationale.assumptions, []);
+  fs.writeFileSync(path.join(dir, 'spec.md'), 'v2');
+  assert.match(ok('validate').stderr, /record it again with its rationale/);
+  bad(1, /a rationale is required/, ...rec());
+  ok(...rec(...WHY(), '--status', 'passed'));
+  ok('record', 'stage', 'requirements', '--approved-by', 'o', '--approval', 'no, not these requirements', '--decision', 'rejected');
+  fs.writeFileSync(path.join(dir, 'spec.md'), 'v3');
+  bad(1, /rejected by o/, ...rec(...WHY(), '--status', 'passed'));
+  assert.equal(read().stages[0].approval.decision, 'rejected');
+});
+test('a rationale never replaces a required approval, and release approval cannot be switched off', () => {
+  init();
+  for (const s of ['release', 'deploy-staging', 'dns-cutover']) {
+    ok('record', 'stage', s, '--title', 'T', '--run', 'test -d .', '--summary', 's');
+    assert.equal(read().stages.find((x) => x.id === s).approvalRequired, true);
+    bad(1, /cannot be switched off/, 'record', 'stage', s, '--approval-required', 'false');
+  }
+  bad(1, /approval is required/, 'record', 'stage', 'deploy-staging', ...WHY(), '--status', 'passed');
+  bad(1, /cannot be switched off/, 'record', 'stage', 'go-live', '--title', 'T', '--approval-required', 'false');
+  assert.equal(read().stages.some((x) => x.id === 'go-live'), false);
+  ok('record', 'stage', 'import', '--title', 'Import', '--approval-required', 'true', '--run', 'test -d .', '--summary', 's');
+  bad(1, /cannot be switched off/, 'record', 'stage', 'import', '--approval-required', 'false');
+  bad(1, /approval is required/, 'record', 'stage', 'import', ...WHY(), '--status', 'passed');
+  bad(1, /cannot be switched off/, 'record', 'stage', 'requirements', '--rationale-required', 'false');
+});
+test('older manifests stay valid and keep their approvals; a design stage may change to a rationale', () => {
+  init(); oldGates(); passDoc('requirements', 'a.md', true);
+  ok('validate');
+  fs.writeFileSync(path.join(dir, 'b.md'), 'b');
+  const rec = (...a) => ['record', 'stage', 'architecture', '--document', 'b.md', '--summary', 's', ...WHY(), ...a, '--status', 'passed'];
+  bad(1, /approval is required/, ...rec());
+  ok(...rec('--approval-required', 'false'));
+  const s = read().stages[1];
+  assert.deepEqual([s.approvalRequired, s.rationaleRequired, s.approval], [false, true, undefined]);
+});
+test('a decision keeps its rationale', () => {
+  init();
+  ok('record', 'decision', 'd1', '--title', 'Queue', '--alternatives', 'cron;none', '--status', 'accepted', ...WHY());
+  assert.equal(read().decisions[0].rationale.assumptions[0], 'one region');
+  edit((m) => { m.decisions[0].rationale.by = 'owner'; });
+  bad(1, /unknown key "by"/, 'validate');
 });
 
 // ---------- the decision is separate from the words

@@ -16,12 +16,18 @@ Run a few critical browser journeys with Cypress on the same gates as `playwrigh
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
 
 - **Plug-in runner behind `verify.d`.** The project owns how the app starts (`E2E_SERVER_COMMAND`), when it is ready (`/health/ready`) and how a user signs in (`/login`, `/api/v1/auth/*`, `AUTH_REDIRECT_URI`, `e2e/oidc.sh`), and the target is `E2E_BASE_URL` for both runners. Cypress only consumes these, so Playwright can replace it, or run beside it during a migration, without a change to the app or CI.
-- **Neutral report as the interface.** Cypress writes JUnit; `check-tests.mjs` judges it.
-- **Hermetic tests.** Each test creates its own data and runs alone or in any order.
-- Considered: Playwright (default); both at once (only during a migration, because two runners cost two sets of upgrades).
+- **Adapter by neutral report.** Cypress writes JUnit; `check-tests.mjs` judges it.
+- **Hermetic tests** (no shared state). Each test creates its own data and runs alone or in any order.
+- **Facade**: `cy.signIn()` hides the provider's form.
+
+**Usually wrong here:** Cypress for a new project without a reason from the reference (Playwright is the default); both runners at once except during a migration (two sets of upgrades); end-to-end tests for logic (test pyramid).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -57,6 +63,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Cypress or Playwright, by the reference. Journeys that must work, written down before the specs.
 2. Browser: Chrome by default. Electron is deprecated; WebKit is experimental and has no `cy.origin()`, so the sign-in here cannot run on it.
 3. Target: local app (default) or a deployed URL. **Only `*.smoke.cy.ts` specs run against a shared or production URL.**
@@ -84,10 +92,10 @@ These apply to every step below. Full version: `agent-working-agreement`.
    node -p "require('cypress/package.json').version"
    ```
 2. Run the existing suite twice; record passes, failures and duration. Hide nothing.
-3. Report: version gap, removed calls in use (`Cypress.env()`, `cy.exec()`, `cy.end()` are gone in 16), Cypress Cloud use with its cost and what it uploads, specs without assertions, `retries` above 0. Show the plan and wait.
+3. Report: version gap, removed calls in use (`Cypress.env()`, `cy.exec()`, `cy.end()` are gone in 16), Cypress Cloud use with its cost and what it uploads, specs without assertions, `retries` above 0. Show the plan with its reasons and continue.
 4. Add the gate beside what exists: the JUnit reporter lines of [cypress.config.ts](assets/cypress.config.ts) with `includePending: true`, its `excludeSpecPattern` for quarantined specs, the two scripts, `75-e2e-cypress.sh`, and a baseline at today's count. The baseline needs a run without failed or pending tests: until then keep `75-e2e-cypress.sh` out and follow brownfield step 4 of `vitest-jest-unit-integration-testing`. Cypress 13 works (run on 13.17.0): `cypress-run.mjs` leaves out `--posix-exit-codes` where `cypress run --help` does not list it. Leave spec names and an existing sign-in alone. The gate looks for `cypress.config.ts` and `*.cy.ts`; a JavaScript project changes these two names in its copy.
 5. Set `retries: 0`. A test that now fails was already unstable: fix it or use `flaky-test-management`.
-6. Upgrade one major at a time with the [changelog](https://docs.cypress.io/app/references/changelog); each needs a yes. Secrets move from `Cypress.env()` to `cy.env()`, public values to `expose`.
+6. Upgrade one major at a time with the [changelog](https://docs.cypress.io/app/references/changelog); each on its own commit with its reason. Secrets move from `Cypress.env()` to `cy.env()`, public values to `expose`.
 
 ### Everyday Work
 
@@ -100,7 +108,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ### Approval Stops
 
-Wait for a yes before: any other spec against a shared or production URL, Cypress Cloud, `--record` or `cy.prompt` (name the cost and that data leaves the project), a major upgrade, quarantining or removing a test, lowering the baseline, moving to another runner.
+Wait for a yes before: any other spec against a shared or production URL, Cypress Cloud, `--record` or `cy.prompt` (name the cost and that data leaves the project), quarantining or removing a test, lowering the baseline.
 
 ## Owned Files & Environment Contract
 

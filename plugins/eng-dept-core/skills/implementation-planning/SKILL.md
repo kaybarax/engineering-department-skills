@@ -1,6 +1,6 @@
 ---
 name: implementation-planning
-description: "Use when a spec or multi-step change is approved and needs a plan, task breakdown, estimate of order or 'what do we do first': produces small ordered tasks with files, tests, verification and undo."
+description: "Use when a spec or multi-step change is ready and needs a plan, task breakdown, estimate of order or 'what do we do first': produces small ordered tasks with files, tests, verification and undo."
 license: Apache-2.0
 metadata:
   department: engineering-process
@@ -12,7 +12,7 @@ metadata:
 
 ## Purpose & When to Use
 
-Turn an approved spec or change into tasks another agent could execute without asking what you meant. Use when work needs more than one commit, more than one session, or more than one agent. A single small change needs no plan file.
+Turn a spec or change into tasks another agent could execute without asking what you meant. Use when work needs more than one commit, more than one session, or more than one agent. A single small change needs no plan file.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -31,9 +31,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Procedure
 
-1. **Preconditions.** Spec approved and architecture decided. Missing either: stop and go back to `requirements-intake-and-spec` or `software-engineering-architecture-patterns`.
-2. **Read the code you will change.** Name real files and functions. For an existing project run the baseline (install, build, lint, tests) and write counts and exit codes in the plan header.
-3. **Find the unknowns first.** Anything that could invalidate the plan (an API limit, a library that may not do it) becomes an early task whose only output is an answer with its source.
+1. **Preconditions.** Spec and architecture recorded, with reasons and assumptions. Missing either: do that first with `requirements-intake-and-spec` or `software-engineering-architecture-patterns`.
+2. **Read the code you will change.** Name real files and functions, and what each task reuses or extends instead of building again. For an existing project run the baseline (install, build, lint, tests) and write counts and exit codes in the plan header.
+3. **Find the unknowns first.** Anything that could invalidate the plan (an API limit, a library that may not do it) becomes an early task whose only output is an answer with its source. Assumptions the plan rests on are listed in its header, each with the tasks that change if it is wrong.
 4. **First task is the walking slice** on a new project: one real user action through every layer, with a test and CI. Breadth depends on it.
 5. **Write tasks** from [plan-template.md](assets/plan-template.md) into `docs/plans/<name>.md`:
    - Units split by reason to change, nothing built for an unstated need (`software-engineering-principles`).
@@ -44,8 +44,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
    - `Verify`: a command that can fail, with a project script that exists or that an earlier task creates.
    - `Undo`: how to take this step back. For data, see `database-migration-safety`.
 6. **Order** by risk and dependency, in small batches that can each land and be undone (`software-engineering-principles`, Change flow). Two tasks that share a file must depend on one another; otherwise they may run in parallel (`multi-agent-coordination`).
-7. **Mark approval stops** in the task title as `[APPROVAL]`: migrations, deploys, cost, public content, deletions.
-8. **Check, show the plan, then start.** Update `Status` as tasks finish, never in advance. If the plan proves wrong, change the plan and say why before changing code.
+7. **Mark approval stops** in the task title as `[APPROVAL]`: migrations and data changes on shared systems, deploys, cost, public content, deletions, weaker security. Nothing else waits: design choices are stated and recorded in the task that makes them.
+8. **Check, show the plan, and start at once.** Order tasks so that work without an approval stop is not held up by one. Update `Status` as tasks finish, never in advance. If the plan proves wrong, change the plan and say why before changing code.
 
 Record it: `manifest.mjs record stage plan --document docs/plans/<name>.md --summary "<task count>" --status passed`.
 

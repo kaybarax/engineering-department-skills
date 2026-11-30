@@ -14,8 +14,19 @@ metadata:
 Prepare an app for more than one language, or find broken translations in one that already has them.
 
 ## Architecture & Design Pattern Mandate
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and state your choices:
-- **Message catalogs as data** in ICU MessageFormat, one file per locale, source locale as the contract. **Adapter**: components call one translate function, so the library can change. Trade-off: ICU syntax must be taught to translators.
+
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
+
+- **Message catalogs as data** in ICU MessageFormat (single source of truth), one file per locale, source locale as the contract. Trade-off: ICU syntax must be taught to translators.
+- **Adapter**: components call one translate function, so the library can change.
+- **Strategy**: locale choice and formatting are picked per request, passed explicitly.
+- **Fail fast**: the gate rejects missing keys and invalid ICU.
+
+**Usually wrong here:** concatenated fragments or keys built at run time (untranslatable, uncheckable); an **Interpreter** of your own for plurals (use ICU); a second i18n library beside the existing one.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -51,6 +62,9 @@ Any topology. **Greenfield**: catalogs from the first screen. **Brownfield**: ex
 Look up versions and setup in the official docs. Keep a library the project already uses.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
+
 1. Locales (BCP 47, for example `pt-BR`), source locale, fallback per locale.
 2. URL strategy (path prefix by default) and what happens to existing URLs.
 3. Who translates and approves. Machine translation of legal, medical or payment text needs a person's review. Sending text to a translation service shares it with a third party and may cost money: **ask first**.
@@ -74,7 +88,7 @@ Look up versions and setup in the official docs. Keep a library the project alre
    grep -rnE '>[^<>{}]*[A-Za-z]{3,}[^<>{}]*<' --include='*.tsx' --include='*.html' --exclude-dir=node_modules src | head -40
    grep -rnE "toLocale(Date|Time)?String\(\)|margin-(left|right)|text-align: *(left|right)" --exclude-dir=node_modules src | head -40
    ```
-2. Run the gate, report the counts, fix the source locale first. Do not invent translations to make it pass: list missing ones for the translator. `--allow-same` is for real identical words such as brand names, agreed with the user.
+2. Run the gate, report the counts, fix the source locale first. Do not invent translations to make it pass: list missing ones for the translator. `--allow-same` is for real identical words such as brand names, each listed with its reason in the report.
 3. Extract one feature, compare screenshots in the source locale, continue.
 4. Changing public URLs needs redirects and affects search ranking: **ask first**.
 5. **Every day**: a pull request that adds text adds keys in the source locale and marks the others for translation.

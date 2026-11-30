@@ -20,11 +20,20 @@ Provide the **technical controls** a compliance owner asks for: wallet ownership
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing files, tell the user which patterns you apply and why, including trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first vendor APIs and the project's identity provider.
+
+**Usually fits here:**
 
 - **Policy decision point:** rules are data with a version and a sign-off id; code only evaluates them.
 - **Ports and adapters:** `KycProviderPort`, `ScreeningPort`, `TravelRulePort`; vendors can be swapped.
-- **Data minimisation:** personal data stays with the provider or in one encrypted store; everything else uses an opaque subject id. Nothing personal on chain, including hashes of it.
+- **Data minimisation:** personal data stays with the provider or in one encrypted store; everything else uses an opaque subject id.
+- **Fail closed:** a vendor outage or stale result is never a pass.
+
+**Usually wrong here:**
+
+- Anything personal on chain, including hashes of it (cannot be erased); thresholds or legal rules in code (they change and belong to counsel).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: sign-offs, production use, deleting or redacting data.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -56,6 +65,8 @@ Standalone service (port 3026, `/api/v1`) called by payments, RWA and gateways; 
 Node 22+. Checked facts: ERC-4361 (SIWE) is Final; viem's public-client `verifyMessage` covers EOAs, ERC-1271, ERC-6492 and ERC-8010; viem's `verifySiweMessage` takes `domain` and `nonce` as optional, so **pass them and the address every time**; VC Data Model 2.0 and Bitstring Status List 1.0 are W3C Recommendations. Pin `viem` and any credential library; read each vendor's webhook-signature page.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
 
 All from named people, recorded with a source:
 

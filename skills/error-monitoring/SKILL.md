@@ -16,10 +16,20 @@ Know about unexpected errors, with a readable stack, the release and the request
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State which patterns you apply and why before writing files.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first an existing SDK, logger and request ID.
+
+**Usually fits here:**
 
 - **Port and adapter:** code calls `reportError()`; one file imports the vendor SDK. Changing vendor changes that file.
-- **Allowlist at the boundary:** events are rebuilt from safe parts. A denylist fails when an SDK update collects more: from version 11 the Sentry SDK collects user identity and request bodies by default and relies on a key denylist ([docs](https://docs.sentry.io/platforms/javascript/guides/node/configuration/options/)). Cost: less context; use the request ID to find the log line.
+- **Allowlist at the boundary:** events are rebuilt from safe parts. Cost: less context; use the request ID to find the log line.
+- **Handle at the boundary:** report once, where the error is handled.
+
+**Usually wrong here:**
+
+- **Denylist:** fails when an SDK update collects more: from version 11 the Sentry SDK collects user identity and request bodies by default and relies on a key denylist ([docs](https://docs.sentry.io/platforms/javascript/guides/node/configuration/options/)).
+- Vendor calls across the code (a swap touches every file).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: account creation, spending and sending data to a third party.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -52,6 +62,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 `npm view @sentry/node version` (11.20.0 tested on 2026-11-29), `npm view @sentry/cli version`. Other languages: use the official SDK and port the allowlist and its tests. A self-hosted or compatible server must accept the SDK version: check its docs before choosing.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. Hosted or self-hosted, region, quota and monthly cost. 2. Is sending stack traces to a third party allowed? 3. Who receives alerts, and when. 4. Retention.
 

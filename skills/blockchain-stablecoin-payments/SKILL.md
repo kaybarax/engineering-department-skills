@@ -18,11 +18,20 @@ Build or repair a service that matches finalized stablecoin transfers to orders,
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing files, tell the user which patterns you apply and why, including trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the project's order, ledger and outbox code (`idempotency-durable-operations`).
+
+**Usually fits here:**
 
 - **Ports and adapters:** payment rules are pure code; node, indexer, screening provider and treasury wallet are replaceable adapters.
-- **State machine + idempotent consumer + transactional outbox:** at-least-once delivery with consumers that deduplicate. Do not promise exactly-once.
+- **State machine, idempotent consumer, transactional outbox:** at-least-once delivery with consumers that deduplicate.
 - **Double-entry ledger** in integer base units.
+- **Separation of duties** for refunds: request, approve, sign.
+
+**Usually wrong here:**
+
+- Promising exactly-once delivery (it does not exist across these systems); floating-point amounts; optimistic credit before finality (a reorg gives goods away).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: refunds, mainnet, any transfer of value; sign-off stays required.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +63,8 @@ Standalone service by default (port 3020, API under `/api/v1`); a module in an e
 Node 22 or later. Confirm current `viem` (or the project's existing SDK) with `npm view viem version` and pin it. Token addresses come only from the issuer's own documentation; [contracts.example.json](assets/contracts.example.json) shows Circle's Base entries as published on the recorded date. Re-read the source and re-run the check; do not trust the copy.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
 
 1. **Sign-off (required):** record for `stablecoin-payments` covering every jurisdiction served. Without it, work on testnet only.
 2. Chains and tokens, with the issuer's documentation page for each.

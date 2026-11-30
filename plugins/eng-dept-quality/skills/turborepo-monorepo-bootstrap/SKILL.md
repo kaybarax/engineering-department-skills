@@ -16,10 +16,18 @@ Set up or harden a pnpm and Turborepo workspace. Only when a monorepo is chosen 
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Modular monorepo**: `apps/*` may depend on `packages/*`, never the reverse. Trade-off: shared versions, shared CI.
-- **Task graph with content-addressed caching**: correct only when inputs, outputs and env are declared.
+**Usually fits here:**
+
+- **Modular monorepo**: `apps/*` may depend on `packages/*`, never the reverse (acyclic, low coupling). Trade-off: shared versions, shared CI.
+- **Pipes and filters** as a task graph with content-addressed caching: correct only when inputs, outputs and env are declared.
+- **Single source of truth (DRY)**: catalogs hold versions once.
+- **Least privilege**: install scripts are allowed by name only.
+
+**Usually wrong here:** a package per folder without a second consumer (YAGNI; each adds build and version work); a remote cache by default (it sends build output to others); a monorepo for one app.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -60,6 +68,8 @@ curl -s https://raw.githubusercontent.com/nodejs/Release/main/schedule.json | jq
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
+
 1. Scope. 2. Flat `apps/*` or families (`workspace-taxonomy-refactor`)? 3. Remote cache: none (default), Vercel or self-hosted? Remote caches receive build output; that needs approval.
 
 ## Step-by-Step Procedure
@@ -86,7 +96,7 @@ curl -s https://raw.githubusercontent.com/nodejs/Release/main/schedule.json | jq
 3. `pipeline` to `tasks`: `npx @turbo/codemod migrate`, review the diff. pnpm 10 to 11: the pnpm docs' codemod, same rule.
 4. Tasks with no `outputs` restore nothing on a hit; add the real ones.
 5. Catalogs: `pnpm catalog migrate` on a clean tree, then compare versions before and after.
-6. **Stop for a yes** before a pnpm or Node major upgrade.
+6. A pnpm or Node major upgrade is its own commit: state the reason and the undo, compare the build before and after.
 
 ## Owned Files & Environment Contract
 

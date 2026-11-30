@@ -16,12 +16,18 @@ Version, changelog, tag and publish packages from CI with a person approving eac
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Intent separate from execution.** Pull requests add a change file; CI turns them into a version pull request, then a publish.
-- **Build once, publish that artifact.** `pack` builds with no publish identity; `publish` uploads those tarballs. Trade-off: more jobs, much smaller blast radius.
-- **Short-lived identity.** npm trusted publishing (OIDC); no stored publish token.
-- **Attached to CI, not merged with it.** `release.yml` has no lint or test steps. It calls the shared `release-gate.yml`, so changing CI does not touch it.
+**Usually fits here:**
+
+- **Intent separate from execution** (separation of concerns). Pull requests add a change file; CI turns them into a version pull request, then a publish.
+- **Immutable infrastructure: build once, publish that artifact.** `pack` builds with no publish identity; `publish` uploads those tarballs. Trade-off: more jobs, much smaller blast radius.
+- **Least privilege, short-lived identity.** npm trusted publishing (OIDC); no stored publish token.
+- **Plug-in: attached to CI, not merged with it.** `release.yml` has no lint or test steps. It calls the shared `release-gate.yml`, so changing CI does not touch it.
+
+**Usually wrong here:** publishing from a laptop; a rebuild between test and publish; a second release tool beside the existing one.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -56,6 +62,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 - SBOM: `pnpm sbom` (pnpm 11) or `npm sbom --sbom-format cyclonedx`. If a standalone generator is needed, the npm package is `@cyclonedx/cdxgen`; `cdxgen` does not exist on npm.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
 
 1. Which packages are public; every other one has `"private": true`.
 2. Registry and access (`public` / `restricted`), release branches, pre-release tags.

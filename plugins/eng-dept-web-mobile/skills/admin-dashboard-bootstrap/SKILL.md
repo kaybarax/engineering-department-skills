@@ -14,9 +14,19 @@ metadata:
 Build a separate internal application for support, compliance and operations staff, or extract admin screens from a customer app. Enforcement of permissions belongs to the API; this skill builds the interface and proves that the API refuses.
 
 ## Architecture & Design Pattern Mandate
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why:
-- **Feature slices with CQRS read views**: paginated query endpoints for tables, explicit audited commands for changes. Trade-off: more endpoints than generic CRUD.
-- **Command** for privileged actions (confirmation, reason, idempotency key), **guard** for navigation, **adapter** for service health.
+
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
+
+- **Vertical slices with CQRS read views**: paginated query endpoints for tables, explicit audited commands for changes. Trade-off: more endpoints than generic CRUD.
+- **Command** for privileged actions (confirmation, reason, idempotency key): one auditable object per action.
+- **Proxy** as route guard for navigation only; the API enforces (defence in depth, least privilege).
+- **Adapter** for service health; **Strangler** when extracting from a customer app.
+
+**Usually wrong here:** permission checks only in the interface (hiding is not enforcing); **Active Record**-style generic CRUD over tables (no reason, no audit); **Optimistic Update** on irreversible actions.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -47,6 +57,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
 - Look up `@tanstack/react-table`, `@tanstack/react-query` and the framework with `npm view <package> version peerDependencies`.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
+
 1. Roles and permissions, and who approves changes to them.
 2. Network exposure: VPN, zero-trust proxy or SSO only. Never public by default.
 3. Modules: health, audit, users, flags. Feature flags are edited through `search-analytics-feature-flags`, not stored here.

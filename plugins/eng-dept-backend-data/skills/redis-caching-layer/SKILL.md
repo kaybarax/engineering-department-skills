@@ -16,12 +16,18 @@ Cache-aside, invalidation, distributed rate limits and a least-privilege Redis o
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Cache-aside** with single-flight loading and jittered TTL. **Namespace versioning** for invalidation, so no `KEYS` or `SCAN`.
-- **Atomic Lua** for the limiter, using the server clock.
-- **Degrade to the source, not to a second cache.** On a Redis fault the loader runs. An in-memory copy per process is inconsistent across instances and cannot be invalidated; add one only if the user accepts that.
-- Trade-off: the sliding-window log is exact but stores one entry per allowed request. For limits in the thousands use a token bucket.
+**Usually fits here:**
+
+- **Cache-Aside** with single-flight loading and jittered TTL. **Namespace versioning** for invalidation, so no `KEYS` or `SCAN`.
+- **Rate Limiting** by atomic Lua, using the server clock. Trade-off: the sliding-window log is exact but stores one entry per allowed request. For limits in the thousands use a token bucket.
+- **Degrade to the source, not to a second cache.** On a Redis fault the loader runs. An in-memory copy per process is inconsistent across instances and cannot be invalidated; add one only if a requirement accepts that, and say so.
+- **Bulkhead**: queues live on a separate instance. **Least privilege** by ACL and key prefix.
+
+**Usually wrong here:** a cache with no measured slow read (YAGNI); **Write-Through** or caching for authorization decisions (stale data is harmful); a Redis lock as the only protection for money.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -53,6 +59,8 @@ Standalone (default): `src/cache/`, `infra/redis/`. Monorepo: `packages/cache/`,
 `npm view ioredis version`; pin the client and the server image by digest. Checked with ioredis 6.1.0 and Redis 8.12; the config and ACL file also load on `valkey/valkey:8-alpine`.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
 
 1. Managed or self-hosted? Managed services usually block `CONFIG` and manage ACLs themselves.
 2. For each limit: subject (user, key, IP behind a trusted proxy), number, window, and **fail open or closed**. Closed for login, payment and abuse limits.

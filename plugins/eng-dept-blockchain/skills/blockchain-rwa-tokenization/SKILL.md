@@ -27,11 +27,20 @@ This skill does not generate token contracts and does not make an issuance "comp
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing files, tell the user which patterns you apply and why, including trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first an audited token implementation.
 
-- **Gate / state machine:** every step needs an evidence object; the default is refusal.
+**Usually fits here:**
+
+- **State machine gate:** every step needs an evidence object; the default is refusal.
 - **Ports and adapters:** custodian, identity, payment and contract sit behind interfaces, so a token implementation or provider can be swapped.
 - **Separation of duties:** request, approve and sign are different people.
+- **Append-only evidence:** added, never merged over a request.
+
+**Usually wrong here:**
+
+- Own token contract (unaudited, and transfer rules are legal rules); one service account that requests and approves.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: issuance, redemption, freezes, role changes; legal sign-off stays required.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -63,6 +72,8 @@ Standalone issuer service (port 3027, `/api/v1`); a module in an existing repo w
 Node 22+. Reference interface: **ERC-3643** (status Final when checked): `IERC3643`, `IIdentityRegistry.isVerified`, `ICompliance.canTransfer`. Read it at eips.ethereum.org. `forcedTransfer` bypasses compliance rules, but the receiver must still be verified. The published T-REX implementation (`@tokenysolutions/t-rex`, GPL-3.0) pins its own Solidity and OpenZeppelin versions: check the licence with the user, obtain the audit report for the exact version, and do not mix versions. ERC-7518 (ERC-1155 based) was in Review, not Final; use it only as an informed choice, not as a default reference.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
 
 1. **Legal sign-off (required):** approved, in date, conditions met, covering `rwa-offering` in every jurisdiction where the asset or a holder is. No sign-off: design documents and testnet only.
 2. Asset class, issuer, custodian, statement cadence and how a statement's signature is verified.

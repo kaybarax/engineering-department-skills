@@ -18,11 +18,20 @@ Build the **off-chain** part of a device reward network: device identity, signed
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing files, tell the user which patterns you apply and why, including trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing ingestion, queue and key storage.
 
-- **Pipeline:** signature, time window, challenge, replay, plausibility, scoring. Each stage is replaceable.
+**Usually fits here:**
+
+- **Pipes and filters:** signature, time window, challenge, replay, plausibility, scoring. Each stage is replaceable.
 - **Idempotent consumer:** `(deviceId, seq)` counts once.
-- **Off-chain compute, on-chain commitment:** deterministic rewards, published root, independent recomputation.
+- **Off-chain compute, on-chain commitment:** deterministic rewards, published Merkle root, independent recomputation.
+- **Pull payments:** recipients claim against the root.
+
+**Usually wrong here:**
+
+- Rewards computed on chain (cost, and the inputs are off chain anyway); trusting a signature as proof of physical work.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: publishing a root, funding, real payouts.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +63,8 @@ Standalone service (port 3024, `/api/v1`) with an epoch worker; MQTT or HTTP ada
 Node 22+ (`node:crypto` covers Ed25519 and P-256). For Merkle trees use `@openzeppelin/merkle-tree` at a pinned version; its standard leaf is a double keccak of the ABI-encoded values, checked against viem for the leaf below.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
 
 1. What is measured, and how a person could cheat it. Write the three cheapest attacks first.
 2. Key storage in the device (secure element, TEE or plain software) and who enrols it. Software keys: prototype only, say so.

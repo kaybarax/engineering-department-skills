@@ -18,11 +18,20 @@ Build the **off-chain** service that limits, prepares and tracks transfers over 
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before writing files, tell the user which patterns you apply and why, including trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the provider's published SDK, contracts and status API.
+
+**Usually fits here:**
 
 - **Ports and adapters:** one `BridgePort` per provider, so a provider can be replaced without touching policy or state.
 - **Process manager:** a persisted state machine per operation; every step needs evidence.
-- **Circuit breaker + policy gate:** deny by default; only a person closes the breaker.
+- **Circuit breaker and policy gate:** deny by default; only a person closes the breaker.
+- **Idempotency key** per operation: a retry never burns or mints twice.
+
+**Usually wrong here:**
+
+- Own bridge, relayer or message receiver (out of scope, and it can lose everything); a distributed transaction view of two chains (they finalise separately; model the in-between states).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: every value-moving transaction, mainnet, closing a breaker.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +63,8 @@ Standalone service (port 3022, `/api/v1`) with a tracker worker, or a module in 
 Node 22+. Per provider, record from its own docs: current version, contract addresses, chain identifiers (a CCTP *domain* is not a chain id), finality levels, message statuses, pause behaviour, who can upgrade it, audits. As checked: CCTP V2 is current and V1 is legacy; Standard Transfer (`minFinalityThreshold` 2000 or more) attests after hard finality, about 15 to 19 minutes from Ethereum, Base, Arbitrum and OP; Fast Transfer (1000 or less) attests after inclusion and relies on an allowance to cover reorgs. The attestation host is `iris-api.circle.com` (`iris-api-sandbox.circle.com` for testnet), path `/v2/messages/{sourceDomainId}` with a transaction hash or nonce; stay under 35 requests per second.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
 
 1. Provider and exact routes, one direction each.
 2. Finality level per route and who accepts the risk of a faster one.

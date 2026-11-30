@@ -47,8 +47,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
    | Attempt | Hypothesis | Test | Result |
    |---|---|---|---|
 
-6. **After three wrong hypotheses, stop.** Report the table, what is ruled out, and what access or information would help. Question the design, not only the line.
-7. **Fix the cause** where the bad value is created, not where it is noticed. Failing regression test first (`test-first-development`). One fix, no extra refactoring. Search for the same mistake elsewhere and list the hits.
+6. **After three wrong hypotheses, stop.** Report the table, what is ruled out, and what access or information would help; do not ship a guess. Question the design, not only the line.
+7. **Fix the cause** where the bad value is created, not where it is noticed. Failing regression test first (`test-first-development`). State why the fix belongs there and what it follows or reuses; no answer is awaited for a local, reversible fix. One fix, no extra refactoring. Search for the same mistake elsewhere and list the hits.
 8. **Remove** debug logs, temporary flags and test data.
 
 **Not fixes:** a retry or longer timeout without a known cause, catching and ignoring, a sleep, a null check that hides the missing value, skipping the test, clearing a cache with no explanation, pinning an old version without naming the defect.

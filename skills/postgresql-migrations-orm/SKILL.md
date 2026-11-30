@@ -16,11 +16,19 @@ A PostgreSQL data layer with Drizzle (default, SQL-first) or Prisma: migrations,
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Ports and adapters** with **Repository**: domain code does not import the ORM.
+**Usually fits here:**
+
+- **Repository** behind a **Hexagonal** port where rules need isolation: domain code does not import the ORM.
 - **Unit of Work:** pass the transaction handle into repositories.
+- **Object Pool**: one pool per process, size from the server's connection limit (the one place a process-wide instance is right).
+- **Expand and contract** for live tables; constraints in the database (illegal states unrepresentable).
 - Trade-off: Drizzle keeps you close to SQL; Prisma gives a generated client but its own migration engine and release cadence.
+
+**Usually wrong here:** a Repository that only forwards to the ORM in a small module (query directly there); migrations at application startup; two migration tools on one database.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -52,6 +60,8 @@ Standalone (default): `src/db/` plus `drizzle/` or `prisma/`. Monorepo: `package
 Run `npm view <package> dist-tags`, not just `version`: on 2026-11-29 the `latest` tag of `prisma` was `8.0.0-rc.36`, a release candidate. Choose a stable release and pin it exactly. Checked with drizzle-orm 0.45.4, drizzle-kit 0.31.11, pg 8.23.1, prisma 7.10.1, PostgreSQL 17, PgBouncer 1.26.1.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
 
 1. Drizzle or Prisma, and the server version and provider.
 2. Is there a pooler, and in which mode? Maximum server connections divided by application instances gives `DB_POOL_MAX`.
@@ -91,7 +101,7 @@ Run `npm view <package> dist-tags`, not just `version`: on 2026-11-29 the `lates
    ```
    `db pull` does not capture everything (check constraints, triggers, partial indexes): compare `pg_dump --schema-only` of the live database with one built from the migrations.
 3. **Drizzle baseline:** `npx drizzle-kit pull`, review, and make the first generated migration a no-op on the existing database. Verify the journal and `drizzle.__drizzle_migrations` on a restored copy before touching a shared one. This path was not run for this skill.
-4. Keep an existing tool unless a switch is approved.
+4. Keep an existing tool unless a requirement forces a switch; state it.
 
 ### Concurrent indexes
 

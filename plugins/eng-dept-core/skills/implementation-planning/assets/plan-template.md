@@ -3,6 +3,8 @@
 Spec: docs/spec.md
 Architecture decision: docs/adr/<file>.md
 Baseline: <command and result, or "new project">
+Order and why: <principle followed, in one line>
+Assumptions: <each with its reason and the tasks that change if it is wrong, or "none">
 
 ### T-01 Walking slice: <one user action, end to end>
 - Covers: R-001

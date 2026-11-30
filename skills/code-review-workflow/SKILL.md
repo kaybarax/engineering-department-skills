@@ -33,13 +33,13 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ### Reviewing
 
-1. **Intent:** read the requirement or issue and the plan task. No stated intent: ask for it before reviewing.
+1. **Intent:** read the requirement or issue and the plan task. No stated intent: take it from the commits and the code, say what you assumed, and list it as a question.
 2. **Scope:**
    ```bash
    base=$(git merge-base <target-branch> HEAD)
    git diff --stat "$base"...HEAD && git diff --text --no-textconv --no-ext-diff "$base"...HEAD
    ```
-   Unrelated changes, or a diff too large to hold in mind: ask for a split.
+   Unrelated changes, or a diff too large to hold in mind: review it in parts, commit by commit or folder by folder, and report the size as a finding with a proposed split.
 3. **Run it.** The project's verify command and `check-integrity.mjs` from `completion-verification`, on the commit itself: a hook may have been skipped. A FAIL is a blocker. Answer each REVIEW line as accepted with the reason, or as a finding. Do not review by reading alone. Known failures: compare the approval in `engineering-manifest.json` with what fails, and check that the change did not edit that record.
 4. **Pass in this order.** Open the callers and the called code, not only the diff.
    1. Does it do what was asked, and nothing unasked? Map each acceptance criterion to code and test.
@@ -49,7 +49,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
    5. Contract: ports, paths, env names, errors, file ownership in `engineering-contract`; API compatibility.
    6. Tests: would each fail if the code were wrong? Break the code once locally for the riskiest one, confirm, and restore it.
    7. Operability: logs, metrics, timeouts, rollback.
-   8. Design and principles (`software-engineering-principles`): simpler option, duplicated knowledge, mixed responsibilities, wrong-way dependencies, unused abstraction; does an ordinary later change break it? Name the cost, not only the principle.
+   8. Reasons: are the architecture, pattern and principle stated with a reason, alternatives and assumptions at the size `software-engineering-architecture-patterns` gives (commit, pull request, decision entry, ADR)? Does the code do what they say, and is each assumption still true? Missing for a significant or hard-to-reverse choice: major. A rationale recorded as the user's approval: blocker.
+   9. Reuse: search for an existing class, function, factory, component or dependency that does this. A duplicate, or no sign that anyone looked: finding, with the path of what should be reused or extended.
+   10. Design and principles (`software-engineering-principles`): simpler option, duplicated knowledge, mixed responsibilities, wrong-way dependencies, unused abstraction; does an ordinary later change break it? Name the cost, not only the principle.
 5. **Prove each finding** with a failing input, a trace through named lines, or a run. Cannot prove it: mark it as a question.
 
    `[blocker|major|minor|question] file:line - what happens, for which input - evidence - smallest fix`
@@ -59,7 +61,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ### Responding to review
 
-1. Read all comments before changing anything. Unclear: ask.
+1. Read all comments before changing anything. Unclear: state how you read it, act on that reading and say so in the reply.
 2. Check each claim in the code. Correct: fix, with a test where behaviour changed. Wrong: answer with evidence. Do not agree to please, and do not implement what you cannot explain.
 3. One commit per topic. Re-run verify after the last edit. Reply with the commit and the evidence; the reviewer resolves the thread.
 

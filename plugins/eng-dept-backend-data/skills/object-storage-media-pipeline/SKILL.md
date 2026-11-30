@@ -16,10 +16,18 @@ Direct-to-storage uploads with validation, private downloads and CDN delivery on
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Ports and adapters** over the S3 API; **Valet Key** (presigned URLs); **Claim Check** (metadata in the database, bytes in the bucket).
-- **Two-phase commit by prefix:** the client writes `pending/<tenant>/<id>`; the server validates and copies to `media/<tenant>/<id>.<ext>` (private, the default, `Cache-Control: private, no-store`) or `public/…` (cacheable, only when the pending row says `visibility: public`). The client never has a write URL for either, and lifecycle expiry matches `pending/` only. Trade-off: one extra copy per upload.
+**Usually fits here:**
+
+- **Hexagonal** port with an **Adapter** over the S3 API: any compatible store plugs in.
+- **Valet Key** (presigned URLs, least privilege) and **Claim Check** (metadata in the database, bytes in the bucket).
+- **State** with two phases by prefix: the client writes `pending/<tenant>/<id>`; the server validates and copies to `media/<tenant>/<id>.<ext>` (private, the default, `Cache-Control: private, no-store`) or `public/…` (cacheable, only when the pending row says `visibility: public`). The client never has a write URL for either, and lifecycle expiry matches `pending/` only. Trade-off: one extra copy per upload.
+- **Fail closed, parse at the boundary**: nothing is usable until confirm passes.
+
+**Usually wrong here:** streaming uploads through the API (memory and timeouts, no gain); user file names as keys; a media microservice before a requirement names one.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -53,6 +61,8 @@ Pin `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner` and `file-type`. Check
 Local store: [Garage](https://garagehq.deuxfleurs.fr) with [garage.toml](assets/garage.toml). MinIO's community repository was archived in 2026 and no longer publishes images, so do not choose it for new work; plan a move for existing installations.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
 
 1. Provider, region, and whether assets are public, private or both.
 2. Allowed types and maximum size. Malware scanning? EXIF removal (photos carry location)?

@@ -16,11 +16,20 @@ Expo apps built and delivered with EAS. Signing keys and store accounts belong t
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing build profiles, channels and credentials.
 
-- **One name per environment**: build profile, update channel, EAS environment and GitHub environment are all `preview` or `production`. The workflow checks this, so an update cannot go to a channel no binary listens to.
+**Usually fits here:**
+
+- **Single source of truth, one name per environment**: build profile, update channel, EAS environment and GitHub environment are all `preview` or `production`. The workflow checks this, so an update cannot go to a channel no binary listens to.
 - **Two release paths**: native binary (slow, store review) and JavaScript update (fast, same runtime only).
 - **Fingerprint runtime version**: an update reaches only binaries with identical native code. Trade-off against `appVersion`: more builds, far fewer incompatible updates.
+- **Canary rollout** by percentage for a risky production update.
+
+**Usually wrong here:**
+
+- An over-the-air update for native changes (it cannot reach or it breaks old binaries); a hand-bumped runtime version where the fingerprint works (people forget).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: first build, production updates, submissions and rollbacks.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +63,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Action SHAs and CLI versions in the asset were looked up on 2026-11-29. Re-check before use: `git ls-remote --tags https://github.com/<owner>/<action>` (use the `^{}` commit of an annotated tag) and `npm view <package> version`. Checked: eas-cli 27.11.0 `--help`, its `eas.json` parser, Expo runtime-version docs. `eas update` needs `--environment` from Expo SDK 55. Check the current store SDK requirements.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Accounts, targets, recipients and spending have no safe default: ask.
 
 1. Identifiers for the three variants. Store identifiers are permanent.
 2. Platforms, and internal or public track.

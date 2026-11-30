@@ -16,10 +16,19 @@ Assemble independently built services on one host (or locally from sibling check
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Single TLS edge** in front of a private network. Trade-off: one host is one failure domain.
-- **Build once, promote by digest**; **expand and contract** migrations, because code rolls back and data does not.
+**Usually fits here:**
+
+- **Gateway** as the single TLS edge in front of a private network: one public door to secure. Trade-off: one host is one failure domain.
+- **Immutable infrastructure**: build once, promote by digest, so the tested image is the deployed one.
+- **Expand and contract** migrations, because code rolls back and data does not.
+- **Health Check, Liveness and Readiness**: `deploy.sh` waits for it before it calls a release good.
+- **Least privilege**: only services that call outside join `egress_net`.
+
+**Usually wrong here:** a service mesh or a cell-based layout on one host (more to run, no second host to protect); microservices split only to fill the Compose file; a second proxy on 80/443.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +63,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 - `edge` in `engineering-manifest.json` must be empty or this stack. Never put a second proxy on 80/443.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Services, ports, readiness, and which call external APIs (those alone join `egress_net`).
 2. Domains and who controls DNS. 3. Managed or self-hosted database, and where backups go.

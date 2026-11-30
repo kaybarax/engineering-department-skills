@@ -50,7 +50,7 @@ Read access. Installs nothing. If proposing a tool such as `dependency-cruiser`,
 
 ## Inputs to Confirm
 
-1. The pain: deploy speed, scaling, ownership, incidents? Ask for an example of each.
+1. The pain: deploy speed, scaling, ownership, incidents? Look for an example of each in history and code; not found: say so and state the pain you assume.
 2. Constraints: team size, downtime allowed, deadlines. 3. Target topology. 4. Which datastore is authoritative?
 
 ## Step-by-Step Procedure
@@ -80,7 +80,7 @@ Read access. Installs nothing. If proposing a tool such as `dependency-cruiser`,
    - **1 Edge:** one gateway; shared health, error and metrics shape (`engineering-contract`)
    - **2 Modules:** split ownership inside the process; replace direct writes with commands or events
    - **3 Extraction:** one service, shadow reads, reconciliation counts, cut-over flag, then remove the old path
-7. List decisions with options, recommendation and cost. **Stop: the plan needs the user's yes before any code, schema or routing change.** Each later phase gets its own yes; data moves also need a verified backup and reconciliation.
+7. List decisions with options, the one chosen, its reason, assumptions and cost; record them as decisions and ADRs. This skill ends with the plan. Asked to carry it out as well: go on with the reversible local phases without waiting. **Stop for a yes** at each step on a shared or production system: routing cut-over, schema or data move (also a verified backup and reconciliation), removal of the old path.
 
 ## Owned Files & Environment Contract
 

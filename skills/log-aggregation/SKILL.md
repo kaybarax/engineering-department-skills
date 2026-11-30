@@ -16,11 +16,20 @@ Collect structured logs from every container, keep them searchable for a set tim
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before changing logging, state to the user which patterns you apply and why, with trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first an existing log backend and collector.
+
+**Usually fits here:**
 
 - **Logs as a stream:** services write JSON lines to stdout; a collector ships them. Services know nothing about the store.
 - **Opt-in discovery:** containers with the label `logs.collect=true`. Trade-off: a forgotten label means no logs, so verification names each service.
-- **Redaction twice:** logger first, collector second.
+- **Defence in depth, redaction twice:** logger first, collector second.
+- **Bounded labels:** identifiers stay in the line, not in labels.
+
+**Usually wrong here:**
+
+- Services writing to the store (an outage reaches them); request or user IDs as labels (index growth); logs as audit evidence (`audit-logging-rbac-service`).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under STOP.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -53,6 +62,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Docker, `jq`. Look up Loki and Alloy versions and digests, and that the Loki schema version is current. Assets tested with Loki 3.7.11 and Alloy 1.22.0.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. Retention (default 30 days), storage budget, personal data present, who may read.
 2. Services to collect. 3. Existing log backend, if any.

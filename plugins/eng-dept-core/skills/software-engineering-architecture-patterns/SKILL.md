@@ -11,9 +11,20 @@ metadata:
 
 ## Purpose & When to Use
 
-How every skill here makes design decisions. It is loaded often, so it holds the method only; the catalogues are references: [architecture styles and patterns by problem](references/catalog.md) and [design patterns](references/design-patterns.md). Read the matching one before choosing. Code-level quality (SOLID, KISS, DRY, YAGNI, coupling and the rest) is in `software-engineering-principles`; apply it inside the chosen design.
+How every skill here makes design decisions. It is loaded often, so it holds the method only; the catalogues are the references below. Read the matching one before choosing. Code-level quality (SOLID, KISS, DRY, YAGNI, coupling and the rest) is in `software-engineering-principles`; apply it inside the chosen design.
 
-Every task states its reason **at the size given below**: a lint rule gets a few words, a new service gets the block.
+| Question | Read |
+|---|---|
+| Which pattern fits this problem? | [catalog.md](references/catalog.md) |
+| Which architecture style, and when not | [architecture-styles.md](references/architecture-styles.md) |
+| Which quality attributes decide, and how to measure them | [architecture-quality-attributes.md](references/architecture-quality-attributes.md) |
+| The 23 design patterns; code for them | [design-patterns.md](references/design-patterns.md), [design-pattern-examples.md](references/design-pattern-examples.md) |
+| Messages, APIs, files, outside systems | [integration-patterns.md](references/integration-patterns.md) |
+| Threads, async, locks, parallel work | [concurrency-patterns.md](references/concurrency-patterns.md) |
+| Reuse or build; code smells and their refactorings | [reuse-and-smells.md](references/reuse-and-smells.md) |
+| Is this a known mistake? | [anti-patterns.md](references/anti-patterns.md) |
+
+Every task states its reason **at the size given below**: a lint rule gets a few words, a new service gets the block. **Stating is not asking:** state the choice, why, and what you assume, record it as you work, and continue. No design decision waits for a yes.
 
 ## Architecture & Design Pattern Mandate
 
@@ -21,26 +32,29 @@ Every task states its reason **at the size given below**: a lint rule gets a few
 
 | Size | Examples | Do |
 |---|---|---|
-| **None** | formatting, lint and compiler config, copying a file this repository ships, a fix inside an existing design | a few words: the existing design or convention you follow, or "no pattern needed" and why |
-| **Local** | structure inside one module, easy to reverse in a day | one line: choice and reason |
-| **Significant** | new dependency or service, boundary, data store or schema style, sync or async, integration with an outside system, anything several skills must follow | the decision block below, before code |
-| **Hard to reverse** | public contract, data ownership, auth model, runtime, cloud, splitting or merging services, smart contract upgradeability | decision block, **explicit user approval**, ADR |
+| **None** | formatting, lint and compiler config, copying a file this repository ships, a fix inside an existing design | a few words: the existing design, convention or code you reuse, or "no pattern needed" and why |
+| **Local** | structure inside one module, easy to reverse in a day | one line: choice, reason, what you reuse |
+| **Significant** | new dependency or service, boundary, data store or schema style, sync or async, integration with an outside system, anything several skills must follow | the decision block below, before code; record it; continue |
+| **Hard to reverse** | public contract, data ownership, auth model, runtime, cloud, splitting or merging services, smart contract upgradeability | decision block, ADR, an undo or migration path, assumptions named first in the reply; continue |
 
-Unsure between two: take the larger. A default already recorded in `engineering-contract`, the manifest or an ADR is not decided again; follow it.
+**Ask once, up front,** only if the requirement is so unclear that the likely readings lead to materially different products, or the guess would touch money, personal data or auth; do the safe part meanwhile (`agent-working-agreement`, Assume or ask). **Stop for a yes** only before an *action* that is destructive, costly, public, on a shared or production system, weakens security, moves money or cannot be undone: choosing a cloud needs a reason, creating its paid resources needs a yes. A hard-to-reverse choice: build the reversible part first and keep the choice behind one boundary where that costs little.
+
+Unsure between two sizes: take the larger. A default already recorded in `engineering-contract`, the manifest or an ADR is not decided again; follow it.
 
 ### 2. Decide
 
 1. **Requirement:** name the requirement or constraint that forces a choice. None: take the simplest thing that works and stop.
-2. **Read what exists** and the conventions already in the project. Consistency wins over novelty unless the user approves a migration.
-3. **At least two real alternatives**, one of them the simplest or "do nothing". An option nobody would choose does not count.
-4. **Best fit, not habit.** Look through the catalogues below, not only the patterns you remember. Prefer proven technology the team can run (`software-engineering-principles`, Decisions). Adapter, microservices, event bus, CQRS and repository layers are options, not defaults. Say what problem each solves *here*.
-5. **Change test:** pick three ordinary later changes (a CI rule added or made conditional, a provider replaced, a field or check added or removed). Does any break this or need manual repair elsewhere? Then the design is wrong; change it.
-6. **Plug-and-play test** for outside tools and for our own interfaces:
+2. **Read what exists** and the conventions already in the project. Consistency wins over novelty unless a requirement names the need for a change; migrating everything else is not part of the task.
+3. **Look for reuse first.** Search for an existing class, function, factory, component, schema, dependency or platform feature that does this or nearly does: by name, by behaviour and by the data it touches ([how](references/reuse-and-smells.md)). Reuse it, or extend it where its reason to change is the same; do not bend unrelated code to share lines. Say what was found and used, or what was searched for and not found.
+4. **At least two real alternatives**, one of them the simplest or "do nothing". An option nobody would choose does not count.
+5. **Best fit, not habit.** Look through the catalogues above, not only the patterns you remember. Prefer proven technology the team can run (`software-engineering-principles`, Decisions). Adapter, microservices, event bus, CQRS and repository layers are options, not defaults. Say what problem each solves *here*.
+6. **Change test:** pick three ordinary later changes (a CI rule added or made conditional, a provider replaced, a field or check added or removed). Does any break this or need manual repair elsewhere? Then the design is wrong; change it.
+7. **Plug-and-play test** for outside tools and for our own interfaces:
    - The tool attaches at one small, stable point and can be removed without touching the core.
    - A comparable tool could replace it with few changes.
    - The project did not rewrite its internals for it. Much glue means the interface is wrong: stop and reconsider before writing more. If we own the tool, fix the tool.
-7. **Failure:** what happens when each dependency is slow, down, duplicated or wrong?
-8. **Cost:** what it adds to run, learn and pay for. If unproven, test the riskiest assumption with a small spike first.
+8. **Failure:** what happens when each dependency is slow, down, duplicated or wrong?
+9. **Cost:** what it adds to run, learn and pay for. If unproven, test the riskiest assumption with a small spike first.
 
 ### 3. The names to consider
 
@@ -55,24 +69,28 @@ Details, when to use and when to avoid are in the references. Naming one is not 
 
 ### 4. Disclose
 
-**Local:** one line. "Strategy, because fees vary per network; a plain `if` would grow with each one. Assumes networks stay under ten."
+In the reply, and in the commit message or the record of section 5, while you work.
+
+**Local:** one line. "Strategy, because fees vary per network; a plain `if` would grow with each one. Reuses `FeeTable`. Assumes networks stay under ten."
 
 **Significant and above:**
 
 ```text
 Decision: <what>                    Size: <significant | hard to reverse>
 Requirement: <id or constraint>
-Chosen: <option> because <fit to the requirement>
+Reuse: <what exists and is reused or extended, or what was searched for and not found>
+Chosen: <architecture or pattern> because <fit to the requirement>; principle followed: <name> because <cost it avoids here>
 Alternatives: <option> - rejected because <reason>; <option> - rejected because <reason>
 Trade-off accepted: <cost>
 Change test: <three changes> -> <result of each>
 Undo: <how, or why it cannot be undone>
-Evidence: <doc link, spike result or measurement>; assumptions: <list>
+Evidence: <doc link, spike result or measurement>
+Assumptions: <each with its reason and what changes if it is wrong>
 ```
 
 ### 5. Record
 
-Significant: `manifest.mjs record decision <id> --title "..." --alternatives "a;b" --status accepted`. Hard to reverse: also an ADR through `engineering-docs-adr-runbooks`, linked with `--adr docs/adr/NNNN-<slug>.md`, and approval on the stage. Never edit an accepted ADR; supersede it.
+Significant: `manifest.mjs record decision <id> --title "..." --alternatives "a;b" --rationale "<why>" --assumptions "<a>;<b>" --status accepted`. Hard to reverse: also an ADR through `engineering-docs-adr-runbooks`, linked with `--adr docs/adr/NNNN-<slug>.md`. A rationale is yours and never written as the user's approval. Never edit an accepted ADR; supersede it.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -95,7 +113,7 @@ Standalone services by default; monorepo when requested or already present. The 
 
 ## Handoff Contract
 
-- **Consumes:** approved spec (`requirements-intake-and-spec`), manifest, existing ADRs, code.
+- **Consumes:** spec with its assumptions (`requirements-intake-and-spec`), manifest, existing ADRs, code.
 - **Produces:** decision block, manifest decision entries, ADRs. No code.
 - **Next Recommended Skills:** `engineering-docs-adr-runbooks`, `threat-modeling`, `implementation-planning`.
 
@@ -105,15 +123,15 @@ Any claim about what a technology supports, costs or limits comes from its curre
 
 ## Inputs to Confirm
 
-Quality targets, budget, team skills, forbidden or required technology, what may never break. Missing for a hard-to-reverse decision: ask, do not assume.
+Quality targets, budget, team skills, forbidden or required technology, what may never break. Missing: assume the option that is safest and cheapest to reverse, and state it with its reason; ask only as section 1 says.
 
 ## Step-by-Step Procedure
 
 ### Greenfield Path
-1. Start from the approved requirements. Draw the system boundary: users, outside systems, data owners.
+1. Start from the recorded requirements and their assumptions. Draw the system boundary: users, outside systems, data owners.
 2. Default to a modular monolith with one database. Split only for an independent scaling, security, ownership or release need that a requirement names.
 3. Decide in order: data ownership, trust boundaries and auth, sync or async, deploy unit, then technology.
-4. Show the decision blocks and get approval before scaffolding. **Stop here until the user says yes.**
+4. Show the decision blocks, record them, and go on to scaffolding. A correction from the user supersedes the decision it touches.
 
 ### Brownfield Path
 1. Describe the architecture that exists, from imports, schema and traffic, not from the README:
@@ -140,6 +158,8 @@ Where a boundary can be checked by a tool (import rules, schema grants, contract
 
 ## Common Failure Modes & Rollback
 
+- **Waiting for a yes on a design:** state it and continue, unless section 1 says ask.
+- **Second implementation of something that exists:** reuse was not looked for. Merge into one if the reason to change is the same.
 - **Ritual disclosure:** a pattern named with no problem behind it. Delete the statement or the pattern.
 - **Alternatives invented afterwards:** the decision was already made. Say so and review it honestly.
 - **Layers with one implementation and no test or swap need:** remove them.

@@ -16,12 +16,20 @@ Each Node.js or Bun service writes the log line of `engineering-contract` throug
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first a logger that already writes the contract line.
+
+**Usually fits here:**
 
 - **Port and adapter.** `Logger` has five methods (`debug`, `info`, `warn`, `error`, `child`). Pino and Winston are backends with one `write` method; tests use a two-line fake. Justified by two real implementations. Redaction, trace IDs, level filter and "logging never throws" live in the port, so every backend gets them. A swap changes one file and its test, one import, the conformance test's backend list, one dependency and, with `prettier-formatting-setup`, the `.prettierignore` lines of those files (it lists exact copies of skill files; a conformance test with a shortened list is project code and has no line).
-- **Rejected:** Pino's or Winston's own API at call sites (a swap then touches every call, and redaction has two dialects). Pino's `redact` paths (case-sensitive, fixed depth; they miss `Set-Cookie` beside `set-cookie`, lists and error causes).
-- **Redaction is the second line.** The first is an allowlist: name the fields you log. A key is judged by its words (`SECRET_STEM`, `SECRET_WORD` and "every key" in `redact.ts`, with named exceptions); text is read as pairs with the same rules, and the checker holds the same text. Trade-off: every string is checked, about 8 µs for a small line (measured on one laptop).
+- **Allowlist first, redaction second.** Name the fields you log. A key is judged by its words (`SECRET_STEM`, `SECRET_WORD` and "every key" in `redact.ts`, with named exceptions); text is read as pairs with the same rules, and the checker holds the same text. Trade-off: every string is checked, about 8 µs for a small line (measured on one laptop).
 - **Composition root.** Create one logger at start-up and pass it in. Feature code imports the type only.
+
+**Usually wrong here:**
+
+- Pino's or Winston's own API at call sites (a swap then touches every call, and redaction has two dialects).
+- Pino's `redact` paths (case-sensitive, fixed depth; they miss `Set-Cookie` beside `set-cookie`, lists and error causes).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under STOP.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -56,6 +64,8 @@ Look up: `npm view pino version engines`, `npm view winston version engines`, `n
 `@opentelemetry/api` must be the version the tracing SDK accepts as a peer. On that day `sdk-node` 0.301.2 needs 1.10, the 2.12 trace packages need below 1.10. Without a tracing SDK it does nothing.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. Which logger exists, who reads its fields (dashboards, alerts, saved searches)?
 2. Framework and runtime. 3. Personal data that must not be logged (redaction here finds credentials, not names or emails).

@@ -16,10 +16,19 @@ Test a running instance you own for exploitable problems: passive scan, API fuzz
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State to the user which patterns you apply and why, with trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing end-to-end seeds and test environments.
+
+**Usually fits here:**
 
 - **Disposable target:** scan an ephemeral local or CI instance with seed data. Trade-off: edge and CDN behaviour needs a separate passive check in staging.
 - **Allowlist guard:** the script refuses hosts that are not named.
+- **Regression test first:** each confirmed finding becomes a failing test.
+
+**Usually wrong here:**
+
+- Active scans of shared environments (they change data); a scanner as the only authorization test (it does not know your rules).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under STOP.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -51,6 +60,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Docker, `jq`. Look up the ZAP image digest (tested: 2.17.0) and the current Schemathesis version and flags.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Target hosts and permission to test have no safe default: ask.
 
 1. Exact hosts allowed, and that the user owns them or has written permission. 2. Environment is local, CI or an isolated staging. 3. Which severities block.
 

@@ -16,11 +16,18 @@ Test the few journeys a user cannot do without (sign in, main task, payment, sig
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Layers: specs → page objects/fixtures → browser.** Page objects hold locators and actions; specs hold assertions.
-- **Fixtures (`test.extend`)** supply signed-in state, seeded data and API clients.
-- **Hermetic tests.** Each test creates its own data and runs alone or in any order. Trade-off: more setup code, far fewer order-dependent failures.
+**Usually fits here:**
+
+- **Layers: specs → page objects/fixtures → browser** (page object as **Facade**). Page objects hold locators and actions; specs hold assertions.
+- **Dependency Injection by fixtures (`test.extend`)**: they supply signed-in state, seeded data and API clients.
+- **Hermetic tests** (no shared state). Each test creates its own data and runs alone or in any order. Trade-off: more setup code, far fewer order-dependent failures.
+- **Plug-in gate** with a neutral JUnit report.
+
+**Usually wrong here:** a deep page-object inheritance tree (use composition); retries to get green; end-to-end tests for logic or service shapes (test pyramid).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -55,6 +62,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
+
 1. Journeys that must work, from the acceptance criteria. Write them down before the specs.
 2. Browsers: Chromium on every pull request; others nightly or on every run.
 3. Target: local server started by the config (default), Compose stack, or a deployed URL. **Only `@smoke` tests run against a shared or production URL**; anything that writes data needs a yes naming that URL.
@@ -82,7 +91,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    node -p "require('@playwright/test/package.json').version"; grep -rn 'mcr.microsoft.com/playwright' --include='*ockerfile*' --include='*.yml' .
    ```
 2. Run the existing suite twice; record passes, failures, flaky tests and duration.
-3. Show the plan. Add the smoke suite and `75-e2e.sh`; leave existing tests and names alone. Installed earlier? Delete the old `scripts/verify.d/60-e2e.sh`.
+3. State the plan and its reasons. Add the smoke suite and `75-e2e.sh`; leave existing tests and names alone. Installed earlier? Delete the old `scripts/verify.d/60-e2e.sh`.
 4. Turn on `failOnFlakyTests`. If that turns CI red, the tests were already unstable: fix them, or use `flaky-test-management`. Do not raise `retries`.
 
 ### Everyday Work
@@ -93,7 +102,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ### Approval Stops
 
-Wait for a yes before: running non-smoke tests against a shared or production URL, quarantining or removing a test, lowering the e2e baseline, migrating from another framework.
+Wait for a yes before: running non-smoke tests against a shared or production URL, quarantining or removing a test, lowering the e2e baseline.
 
 ## Owned Files & Environment Contract
 

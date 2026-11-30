@@ -16,10 +16,18 @@ Group a flat `apps/` folder by family. Only for a monorepo with more than three 
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
 
 - **Expand and contract**: old and new globs coexist until the last app has moved. Trade-off: two layouts for a while.
-- **Stable package identity**: package names never change here, so imports and `--filter` keep working.
+- **Stable package identity** (low coupling, open/closed): package names never change here, so imports and `--filter` keep working.
+- **Strangler**, family by family, so each move is reviewed and reverted alone.
+- **KISS**: move in one commit, edit paths in the next, so renames stay detectable.
+
+**Usually wrong here:** one big-bang move (not reviewable, conflicts with every open branch); renaming packages or splitting services in the same change; families for three apps or fewer.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -53,6 +61,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Family for every app. 2. One change or one per family? 3. Settings outside the repository: Vercel or EAS root directory, registry build contexts, Terraform paths.
 
 ## Step-by-Step Procedure
@@ -69,7 +79,7 @@ Put the family globs in `pnpm-workspace.yaml` directly (the block below without 
    ```
    Produce a table: current path, new path, package name (unchanged), files that reference it, external settings.
 2. Baseline: `pnpm ls -r --depth -1 --json | jq -r '.[].name' | sort > /tmp/pkgs-before.txt`, then build and test with counts.
-3. **Stop for a yes** on the table.
+3. Show the table, state the assumption behind each doubtful family, and continue.
 4. **Expand**: keep the old glob, add the new ones:
    ```yaml
    packages:

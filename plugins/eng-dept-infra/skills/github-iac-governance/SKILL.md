@@ -16,11 +16,20 @@ Repository settings, branch rules, environments and variables as code, without l
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and report which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing rulesets and modules, adopted by import.
+
+**Usually fits here:**
 
 - **Policy as code**, kept in its own state, separate from runtime infrastructure.
 - **Names in code, values elsewhere**: code declares which secrets must exist; people or a secret manager set them.
-- **Promotion gate**: environments restrict which branch may use production credentials.
+- **Promotion gate (least privilege)**: environments restrict which branch may use production credentials.
+- **Dry run first**: plan with the ruleset disabled, prove the checks report, then activate.
+
+**Usually wrong here:**
+
+- Secret values in code or state (state is readable); rules that assume more reviewers than exist (locks everyone out).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: applies, activating or weakening protection.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -62,6 +71,8 @@ Terraform or OpenTofu, `gh`, and the `integrations/github` provider version from
 Without a feature, say so and use a process control; do not claim protection that GitHub does not enforce.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. How many people can approve pull requests? With one, required approvals must be 0: nobody can approve their own pull request.
 2. Exact check names as they appear on a finished pull request. A name that never reports blocks every merge.

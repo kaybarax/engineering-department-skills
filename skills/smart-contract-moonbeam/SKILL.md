@@ -30,7 +30,19 @@ Sources: [Moonbeam announcement](https://moonbeam.network/news/moonbeam-strategi
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and state the patterns you apply and why. Use **Strangler Fig** for clients and services, and a **port** for anything that called a Moonbeam precompile (XCM, staking, batch, XC-20): it has no equivalent address elsewhere.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first contracts and tests already in the project.
+
+**Usually fits here:**
+
+- **Strangler Fig** for clients and services: move one at a time, compare, remove the old path.
+- **Port** for anything that called a Moonbeam precompile (XCM, staking, batch, XC-20): it has no equivalent address elsewhere.
+- **Immutable archive:** checksummed snapshot of addresses, ABIs and balances, because the chain may not answer again.
+
+**Usually wrong here:**
+
+- Re-deploying unchanged code at the same address elsewhere (the address may belong to someone else); new work on a retired chain.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: anything involving funds or obligations: re-issue, claim or abandonment.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -63,6 +75,8 @@ Re-read the announcements and check whether the chain answers before relying on 
 
 ## Inputs to Confirm
 
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
+
 1. Are there still user funds or obligations on the old contracts? This needs the owner, and legal advice if funds are stranded.
 2. Target chain, and whether state is re-issued, claimed with a Merkle proof, or abandoned.
 3. Which archived data is trusted, and at which block?
@@ -71,7 +85,7 @@ Re-read the announcements and check whether the chain answers before relying on 
 
 ### Greenfield Path
 
-Refuse politely: explain the status and ask for another chain. For Polkadot-based EVM contracts look at Polkadot Hub through `smart-contract-evm`; for a FRAME pallet use `smart-contract-polkadot`.
+Do not build here: explain the status, recommend another chain with the reason, and continue there with the assumption stated if the request leaves the chain open. For Polkadot-based EVM contracts look at Polkadot Hub through `smart-contract-evm`; for a FRAME pallet use `smart-contract-polkadot`.
 
 ### Brownfield Path
 
@@ -81,7 +95,7 @@ Refuse politely: explain the status and ask for another chain. For Polkadot-base
    node ../smart-contract-evm/scripts/chain-check.mjs --profile assets/chain-profile.json --network moonbeam --rpc "$EVM_RPC_URL"   # exits 1 by design; read the block age
    ```
 2. Export what is left: addresses, ABIs, source, roles, last indexed block, balances snapshot with its source. Store it with checksums.
-3. Tell the user which parts of the product depend on the chain. **Stop** for the decision and for anything involving funds.
+3. Tell the user which parts of the product depend on the chain. State the recommended target and the reason, then continue with reversible work. **Stop** for anything involving funds or obligations, including whether state is re-issued, claimed or abandoned.
 4. Rebuild on the target chain through `smart-contract-evm`, all gates. Never reuse an address from the old chain: the same address elsewhere may belong to someone else or have no code.
 5. Remove the old network from deploy configuration, CI, alerts and wallets in one reviewed change per area. Keep the historical registry file and set its status to retired.
 

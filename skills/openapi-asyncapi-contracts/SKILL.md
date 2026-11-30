@@ -16,11 +16,18 @@ Keeps REST and event contracts in files, linted, diffed against the base branch,
 
 ## Architecture & Design Pattern Mandate
 
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Contract first** for new APIs; **extract and freeze** for existing ones.
-- **Expand and contract** for every incompatible change.
-- **Event envelope**: one wrapper for all events, payload versioned in the channel address.
+**Usually fits here:**
+
+- **Contract first** for new APIs; **extract and freeze** for existing ones: one source of truth for types and docs.
+- **Expand and contract** with a **tolerant reader** for every incompatible change.
+- **Publish-Subscribe with one event envelope** for all events, payload versioned in the channel address.
+- **Data Transfer Object**: generated types, so no hand-copied shape drifts (DRY).
+
+**Usually wrong here:** a shared domain-model package instead of a contract (couples releases); a new API version for an optional field; one ruleset for both document kinds.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -52,6 +59,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Tested with `@stoplight/spectral-cli` 6.17.1, oasdiff 1.41.0, `@asyncapi/cli` 6.3.1, `openapi-typescript` 7.13.0 (with TypeScript 5). Spectral's `spectral:asyncapi` covers AsyncAPI 2.x, 3.0 and 3.1. Check releases before pinning; install tools as dev dependencies or pinned binaries. The AsyncAPI CLI sends usage data; run `asyncapi config analytics --disable` first.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Separate repository or package?
 2. REST, events or both? Which broker?

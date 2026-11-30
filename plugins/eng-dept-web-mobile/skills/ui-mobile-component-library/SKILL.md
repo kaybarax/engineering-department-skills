@@ -14,8 +14,19 @@ metadata:
 Reusable, themed React Native components for Expo or bare apps, without navigation or network code. [assets](assets) contains a theme provider, a Button with tests and stories, and a web-preview Storybook config.
 
 ## Architecture & Design Pattern Mandate
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why:
-- **Component-driven UI**, **adapter** from token package to theme context, **compound components**. Let the React Compiler memoize where the app enables it; add manual memoization only after measuring. Trade-off: a theme change re-renders every consumer.
+
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
+
+- **Component-based UI** (**Atomic design**): tokens, primitives, composites.
+- **Adapter** from token package to theme; **Provider, Context** for it. Trade-off: a theme change re-renders every consumer.
+- **Compound Components** over long prop lists (composition over inheritance).
+- **No premature optimisation**: let the React Compiler memoize where the app enables it; add manual memoization only after measuring.
+
+**Usually wrong here:** navigation, network or persistence in a component (the app owns them); context for values that change often; native modules as plain dependencies (duplicates).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -45,6 +56,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
 - Checked on 2026-11-29 with Expo SDK 58, React Native 0.88, React Native Testing Library 14 (its `render` and `fireEvent` are awaited), Jest 30, Storybook 10.6 `@storybook/react-native-web-vite`.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
+
 1. Target SDK, topology, package scope.
 2. Plain styles with tokens (default) or the styling library the app already uses.
 3. Storybook: web preview, on device (`@storybook/react-native`), or both. Chromatic uploads screens to a third party and may cost money: **ask first**.

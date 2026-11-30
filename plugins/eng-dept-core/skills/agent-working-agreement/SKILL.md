@@ -1,6 +1,6 @@
 ---
 name: agent-working-agreement
-description: "Use when starting any engineering task as an agent: rules on evidence, looking things up, approval before risky actions, test integrity and rollback."
+description: "Use when starting any engineering task as an agent: rules on evidence, looking things up, stated choices and assumptions, approval before risky actions, test integrity and rollback."
 license: Apache-2.0
 metadata:
   department: engineering-foundations
@@ -27,7 +27,25 @@ Every skill in this repository carries a short copy of these rules. This is the 
 2. Capture a baseline: run the current build, lint and tests and keep the counts and exit codes.
 3. Show the planned changes and conflicts, then make one small increment.
 4. Re-run the baseline and compare. Failures that existed before are reported, not hidden.
-5. Keep existing conventions unless the user approves a migration.
+5. Keep existing conventions unless the user asked for a migration.
+
+## Choose deliberately and say why
+Applies to every skill and every task that designs or changes code, also when the task names no pattern.
+
+1. **Consult both core skills:** `software-engineering-architecture-patterns` for architecture styles, design patterns, boundaries and integration; `software-engineering-principles` for the code inside them. The first one gives the size of the decision and what to state.
+2. **Look for reuse first.** Search the project for a class, function, factory, component, schema or dependency that already does it. Reuse or extend it; say what you found, or what you searched for and did not find.
+3. **Order:** correct and safe; then the simplest thing that meets the requirement (KISS, YAGNI); then SOLID and DRY where a concrete cost justifies them. A named pattern needs a problem it solves here. "No pattern needed" with its reason is a valid choice.
+4. **State it** in plain words: the architecture, pattern and principle you follow, why they fit, the alternative you rejected, what you assume. A few words for a trivial change, a decision block for a significant one.
+5. **Record it as you work**, where the next reader looks: the reply and the commit message; a manifest decision; an ADR if hard to reverse. Reasons invented afterwards do not count.
+6. **Continue.** Stating a choice is not asking for permission.
+
+## Assume or ask
+Design, scope and wording choices are yours to make and state. Do not wait for a yes on them; the user corrects you by reading what you stated.
+
+- **Assume, state, continue** is the default: "Assuming X, because Y. If wrong: Z changes." Prefer the assumption that is cheapest to reverse. Work that rests on it is built so that it can be changed.
+- **Ask once, up front,** the few questions that block, when the likely readings lead to materially different products, or the guess would touch money, personal data or who may sign in and do what. Give a recommended answer to each. Meanwhile do the safe part that holds under every answer. No answer and no way to ask: deliver the safe part, list the rest as open.
+- **Always ask** for what the next section lists. A stated reason never replaces that yes.
+- **A reason is not an approval.** Record it as a rationale, never as the user's words or decision. Silence is not an approval either. When the user disagrees, change the work and the record.
 
 ## Approval
 Get an explicit yes, after showing the exact command, target and effect, before:
@@ -54,4 +72,4 @@ Commit or otherwise save a restore point before starting, where the user allows 
 One owner per file at a time; shared files have one integrator. See `multi-agent-coordination`.
 
 ## Completion report
-What changed, evidence, what is not verified, decisions waiting for the user.
+What changed, choices made with reason and assumptions, what was reused, evidence, what is not verified, approvals waiting for the user.

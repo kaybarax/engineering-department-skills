@@ -12,7 +12,7 @@ metadata:
 
 ## Purpose & When to Use
 
-How to judge code while writing, refactoring or reviewing it. `software-engineering-architecture-patterns` decides the shape of the system; this skill decides the quality of the code inside that shape. Definitions, examples and misuse of each principle: [references/principles.md](references/principles.md), read when one is in question.
+How to judge code while writing, refactoring or reviewing it. `software-engineering-architecture-patterns` decides the shape of the system; this skill decides the quality of the code inside that shape. Meaning, test and misuse of each principle, and which wins in a conflict, are in the references named below; read the one in question.
 
 A principle is a reason to change code only when it names a concrete cost: a likely bug, a change that must be repeated, a test that cannot be written, a reader who will be misled. Never cite a principle without that cost.
 
@@ -31,11 +31,31 @@ These apply to every step below. Full version: `agent-working-agreement`.
 8. **Choose deliberately and say why.** Before designing or changing code, consult `software-engineering-architecture-patterns` (architectures and design patterns) and `software-engineering-principles`. State which architecture, pattern and principle you follow and the reason, at the size the first skill gives. Order: correct and safe, then the simplest thing that meets the requirement (KISS, YAGNI), then SOLID and DRY where a concrete cost justifies them.
 <!-- working-rules:end -->
 
+## The principles by name
+
+Naming one is not a reason to apply it.
+
+- **Simplicity** ([principles](references/principles.md)): KISS, YAGNI, DRY, WET, rule of three, AHA, simple design, least power, worse is better.
+- **SOLID:** Single Responsibility, Open/Closed, Liskov Substitution, Interface Segregation, Dependency Inversion.
+- **Structure:** separation of concerns, high cohesion and low coupling, encapsulation, information hiding, deep modules, Law of Demeter, tell-don't-ask, composition over inheritance, program to an interface, functional core with imperative shell, immutability, acyclic dependencies.
+- **Behaviour:** fail fast, design by contract, parse don't validate, make illegal states unrepresentable, explicit over implicit, command-query separation, least astonishment, Postel's law with its limits, idempotency, errors as interface.
+- **Change and readability:** small reversible steps, Boy Scout rule, broken windows, Chesterton's fence, single source of truth, convention over configuration, naming, small focused functions, single level of abstraction, comments that say why, consistency, measure before optimising.
+- **GRASP** ([design vocabulary](references/design-vocabulary.md)): Information Expert, Creator, Controller, Low Coupling, High Cohesion, Polymorphism, Pure Fabrication, Indirection, Protected Variations.
+- **Connascence:** name, type, meaning, position, algorithm, execution, timing, value, identity.
+- **Control:** inversion of control (Hollywood principle), dependency injection, dependency inversion, service locator.
+- **Packages:** REP, CCP, CRP, ADP, SDP, SAP.
+- **Systems** ([systems and laws](references/systems-and-laws.md)): end-to-end principle, CAP, PACELC, fallacies of distributed computing, twelve-factor and the fifteen-factor extension.
+- **Security and people:** least privilege, defence in depth, secure by default, zero trust, privacy by design, accessibility by default.
+- **Testing and delivery:** test pyramid, FIRST, AAA, shift left, observability, trunk-based development, small batches, one-way and two-way doors, cost of delay.
+- **Laws:** Conway, Gall, Hyrum, Brooks, Goodhart, Postel.
+- **Staff judgment** ([staff judgment](references/staff-judgment.md)): design it twice, CUPID, boring technology, static stability, expand-migrate-contract and others.
+
 ## Procedure
 
-1. **Correct and safe first.** No principle below justifies wrong results, lost data, weakened security or a broken public contract.
-2. **Read the surrounding code.** Follow the project's conventions. Consistency beats a personal preference; a convention that causes real defects is raised with the user, not silently replaced.
-3. **Write the simplest version that meets the requirement**, then run the questions for what you touched:
+1. **Look for reuse first:** search for an existing function, class, component or module before writing a new one, and say what you found (the search, the match or "none"). Reuse it when it means the same thing; extend it only if its present callers stay simple; otherwise write new code and say why. Then look for a fitting pattern in `software-engineering-architecture-patterns`.
+2. **Correct and safe first.** No principle below justifies wrong results, lost data, weakened security or a broken public contract.
+3. **Read the surrounding code.** Follow the project's conventions. Consistency beats a personal preference; a convention that causes real defects is raised with the user, not silently replaced.
+4. **Write the simplest version that meets the requirement**, then run the questions for what you touched:
 
    | Question | Principle | Act when |
    |---|---|---|
@@ -56,7 +76,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    | Is this faster with proof? | No premature optimisation | keep the plain version until a measurement says otherwise |
    | Does it have more access than it needs? | Least privilege, secure by default | reduce it |
 
-4. **Beyond one unit**, read the matching section of [references/staff-judgment.md](references/staff-judgment.md) and answer its question in the plan, decision block or review:
+5. **Beyond one unit**, read the matching section of [references/staff-judgment.md](references/staff-judgment.md) and answer its question in the plan, decision block or review:
 
    | Work | Section | Question to answer |
    |---|---|---|
@@ -69,7 +89,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    | Generated or delegated code | Working with AI-written code | Can the author explain it, and what independent check passed? |
    | Bug fixed | Change flow | What now prevents the whole class? |
 
-5. **When principles conflict**, take the first that applies:
+6. **When principles conflict**, take the first that applies:
    1. Correctness, security, data safety
    2. Simplicity for the current requirement (KISS, YAGNI)
    3. Easy to change where change is already happening
@@ -77,13 +97,15 @@ These apply to every step below. Full version: `agent-working-agreement`.
    5. Generality and reuse
 
    So: duplicate code beats the wrong abstraction, and an interface with one implementation needs a reason (a test double, an outside system, or a swap someone asked for).
-6. **Leave it a little better, inside the change.** Improve only code the task touches, with behaviour covered by tests and as a separate commit (`everyday-change-workflow`). Report other problems; do not fix them in passing.
-7. **Report only real trade-offs**, one line each: `<principle> over <principle> here because <cost>`. No trade-off: say nothing. Do not recite the list.
+7. **Leave it a little better, inside the change.** Improve only code the task touches, with behaviour covered by tests and as a separate commit (`everyday-change-workflow`). Report other problems; do not fix them in passing.
+8. **Report only real trade-offs**, one line each: `<principle> over <principle> here because <cost>`. Do not recite the list.
+9. **Record while working** which principles drove the choice and why, in the reply, the commit message or a decision record, at the size `software-engineering-architecture-patterns` gives (a trivial change needs a few words). Explaining does not mean stopping for approval: continue unless a working rule requires a yes.
 
 **Where it is applied:** design of units in `implementation-planning`, the refactor step in `test-first-development`, step 6 of `everyday-change-workflow`, the design pass in `code-review-workflow`. Prefer a check a tool can enforce (complexity, import boundaries, duplication) added through `scripts/verify.d/`; thresholds start at the project's present value and only tighten.
 
 ## Verification
 
+- The report names the reuse search, its result, and the principles that drove the choice.
 - Behaviour is unchanged by refactoring: the same test command before and after, both exit 0, same test count.
 - Every abstraction added has a named present user: list the callers with a search (for example `git grep -n "<Name>"`) and remove any with none.
 - Every review finding that cites a principle states the concrete cost and an input, change or test that shows it. Otherwise drop it.

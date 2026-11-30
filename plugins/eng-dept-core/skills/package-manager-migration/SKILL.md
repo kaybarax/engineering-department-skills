@@ -15,9 +15,13 @@ Move one JavaScript repository from one package manager to another without silen
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the manager already in use (staying is the default).
 
-- **Like-for-like migration**: change the tool, keep the versions; upgrades are a later change. Trade-off: two changes instead of one.
+**Usually fits here:** **Like-for-like migration, one reason to change**: change the tool, keep the versions; upgrades are a later change (trade-off: two changes instead of one). **Characterization baseline**: build, test and resolved versions compared before and after.
+
+**Usually wrong here:** Resolving the lockfile from scratch (silent upgrades); two managers side by side (two truths).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: deleting the lockfile and changing what production installs.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -50,6 +54,8 @@ Read the target's current migration page (pnpm.io/migration, pnpm.io/cli/import;
 
 ## Inputs to Confirm
 
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
+
 1. Why migrate? 2. With several lockfiles: which one does production install from? Read the Dockerfile and CI; do not guess. 3. Private registries and how they authenticate.
 
 ## Step-by-Step Procedure
@@ -71,7 +77,7 @@ Pick one manager, set `packageManager`, commit one lockfile.
    ```bash
    node <skill-dir>/scripts/resolved-versions.mjs > /tmp/before.txt; wc -l < /tmp/before.txt
    ```
-3. **Stop for a yes**: plan, files to change, lockfile to delete, effect on open pull requests.
+3. State the plan, the reason, files to change and the effect on open pull requests, and continue on a branch. **Stop for a yes** before deleting the old lockfile (step 6) and before changing what production installs.
 4. Convert the lockfile; do not resolve from scratch:
    - to pnpm: write `pnpm-workspace.yaml` first if there are workspaces, then `pnpm import`
    - to Bun: `bun install` (check its docs for the lockfiles it reads)

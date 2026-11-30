@@ -16,7 +16,18 @@ Polygon PoS facts for `smart-contract-evm`, which holds the procedure, assets, g
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and `smart-contract-evm`; state the patterns you apply and why. This skill is the **Strategy** for one chain: [chain-profile.json](assets/chain-profile.json) is the plug-in point.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new. Design follows `smart-contract-evm`.
+
+**Usually fits here:**
+
+- **Strategy as data:** [chain-profile.json](assets/chain-profile.json) is the plug-in point for this chain; the procedure stays in one place.
+- **Reuse (DRY):** the assets and gates of `smart-contract-evm`; add only chain facts here.
+
+**Usually wrong here:**
+
+- A Polygon copy of the EVM procedure or tooling (two gates drift apart); counting confirmations instead of the finalized block (reorgs).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: broadcasts and everything under Approval stops in `smart-contract-evm`.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -57,6 +68,8 @@ As in `smart-contract-evm`: standalone by default, monorepo optional, greenfield
 Forks change gas prices and opcodes (the 2026 Chicago fork repriced some), so re-run the check; do not trust this table.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
 
 Those of `smart-contract-evm`, and: Polygon PoS is meant, not another Polygon chain? Which RPC provider?
 

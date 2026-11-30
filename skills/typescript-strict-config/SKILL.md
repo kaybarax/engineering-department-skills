@@ -16,10 +16,17 @@ Strict `tsconfig` presets for Node, Bun, NestJS, React/Next.js and libraries, pl
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Config inheritance**: one strict base, small runtime presets. Trade-off: a base change affects every package.
-- **Type gate separate from the bundler**: bundlers strip types without checking them.
+**Usually fits here:**
+
+- **Config inheritance** (DRY): one strict base, small runtime presets. Trade-off: a base change affects every package.
+- **Type gate separate from the bundler** (separation of concerns): bundlers strip types without checking them.
+- **Make illegal states unrepresentable**: strict flags move checks from run time to compile time.
+
+**Usually wrong here:** one preset for every runtime (ES modules, CommonJS and decorators need different flags); `any` or casts as a way to a lower count.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -57,6 +64,8 @@ If the project lints with `typescript-eslint`, stay inside its peer range (`<6.1
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Runtime, and for Node or NestJS: ES modules or CommonJS (`"type"` decides under `NodeNext`)?
 2. Existing project: which strict flags now, which later?
 
@@ -83,7 +92,7 @@ If the project lints with `typescript-eslint`, stay inside its peer range (`<6.1
 3. When `tsc` emits, also copy [tsconfig.build.json](assets/tsconfig.build.json).
 4. Add `"typecheck": "tsc --noEmit"` if missing and copy [verify.d/30-typecheck.sh](assets/verify.d/30-typecheck.sh) to `scripts/verify.d/` and `each-package.mjs` (`assets/` of `engineering-contract`) to `scripts/` if missing. The gate checks every package with a `typecheck` script; none, or a package with TypeScript that has neither the script nor a parent with it, fails.
 
-**CommonJS Node packages.** Under `node.json` every `import` and `export` in a CommonJS file fails (TS1295, TS1287), because `verbatimModuleSyntax` forbids rewriting them to `require`. Use `node-cjs.json`; keep the package's `"type"` unless the user approves a move to ES modules. Only files named `.mts` stay ES modules there.
+**CommonJS Node packages.** Under `node.json` every `import` and `export` in a CommonJS file fails (TS1295, TS1287), because `verbatimModuleSyntax` forbids rewriting them to `require`. Use `node-cjs.json`; keep the package's `"type"` unless the request includes a move to ES modules. Only files named `.mts` stay ES modules there.
 
 **NestJS.** `verbatimModuleSyntax` with CommonJS output makes every `import` a compile error (TS1295), and it would forbid the import elision decorators rely on. The preset switches it off and works for both `"type": "module"` and CommonJS packages. Never write `import type` for an injected class.
 
@@ -101,7 +110,7 @@ Unused variables are reported by ESLint only.
    ```
 2. Turn on one flag at a time: `noImplicitAny`, `strictNullChecks`, rest of `strict`, `noUncheckedIndexedAccess`.
 3. Fix by correcting types. No `any`, `!`, `@ts-ignore` or `skipLibCheck` changes just to lower the count; list every `@ts-expect-error` with its reason in the report.
-4. **Stop for a yes** before changing `module`, `moduleResolution`, `target` or `verbatimModuleSyntax`: these change emitted code.
+4. `module`, `moduleResolution`, `target` and `verbatimModuleSyntax` change emitted code: one commit each with the reason, and build, tests and start compared before and after. In a published package it is a major version.
 
 ## Owned Files & Environment Contract
 

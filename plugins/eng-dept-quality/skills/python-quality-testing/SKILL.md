@@ -16,7 +16,13 @@ One gate for a Python project: format, lint, strict types, tests with branch cov
 
 ## Architecture & Design Pattern Mandate
 
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why. Default: **test pyramid** with **ports and fakes** (services take repositories as arguments, so unit tests need no patching) and a **plug-in gate** (`scripts/verify.d/`, so CI files do not change).
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:** **test pyramid** with **Hexagonal** ports and fakes (services take repositories as arguments, so unit tests need no patching); a **Plug-in gate** (`scripts/verify.d/`, so CI files do not change); **ratchet** instead of mass-fixing.
+
+**Usually wrong here:** patching module globals (inject instead); mocks of the database where a throwaway PostgreSQL is available; a big-bang cleanup.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -49,7 +55,9 @@ Standalone (default) or monorepo (`PY_PROJECT_DIRS="services/a services/b"`). Gr
 
 ## Inputs to Confirm
 
-1. Package manager in use (`uv.lock`, `poetry.lock`, `requirements*.txt`)? Keep it unless migration is approved; then use `package-manager-migration`.
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
+
+1. Package manager in use (`uv.lock`, `poetry.lock`, `requirements*.txt`)? Keep it unless the request includes a migration; then use `package-manager-migration`.
 2. Which services do integration tests need, and is Docker available in CI?
 3. Coverage floor: the measured value today, not an invented target.
 
@@ -76,7 +84,7 @@ Standalone (default) or monorepo (`PY_PROJECT_DIRS="services/a services/b"`). Gr
    rg -n "# (type: ignore|noqa)|pytest\.mark\.(skip|xfail)" -c
    ```
 2. Ratchet instead of mass-fixing: turn on rules that already pass; add `[[tool.mypy.overrides]]` with the failing modules listed by name; remove modules from the list as they are fixed.
-3. Reformatting the whole repository is one separate commit. **Stop for a yes** first: it conflicts with open branches. Add its hash to `.git-blame-ignore-revs`.
+3. Reformatting the whole repository is one separate commit. Only when the request covers it; name the open branches it conflicts with. Add its hash to `.git-blame-ignore-revs`.
 4. Re-run the baseline and compare counts.
 
 Day to day: `uv run pytest --lf` while fixing, `bash scripts/verify.d/40-python.sh` before handing over. An ignore needs a code and a reason (`# type: ignore[arg-type]  # upstream stub is wrong`).

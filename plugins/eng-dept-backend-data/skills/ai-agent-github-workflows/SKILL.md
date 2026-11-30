@@ -18,11 +18,18 @@ Not for: ordinary CI (`github-actions-ci-cd`), repository settings as code (`git
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State which patterns you apply and why before writing files.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Privilege separation pipeline:** `gate` reads and decides; `agent` has the model key in a proxy and no write token; `publish` has a write token and runs nothing the agent wrote. No job holds both untrusted execution and write access. Cost: more jobs, slower than one step.
-- **Policy gate, default deny:** any unknown event, failed lookup or odd value denies.
+**Usually fits here:**
+
+- **Agent with tools: privilege separation as pipes and filters:** `gate` reads and decides; `agent` has the model key in a proxy and no write token; `publish` has a write token and runs nothing the agent wrote. No job holds both untrusted execution and write access. Cost: more jobs, slower than one step.
+- **Policy gate, default deny (fail closed):** any unknown event, failed lookup or odd value denies.
 - **Adapter:** the agent is one script (`agent-entrypoint`) behind a fixed file contract: `/input/task.md` in, `/work` edited, `/out/summary.md` out. Changing agent or model changes that script and variables, not the workflows. CI stays separate: CI rule changes do not touch these files.
+- **Rate Limiting** of runs and requests, with a kill switch.
+
+**Usually wrong here:** one job with write token and agent (injection reaches the branch); multi-agent set-ups for a task one agent does (YAGNI); shortening the protected lists to make a patch pass.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -60,6 +67,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 - Push and pull request creation use the App token. With the built-in `GITHUB_TOKEN`, `pull_request` runs now start in an approval-required state and other activity starts nothing ([GitHub docs](https://docs.github.com/en/actions/concepts/security/github_token)), and a merge made with it starts no workflows on the default branch.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
 
 1. Which modes: spec, fix, review, merge? Start with review or spec on one low-risk issue.
 2. Model, request limit, runs per day. **State the worst-case cost** (requests per run x runs per day x price of the byte and token limits) and get a yes.

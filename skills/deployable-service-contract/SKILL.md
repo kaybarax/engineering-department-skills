@@ -16,10 +16,22 @@ Makes a service deployable the same way on every target: one Dockerfile, one bui
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and report which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first an existing Dockerfile, health routes and the shared release gate.
+
+**Usually fits here:**
 
 - **Ports and adapters**: the image contract below is the port; Kubernetes, VPS, Cloud Run, App Service and similar targets are adapters.
-- **Immutable artifact, promote by digest**: what was tested is byte-for-byte what runs. Trade-off: environment differences must come from runtime configuration, so frontends that inline values at build time need one image per environment or runtime injection.
+- **Immutable artefact, promote by digest**: what was tested is byte-for-byte what runs. Trade-off: environment differences must come from runtime configuration, so frontends that inline values at build time need one image per environment or runtime injection.
+- **Multi-stage build**: build tools stay out of the runtime image.
+- **Health checks and graceful shutdown**: liveness without dependencies, readiness with them, finish on SIGTERM.
+- **Least privilege**: numeric non-root user, read-only filesystem.
+- **One release gate (DRY)**: rules in one place, called by every workflow.
+
+**Usually wrong here:**
+
+- Promotion by tag (tags move); one image per environment for a backend (what ran in test is not what ships); several processes under one supervisor (signals and health get lost).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: first push to a registry and every production promotion.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -84,6 +96,8 @@ docker buildx imagetools inspect node:26.13.1-trixie-slim | grep '^Digest'
 Use the runtime version the project already pins (`toolchain-version-pinning`), not the one in the asset. Node 25 and later ship without Corepack, so the Node asset installs the exact pnpm named in `packageManager`.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. Runtime and entry point; port from the manifest.
 2. Registry and whether the package is private.

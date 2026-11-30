@@ -16,12 +16,19 @@ Containers and managed databases on Railway. **`railway.toml` and `railway.json`
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the project's existing services and `.railway/railway.ts`.
+
+**Usually fits here:**
 
 - **Declarative infrastructure with plan and apply**: [railway.ts](assets/railway.ts) describes the project; the plan is approved before it is applied, and the applied plan is the approved one.
-- **Promote by digest**: the workflow takes a commit and an image digest, checks that CI passed and that `<repository>:sha-<commit>` has that digest, and deploys that image. Railway builds nothing.
-- **Private by default**: only the gateway or web service gets a domain.
-- Trade-off: an image source gives up Railway's own builds and GitHub auto-deploy, in exchange for the same bytes in every environment.
+- **Immutable artefact, promoted by digest**: the workflow takes a commit and an image digest, checks that CI passed and that `<repository>:sha-<commit>` has that digest, and deploys that image. Railway builds nothing. Trade-off: this gives up Railway's own builds and GitHub auto-deploy, in exchange for the same bytes in every environment.
+- **Private by default (least privilege)**: only the gateway or web service gets a domain.
+
+**Usually wrong here:**
+
+- Dashboard edits beside the file (drift); `railway up` as a check (it deploys); a public domain per service.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: applies, deploys, deletions and rollbacks.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -55,6 +62,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Action SHAs and CLI versions in the asset were looked up on 2026-11-29. Re-check before use: `git ls-remote --tags https://github.com/<owner>/<action>` (use the `^{}` commit of an annotated tag) and `npm view <package> version`. Checked: Railway docs (infrastructure as code, deployment actions, PostgreSQL), `@railway/cli` 5.77.0 `--help`, and the types in the `railway` package 3.19.1.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Accounts, targets, recipients and spending have no safe default: ask.
 
 1. Project, environment and service names.
 2. Which services are public.

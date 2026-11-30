@@ -35,7 +35,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    ```bash
    node <skill-dir>/scripts/worktree-snapshot.mjs save <scratch>/worktree-before
    ```
-2. **Say it back** in one sentence with how it will be proved. Two readings that lead to different code: ask. Otherwise proceed and state the assumption.
+2. **Say it back** in one sentence with how it will be proved. State what you assume and why, and proceed. Ask first, once, only if the likely readings lead to materially different products or the guess would touch money, personal data or access; meanwhile do the safe part (`agent-working-agreement`, Assume or ask).
 3. **Size it** by the worst row that applies:
 
    | Size | When | Steps |
@@ -43,10 +43,10 @@ These apply to every step below. Full version: `agent-working-agreement`.
    | **Tiny** | text, comment, config value without logic, one obvious line | 4, 6, 8 |
    | **Small** | one behaviour, few files, no contract, data or security effect | 4-8 |
    | **Medium** | several tasks, new dependency, API addition, user-visible flow | 4-9, short plan (`implementation-planning`), review |
-   | **Large** | schema or data change, auth, payments, breaking contract, new service, infrastructure, unclear requirement | spec (`requirements-intake-and-spec`), design with approval (`software-engineering-architecture-patterns`), plan, 4-9 |
+   | **Large** | schema or data change, auth, payments, breaking contract, new service, infrastructure, unclear requirement | spec (`requirements-intake-and-spec`), design with stated reasons and an ADR (`software-engineering-architecture-patterns`), plan, 4-9 |
 
-   Work grows past its size: stop, say so, re-size. Do not finish a Large change under Small rules.
-4. **Baseline.** Branch (or ask where to work). Run the recorded `commands.verify` or `bash scripts/verify.sh`; otherwise the project's own build, lint and test. Keep counts and exit codes. Already red: report it and agree what to do first; if the user accepts the failing tests for now, record them (`manifest.mjs record known-failures`).
+   Work grows past its size: say so, re-size and go on with the steps of the larger size. Do not finish a Large change under Small rules.
+4. **Baseline.** Work on a new branch; if commits are not allowed, in the working tree, and say so. Run the recorded `commands.verify` or `bash scripts/verify.sh`; otherwise the project's own build, lint and test. Keep counts and exit codes. Already red: report it and go on, comparing with this state; do not fix it unasked. Only if the user accepts the failing tests for now, record them (`manifest.mjs record known-failures`).
 5. **Load only what applies:**
 
    | Change | Use |
@@ -69,7 +69,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    | Several agents | `multi-agent-coordination` |
 
    Anything else: the routing table in `engineering-department-orchestrator`. A named skill is not installed: say which, and give the install command once (`install-skills.sh --target <project> --skill <name>` from the skills repository; as a plugin, the pack that contains it). Then do the work under `agent-working-agreement`, look the practice up in current documentation, and report that the skill was not followed. A missing skill alone is no reason to do nothing; steps that need a yes still need it. Never pretend to follow it.
-6. **Change the smallest thing** that meets the criterion, in the project's own style, applying `software-engineering-principles`. No drive-by edits; list other problems for later. Commit per step if the user allows commits. A file that already held the user's edits: stage only your own hunks, check both diffs, then commit without `-a`. If it refuses, the hunks cannot be separated: ask.
+6. **Look for reuse, then change the smallest thing** that meets the criterion: search for an existing function, class, factory or component first, reuse or extend it, and say what you found. In the project's own style, applying `software-engineering-principles`. State the pattern and principle you follow and why, at the size `software-engineering-architecture-patterns` gives, in the reply and the commit message. No drive-by edits; list other problems for later. Commit per step if the user allows commits. A file that already held the user's edits: stage only your own hunks, check both diffs, then commit without `-a`. If it refuses, the hunks cannot be separated: leave that file uncommitted, commit nothing that depends on it, and say so.
    ```bash
    node <skill-dir>/scripts/worktree-snapshot.mjs stage <scratch>/worktree-before <file>
    git diff --cached -- <file>   # yours only
@@ -77,9 +77,9 @@ These apply to every step below. Full version: `agent-working-agreement`.
    ```
 7. **Design test:** would an ordinary later change (a new CI rule, a renamed path, a swapped provider) break this? If yes, change the design now.
 8. **Verify** with `completion-verification`: same commands as the baseline, compared; `worktree-snapshot.mjs check <scratch>/worktree-before` (1: something of the user's is lost, stop and tell them; 3: a person looks). Update what the change made untrue: docs, `.env.example`, manifest, runbook, changelog.
-9. **Review** with `code-review-workflow`, then ask before push, merge or deploy.
+9. **Review** with `code-review-workflow`, report choices with their reasons and assumptions, then ask before push, merge or deploy.
 
-**Stop and ask** before: data or schema changes on shared systems, new paid services, new dependencies with install scripts or unusual licences, public API breaks, security settings, deleting anything you did not create, force-push.
+**Stop and ask** only before: data or schema changes on shared systems, new paid services, new dependencies with install scripts or unusual licences, public API breaks, weaker security settings, deleting anything you did not create, force-push. Every other choice: state it with its reason, record it, continue.
 
 ## Verification
 

@@ -16,11 +16,18 @@ Creates one client package for web, mobile and backend consumers, optionally wit
 
 ## Architecture & Design Pattern Mandate
 
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Ports passed by configuration**: `fetch`, token source, refresh and clock come from the host; the package reads no globals and no environment.
-- **Facade** per domain over one `HttpClient`; endpoint types are generated, not typed by hand.
-- **Factory** for networks, only if blockchain support is really needed.
+**Usually fits here:**
+
+- **Dependency Injection, ports passed by configuration**: `fetch`, token source, refresh and clock come from the host; the package reads no globals and no environment.
+- **Facade** per domain over one `HttpClient`; endpoint types are generated, not typed by hand (DRY).
+- **Timeout, Retry with backoff and jitter** for `GET` and `HEAD` only, one shared refresh.
+- **Factory Method with an Adapter** per network, only if blockchain support is really needed.
+
+**Usually wrong here:** the package for one consumer (YAGNI: generate types); a Singleton client (two hosts, two sessions); retrying writes in the client.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -52,6 +59,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Tested with tsdown 0.23.7, TypeScript 6.0.2, Vitest 5.1.2, publint 0.3.25, `@arethetypeswrong/cli` 0.18.5; tsdown needs Node 22.18+ or 24.11+. `tsup` states that it is no longer actively maintained and points to tsdown; keep it only in projects that already use it. Check npm before pinning.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Package name and registry, owned by the user?
 2. Runtimes: browser, React Native, Node, Bun? Is CommonJS still needed? If not, drop the `require` branch.

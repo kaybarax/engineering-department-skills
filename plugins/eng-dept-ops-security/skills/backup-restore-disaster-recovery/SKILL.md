@@ -16,11 +16,20 @@ Encrypted off-host backups with restic, proven by scheduled restores. Covers Pos
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before changing backups, state to the user which patterns you apply and why, with trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first provider snapshots, PITR and existing backup jobs.
+
+**Usually fits here:**
 
 - **Template Method:** preflight, dump, encrypt and upload, sanity check, metric.
-- **Separation of duties:** the backed-up host can add snapshots but cannot delete them; retention runs elsewhere with other credentials. Trade-off: one more credential and machine.
+- **Separation of duties (least privilege):** the backed-up host can add snapshots but cannot delete them; retention runs elsewhere with other credentials. Trade-off: one more credential and machine.
 - **Verification by restore:** a backup counts only after a drill with data checks passes.
+- **Dead-man alert:** a missing success metric is an alarm.
+
+**Usually wrong here:**
+
+- Replication as backup (it copies the deletion); daily dumps against a one-hour RPO (needs WAL archiving or PITR).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under STOP.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +63,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 restic 0.17 or newer (`--stdin-from-command`; scripts tested with 0.20.0), `jq`, `flock`, and database client tools of the **server's major version**. Look up current versions and image digests.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. What must be restorable, and what can be rebuilt (caches normally can).
 2. RPO, RTO and retention. Daily dumps give an RPO of 24 hours. Anything under about an hour needs WAL archiving or managed PITR (pgBackRest, WAL-G, provider): logical dumps are not point-in-time recovery.

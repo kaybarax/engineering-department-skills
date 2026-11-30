@@ -64,11 +64,12 @@ These apply to every step below. Full version: `agent-working-agreement`.
    - **The user's uncommitted work** is still there: `worktree-snapshot.mjs check <folder>` from `everyday-change-workflow`, if a snapshot was saved.
 5. **Read the diff** once as a stranger: `git status --short`, `git diff --text --no-textconv --no-ext-diff <base>` (attributes can hide a file from a plain diff). Leftovers, secrets, unrelated files, files written outside your scope.
 6. **Failed?** Fix the cause and start again at 2, or report it as failing. Never relabel it.
-7. **Record** it, so a reviewer can repeat it:
+7. **Reasons:** each design choice in the diff has its reason and assumptions written down (`software-engineering-architecture-patterns`, Disclose), with what was reused. Missing: write it now and say it was written afterwards. No record claims an approval the user did not give.
+8. **Record** it, so a reviewer can repeat it:
    ```bash
    node <engineering-contract>/scripts/manifest.mjs record skill <skill> --files <a,b> --run "<verify command>" --summary "<result>"
    ```
-8. **Report:** what changed; each claim with command, exit code and the decisive line; not verified and why; decisions waiting. Every number comes from shown output.
+9. **Report:** what changed; choices with reason and assumptions; each claim with command, exit code and the decisive line; not verified and why; approvals waiting. Every number comes from shown output.
 
 Commit, push, merge, deploy and publish are separate actions that need their own approval.
 

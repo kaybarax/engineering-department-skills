@@ -67,6 +67,7 @@
           "status": { "enum": ["proposed", "accepted", "rejected", "superseded"] },
           "at": { "$ref": "#/$defs/timestamp" },
           "adr": { "$ref": "#/$defs/path" },
+          "rationale": { "$ref": "#/$defs/rationale" },
           "alternatives": { "type": "array", "items": { "type": "string", "minLength": 1 } },
           "supersededBy": { "$ref": "#/$defs/id" }
         }
@@ -157,10 +158,12 @@
         "title": { "type": "string", "minLength": 1 },
         "status": { "enum": ["pending", "in-progress", "blocked", "passed", "skipped"] },
         "dependsOn": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
-        "approvalRequired": { "type": "boolean" },
+        "approvalRequired": { "description": "Only the user's recorded approval passes it.", "type": "boolean" },
+        "rationaleRequired": { "description": "Passes with a stated rationale, or with an approval.", "type": "boolean" },
         "evidenceRequired": { "enum": ["command", "document"] },
         "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
         "approval": { "$ref": "#/$defs/approval" },
+        "rationale": { "$ref": "#/$defs/rationale" },
         "owner": { "type": "string", "minLength": 1 },
         "files": { "$ref": "#/$defs/paths" },
         "skills": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/skillName" } },
@@ -175,6 +178,17 @@
         "by": { "type": "string", "minLength": 1 },
         "words": { "description": "The user's own words, quoted.", "type": "string", "minLength": 1 },
         "decision": { "description": "The answer itself. Missing only in manifests written before it existed; such an approval passes no stage.", "enum": ["approved", "rejected"] },
+        "at": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "rationale": {
+      "description": "The agent's own choice and reason. Never an approval.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["why", "assumptions", "at"],
+      "properties": {
+        "why": { "type": "string", "minLength": 1 },
+        "assumptions": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "at": { "$ref": "#/$defs/timestamp" }
       }
     },

@@ -16,13 +16,19 @@ A worker that copies chain events into your database and stays correct through r
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Durable checkpoint plus Unit of Work:** events, projections, block hashes and checkpoint commit together, or not at all.
-- **Compensating rewind:** on a reorg, everything derived from blocks after the fork is deleted in the same transaction that moves the checkpoint back. Upserting again is not enough: it leaves rows from orphaned blocks.
-- **Natural idempotency** (`idempotency-durable-operations`): the checkpoint moves in the transaction that writes the rows, keyed by block hash and log index, so no extra key store. Effects outside the database: after finality only, a second reader inserts `(chain_id, tx_hash, log_index, kind)` under a unique constraint and calls `enqueue` in the same transaction. Never from `project()`: a rewind cannot take them back.
-- **Adapter** per chain; **dead-letter table** for events that can never be decoded.
+**Usually fits here:**
+
+- **Checkpoint plus Unit of Work:** events, projections, block hashes and checkpoint commit together, or not at all.
+- **Compensating rewind** (compensation): on a reorg, everything derived from blocks after the fork is deleted in the same transaction that moves the checkpoint back. Upserting again is not enough: it leaves rows from orphaned blocks.
+- **Natural idempotency** (`idempotency-durable-operations`): the checkpoint moves in the transaction that writes the rows, keyed by block hash and log index, so no extra key store. Effects outside the database: after finality only, a second reader inserts `(chain_id, tx_hash, log_index, kind)` under a unique constraint and calls `enqueue` (**Transactional Outbox**) in the same transaction. Never from `project()`: a rewind cannot take them back.
+- **Adapter** per chain; **CQRS / read models** rebuildable from the chain; **dead-letter table** for events that can never be decoded.
 - Trade-off: RPC calls run inside the transaction, which keeps it open for a batch. Keep `maxRange` small.
+
+**Usually wrong here:** **Observer** on live subscriptions alone (events are lost on restart); an in-memory cursor; effects before finality.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +60,8 @@ Standalone (default): its own service and container on port 3011. Monorepo: `app
 Pin `viem` and `pg`. Checked with viem 2.58.8, pg 8.23.1, PostgreSQL 17 and anvil 1.5.1.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
 
 1. Chain IDs, contract addresses (verify on chain and in official docs), first block to index.
 2. Confirmation depth, from the chain's finality documentation and the value at risk. Prefer the `finalized` tag when the product can wait.

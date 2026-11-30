@@ -16,11 +16,18 @@ Rules and tools for changing a database that has data in it. Use it with `postgr
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
 
 - **Expand and contract:** old and new code both work at every step. Cost: several releases per change.
-- **Guard wrapper (default deny):** one script in front of any destructive command, whatever the tool or language. Cost: needs Node on the machine that runs it.
-- **External linter as a plug-in:** [Squawk](https://squawkhq.com) checks SQL through `scripts/verify.d/`; no home-made SQL parser.
+- **Proxy as guard wrapper (default deny):** one script in front of any destructive command, whatever the tool or language. Cost: needs Node on the machine that runs it.
+- **Plug-in external linter:** [Squawk](https://squawkhq.com) checks SQL through `scripts/verify.d/`; no home-made SQL parser.
+- **Batch processing with Checkpoint** for backfills: small, resumable, idempotent steps.
+
+**Usually wrong here:** rename or type change in one step (old code breaks during deploy); a force flag on the guard; an **Interpreter** of your own for SQL.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -52,6 +59,8 @@ Standalone or monorepo: copy the files into the directory that owns the database
 Node 22+, bash, and client tools at least as new as the server (`pg_dump`, `pg_restore`, `psql`, or MongoDB Database Tools). Check `npm view squawk-cli version` and pin it. Checked with squawk-cli 2.74.0, PostgreSQL 17, MongoDB 8.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
 
 1. Engine and version, table sizes, and how many application versions run at once during a deploy.
 2. Longest acceptable write pause, and whether a replica lag limit applies.

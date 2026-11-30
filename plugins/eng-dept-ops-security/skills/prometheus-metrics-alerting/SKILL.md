@@ -16,13 +16,21 @@ Metrics, probes, SLO alerts and runbooks with Prometheus and Alertmanager. For r
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before changing metrics, probes or rules, state to the user which patterns you apply and why, with trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing exporters, rules and receivers.
+
+**Usually fits here:**
 
 - **Pull-based monitoring:** services expose `/metrics`; Prometheus scrapes. Trade-off: short jobs need the textfile collector or Pushgateway.
-- **Health Check API:** liveness checks the process only; readiness checks dependencies with bounded timeouts.
+- **Health check API:** liveness checks the process only; readiness checks dependencies with bounded timeouts.
 - **Middleware instrumentation** with bounded labels (route templates, never raw URLs).
 - **Multi-window multi-burn-rate alerts** (Google SRE Workbook, chapter 5): threshold = burn rate x (1 - SLO). At 99.9 %: 14.4 x 0.001 = **1.44 %** over 1h and 5m (page), 0.6 % over 6h and 30m (page), 0.1 % over 3d and 6h (ticket).
-- **Plug-in rules:** Prometheus loads `rules/*.yml`; each skill adds its own file.
+- **Plug-in rules (open/closed):** Prometheus loads `rules/*.yml`; each skill adds its own file.
+
+**Usually wrong here:**
+
+- Paging on causes such as CPU (noise without user impact); unbounded labels (memory growth); liveness that checks dependencies (restart loops).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under STOP.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -56,6 +64,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Docker or Kubernetes, `jq`, `yq` v4. Look up current versions and digests of `prom/prometheus`, `prom/alertmanager`, `prom/node-exporter`, `grafana/grafana` and the client library. Assets were tested with Prometheus 3.16.0 and Alertmanager 0.35.1.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. SLO and window per service (default 99.9 % over 30 days, p95 300 ms). The user owns these numbers.
 2. Targets and exporters.

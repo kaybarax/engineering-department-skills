@@ -16,14 +16,22 @@ The one procedure for Solidity work on any EVM chain. `smart-contract-polygon` a
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the patterns you apply and the trade-offs before editing.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first audited library contracts and deployed modules.
+
+**Usually fits here:**
 
 - **Minimal on-chain core, off-chain indexer:** store only what invariants need; emit events for the rest.
 - **Strategy for chains:** shared procedure plus one profile per chain.
 - **Checks-effects-interactions with a reentrancy guard, and pull payments.** No payout loops.
-- **Separated roles, deployer holds none:** pass admin, pauser and operator to the constructor. If a contract cannot take them, the same deploy must grant, then renounce, and the registry check must prove it.
-- **Pause stops new exposure, not withdrawals,** unless an ADR says otherwise.
-- **Immutable by default.** Upgradeable only when approved: [references/upgrades.md](references/upgrades.md).
+- **Separated roles (least privilege), deployer holds none:** pass admin, pauser and operator to the constructor. If a contract cannot take them, the same deploy must grant, then renounce, and the registry check must prove it.
+- **Pausable:** stops new exposure, not withdrawals, unless an ADR says otherwise.
+
+**Usually wrong here:**
+
+- **Upgradeable proxy by default:** adds a key that can change the rules for user funds. Immutable by default; upgradeable only when approved: [references/upgrades.md](references/upgrades.md).
+- Push payments in loops and a single-key admin: one failing recipient or one stolen key stops or drains everything.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under Approval stops, and upgradeability.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -58,6 +66,8 @@ Checked 2026-11-29: Foundry 1.10.1, forge-std 1.17.0, OpenZeppelin Contracts 5.7
 - Explorer API is **Etherscan V2**: one `ETHERSCAN_API_KEY`, chain chosen by `chainid` ([chain list](https://api.etherscan.io/v2/chainlist)). Per-explorer keys are gone. Some chains need a paid plan; Sourcify and Blockscout need no key.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Keys, signers, money limits, legal sign-offs, named people and production networks have no safe default: ask.
 
 1. Immutable or upgradeable? Existing toolchain?
 2. Networks, and which is production?
@@ -103,7 +113,7 @@ A missing hash fails, also the one for the implementation of a proxy (EIP-1967, 
    ```
 2. Baseline: build, test, `slither .`; keep counts. For each deployed address compare on-chain code with the build.
 3. Report findings. Live storage layout, ABI, roles and compiler settings of a deployed contract are fixed facts.
-4. Add tests and the gate first, then one fix per change. Moving a Hardhat project to another major version or to Foundry is a migration: approve it separately.
+4. Add tests and the gate first, then one fix per change. Moving a Hardhat project to another major version or to Foundry is a migration: keep it out of this change; when the request needs it, do it as its own change and say why.
 
 ### Everyday use
 

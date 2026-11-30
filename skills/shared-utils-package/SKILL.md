@@ -18,10 +18,18 @@ Create one only when at least two real consumers need the same code.
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Facade per subpath**: `.`, `./common`, `./testing`; add `./api` or `./ui` only when needed, and keep `./ui` out of the root export. Trade-off: each subpath is public API.
-- **Result type** for expected failures. **Optional peer dependencies** for framework code, in its own subpath.
+**Usually fits here:**
+
+- **Facade** per subpath: `.`, `./common`, `./testing`; add `./api` or `./ui` only when needed, and keep `./ui` out of the root export. Trade-off: each subpath is public API.
+- **Result type** for expected failures (explicit errors): callers cannot miss them.
+- **Dependency Injection** by argument (the clock, configuration): no environment reads, so tests need no patching. **Optional peer dependencies** for framework code, in its own subpath.
+- **DRY by the rule of three, YAGNI**: at least two real consumers before a helper moves here.
+
+**Usually wrong here:** a Singleton with state (two copies of the package mean two states); Repository or business workflows here (couples every consumer); wrapping the standard library.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -58,6 +66,8 @@ for p in tsdown typescript vitest @arethetypeswrong/cli publint; do npm view "$p
 `tsup` states in its README that it is not actively maintained and points to `tsdown`. Keep a working `tsup` build in an existing project; use `tsdown` for new ones.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Are there CommonJS consumers? If not, ship ESM only: drop `cjs` and the `require` blocks.
 2. Subpaths needed now. 3. Registry and visibility, if published.

@@ -12,7 +12,7 @@ metadata:
 
 ## Purpose & When to Use
 
-Every behaviour change and bug fix. Exempt: formatting, comments, generated files, configuration without logic, throwaway spikes (deleted, not merged). Anything else exempt needs the user's yes.
+Every behaviour change and bug fix. Exempt: formatting, comments, generated files, configuration without logic, throwaway spikes (deleted, not merged). Anything else exempt needs the user's yes, because it weakens a check.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -34,7 +34,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 1. **Name the behaviour** in one sentence, from an acceptance criterion or the bug report. Choose the lowest level that can really observe it: unit, then integration, then end to end.
 2. **Red.** Write one test. Run only it. It must fail **because the behaviour is missing** (an assertion, or a clean "not found"), not because of a typo, import or set-up error. Copy the failing line into your notes.
    - It passes at once: the behaviour exists or the test is wrong. Find out which before continuing.
-3. **Green.** The least code that passes. Run the test, then the whole suite of the package. No other behaviour in the same step.
+3. **Green.** The least code that passes; look for existing code to reuse or extend first, and state the pattern and principle followed (`software-engineering-architecture-patterns`). Run the test, then the whole suite of the package. No other behaviour in the same step.
 4. **Tidy.** Apply `software-engineering-principles` to the code you touched, with tests green. Change no behaviour, and no assertion.
 5. **Repeat** for the next criterion, including failure, empty, boundary, unauthorised and concurrent cases that apply.
 

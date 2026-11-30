@@ -15,9 +15,13 @@ Baseline files every repository needs and a check that keeps junk out. Owns `.gi
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first the project's own ignore, attribute and editor files.
 
-- **Policy as code**: the rules run in `scripts/verify.sh`. Trade-off: some legitimate large files need Git LFS or a raised limit.
+**Usually fits here:** **Policy as code**: the rules run in `scripts/verify.sh` (trade-off: some legitimate large files need Git LFS or a raised limit); **additive marked blocks**, so other skills extend the files without conflict.
+
+**Usually wrong here:** Replacing existing files with the template (loses project rules).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: history rewrites and untracking secrets.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -36,7 +40,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Topology & Execution Mode
 
-- **Standalone and monorepo:** root files only. **Greenfield:** copy. **Brownfield:** append missing lines, clean in separate approved steps.
+- **Standalone and monorepo:** root files only. **Greenfield:** copy. **Brownfield:** append missing lines, clean in separate steps; approval where the step says so.
 
 ## Handoff Contract
 
@@ -49,6 +53,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Git only. Extra ignore patterns come from github.com/github/gitignore, not memory.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. The licence has no default: leave it out until the user chooses.
 
 1. Licence: the user chooses; never add one by default. 2. Are large binaries needed (Git LFS)? 3. Default branch name.
 
@@ -71,7 +77,7 @@ Git only. Extra ignore patterns come from github.com/github/gitignore, not memor
 2. Append missing lines between the marker comments. Show the diff.
 3. A tracked `.env`: treat its secrets as exposed. Report, recommend rotation first; then, with a yes, `git rm --cached <file>` (keeps the local copy). Removing it from history rewrites shared history and needs separate approval.
    Tracked sign-in state (`**/.auth/*.json`): the same, and the user ends those sessions at the identity provider.
-4. Line endings: adding `.gitattributes` marks files changed. **Stop for a yes** with the file count, then one commit containing only `git add --renormalize .`.
+4. Line endings: adding `.gitattributes` marks files changed. State the file count and the reason, then make one commit containing only `git add --renormalize .`. Stop for a yes if it would conflict with other people's open branches.
 5. Untrack generated folders with `git rm -r --cached <path>` after showing the list. Never `git clean`.
 
 ## Owned Files & Environment Contract

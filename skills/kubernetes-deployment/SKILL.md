@@ -16,11 +16,22 @@ Deploys one service, by digest, to any conformant cluster with Kustomize. Not wo
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and report which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing manifests, charts, namespaces and edge.
+
+**Usually fits here:**
 
 - **Base plus overlays**, with the edge as a swappable **component** (Gateway API or Ingress).
-- **Immutable artifact**: the digest is injected at deploy time; manifests never name a tag.
-- **Graceful drain**: startup, liveness and readiness are different questions; traffic stops before the process does.
+- **Immutable artefact**: the digest is injected at deploy time; manifests never name a tag.
+- **Health probes and graceful drain**: startup, liveness and readiness are different questions; traffic stops before the process does.
+- **Rolling update with no unavailable pods**: old pods keep serving when a rollout fails.
+- **Least privilege**: non-root, read-only filesystem, NetworkPolicy that allows only what is needed.
+- **Sidecar or operator** only where it exists already or a named need (network policy, stateful lifecycle) cannot be met by the app or a managed service.
+
+**Usually wrong here:**
+
+- Service mesh or own operator for a few services (a platform to run); databases in the cluster when the team does not operate them; liveness that checks dependencies (one outage restarts everything).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: `apply`, `rollback`, anything that deletes objects, and production.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -55,6 +66,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 **ingress-nginx is retired upstream (March 2026): no releases and no security fixes.** Do not install it. New clusters: Gateway API with an implementation chosen from the Gateway API documentation. Clusters that already run Traefik, HAProxy or a cloud Ingress: the Ingress component. Clusters still on ingress-nginx: report it and plan a migration.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Accounts, targets, recipients and spending have no safe default: ask.
 
 1. Context and namespace. 2. Edge: `gateway` or `ingress` component, with Gateway name and namespace or ingress class.
 3. How secrets reach the cluster (External Secrets, Sealed Secrets, SOPS). 4. Measured CPU and memory. 5. Stateful services: managed, unless the team operates them already.

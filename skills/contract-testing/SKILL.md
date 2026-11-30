@@ -23,10 +23,18 @@ Catch breaking changes between separately deployed services without running them
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
 
 - **Consumer-driven contract:** the consumer's real client code produces the contract; the provider replays it. Trade-off: covers shape and status, not business rules.
-- **Anti-corruption layer:** the client module is the only place that knows the provider's shape, so it is the unit under test.
+- **Anti-Corruption Layer:** the client module is the only place that knows the provider's shape, so it is the unit under test.
+- **Tolerant reader**: match by type, and only fields the client reads.
+- **Expand and contract** for breaking changes, consumers first.
+
+**Usually wrong here:** Pact for one deployable with shared types (the compiler covers it); copying whole responses (couples to unused fields); a broker before committed pact files stop being enough.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -60,6 +68,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
+
 1. Consumer, provider, and who deploys each.
 2. How pacts are shared. A broker is a new service: **stop** and ask before creating one or an account.
 3. How the provider starts locally and how to set up each state.
@@ -83,7 +93,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    git grep -nE 'fetch\(|axios|ky\.|HttpClient' -- 'src' | head -50
    ```
 2. List each client call: method, path, fields read, statuses handled. That list is the first contract.
-3. A provider that fails the first verification may be right. Compare with production behaviour and ask before changing either side.
+3. A provider that fails the first verification may be right. Compare with production behaviour, state the evidence and which side you change, and continue; ask only if a released client would break.
 
 ### Parity
 

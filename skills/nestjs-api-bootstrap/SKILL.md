@@ -16,11 +16,19 @@ Creates or hardens a NestJS service with tested plumbing, so the agent only writ
 
 ## Architecture & Design Pattern Mandate
 
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- Default: **modular monolith**, one Nest module per domain. **Hexagonal** where an external system must stay swappable.
-- **Ports bound in the IoC container**: `TOKEN_VERIFIER` and `READINESS_CHECKS` are injection tokens; change the provider, not the users of it.
-- **Deny by default**: the guard is global; routes opt out with `@Public()`.
+**Usually fits here:**
+
+- **Modular monolith** (default), one Nest module per domain. **Hexagonal** where an external system must stay swappable.
+- **Dependency Injection, ports bound in the IoC container**: `TOKEN_VERIFIER` and `READINESS_CHECKS` are injection tokens; change the provider, not the users of it.
+- **Deny by default** (secure by default): the guard is global; routes opt out with `@Public()`.
+- **Chain of Responsibility**: guard, pipe, handler and error filter, with **Data Transfer Objects** validated at the boundary.
+- **Repository** interface in a domain slice only where rules need isolation from queries.
+
+**Usually wrong here:** CQRS, event bus or microservice transports at the start (YAGNI); a generic base service by inheritance (composition fits Nest better); returning database entities.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -52,6 +60,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Checked with NestJS 12 (ESM packages, Vitest and oxlint by default, TypeScript 6). Read the [migration guide](https://docs.nestjs.com/migration-guide) for the version you install. Use a Node LTS that is still supported; the v12 CLI needs 22.22.3+, 24.15+ or 26+.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Topology, name, port if 3001 is taken?
 2. PostgreSQL, MongoDB or no database?

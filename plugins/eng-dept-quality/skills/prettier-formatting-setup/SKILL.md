@@ -16,9 +16,13 @@ One formatter for TypeScript, JSON, YAML, Markdown and CSS, checked in CI. ESLin
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Single source of truth**: one config for editors, hooks and CI. Trade-off: no per-folder taste.
+**Usually fits here:** **single source of truth** (DRY): one config for editors, hooks and CI. Trade-off: no per-folder taste. **Convention over new taste**: keep the measured existing style, so the diff stays small.
+
+**Usually wrong here:** a second formatter beside Biome or dprint; formatting mixed with behaviour changes in one commit.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -38,7 +42,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 ## Topology & Execution Mode
 
 - **Standalone and monorepo:** one root `.prettierrc.json` and `.prettierignore`.
-- **Greenfield:** format everything. **Brownfield:** only touched files, or one approved formatting-only commit.
+- **Greenfield:** format everything. **Brownfield:** only touched files, or one formatting-only commit.
 
 ## Handoff Contract
 
@@ -53,6 +57,8 @@ npm view prettier version; npm view prettier-plugin-tailwindcss version; npm vie
 ```
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Existing style to keep (measure it first, see below)? Defaults: width 120, single quotes, trailing commas.
 2. Plugins: Tailwind, Solidity?
@@ -84,10 +90,10 @@ npm view prettier version; npm view prettier-plugin-tailwindcss version; npm vie
    ls -a | grep -E 'prettier|editorconfig|biome|dprint'; grep -n '"prettier"' package.json
    npx prettier --list-different . | wc -l      # how many files would change
    ```
-   If another formatter (Biome, dprint) is in use, stop and ask; do not add a second one.
+   If another formatter (Biome, dprint) is in use, keep it, do not add a second one, and say so.
 2. Choose options that minimise that count, and report it.
 3. Default: format touched files through `husky-security-hooks`; run `prettier --check` in CI only on changed files until the repository is clean.
-4. Whole-repository format: **stop for a yes** after showing the file count and open pull requests that will conflict. Needs a clean working tree, its own commit with nothing else in it, and the tests run before and after. After it merges, add its SHA to `.git-blame-ignore-revs` (the SHA changes on squash merge, so record the merged one).
+4. Whole-repository format: only when the request covers it; state the file count and the open pull requests that will conflict. Needs a clean working tree, its own commit with nothing else in it, and the tests run before and after. After it merges, add its SHA to `.git-blame-ignore-revs` (the SHA changes on squash merge, so record the merged one).
 
 ## Owned Files & Environment Contract
 

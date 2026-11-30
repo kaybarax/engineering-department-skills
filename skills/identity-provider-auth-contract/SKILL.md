@@ -18,12 +18,19 @@ Use it before any service handles logged-in users, or when changing provider. To
 
 ## Architecture & Design Pattern Mandate
 
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
 
 - **Adopt, do not build.** Default: an existing OpenID Connect provider, managed or self-hosted. Passwords, MFA, recovery and key rotation are its job. Build an issuer only if the user rejects every provider after seeing that list.
-- **Port and adapter.** The app depends on one interface, `TokenVerifier.verify(token) -> Principal`. The JWKS verifier is the adapter. Changing provider changes three variables and, if needed, `mapClaims`; no route changes.
-- **Browser login as a mountable module** (`Request -> Response`): in the gateway, in the backend-for-frontend or as its own service. The choice is stated to the user and can be changed by wiring. Details: [browser-login.md](references/browser-login.md).
-- **Verify in every service**, not only at the gateway. A header such as `x-user-id` is never proof of identity.
+- **Hexagonal port with an Adapter.** The app depends on one interface, `TokenVerifier.verify(token) -> Principal`. The JWKS verifier is the adapter. Changing provider changes three variables and, if needed, `mapClaims`; no route changes.
+- **BFF-style login as a mountable module** (`Request -> Response`): in the gateway, in the backend-for-frontend or as its own service. The choice is stated to the user and can be changed by wiring. Details: [browser-login.md](references/browser-login.md).
+- **Defence in depth: verify in every service**, not only at the gateway. A header such as `x-user-id` is never proof of identity.
+- **Fail closed**: fixed algorithm list, invalid is 401, unreachable keys are 503.
+
+**Usually wrong here:** tokens in browser storage (any injected script reads them); a shared HS256 secret (every verifier can also issue); a verifier written per service (DRY for security code).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -56,6 +63,8 @@ Tested with `openid-client` 6.9.1, `ioredis` 6.1.0, Keycloak 26.8.2, `jose` 6.2.
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Provider: already in use, or to be chosen? Hosting region and data-residency limits?
 2. Clients: browser, mobile, service-to-service?
 3. Tenants: one or many, and which claim names the tenant?
@@ -66,7 +75,7 @@ Tested with `openid-client` 6.9.1, `ioredis` 6.1.0, Keycloak 26.8.2, `jose` 6.2.
 
 ### Greenfield Path
 
-1. Compare at most three providers on: OIDC discovery, asymmetric signing, custom API audience, tenant and role claims, data residency, export of users, cost. Show the table; the user picks. **Stop for a yes** before creating an account, tenant or anything billable; the user does the sign-up and keeps the admin credentials.
+1. Compare at most three providers on: OIDC discovery, asymmetric signing, custom API audience, tenant and role claims, data residency, export of users, cost. Show the table, choose the best fit, say why, and continue. **Stop for a yes** before creating an account, tenant or anything billable; the user does the sign-up and keeps the admin credentials.
 2. Read the facts from discovery instead of guessing:
    ```bash
    curl -fsS "$AUTH_ISSUER/.well-known/openid-configuration" | jq '{issuer, jwks_uri, id_token_signing_alg_values_supported, code_challenge_methods_supported}'

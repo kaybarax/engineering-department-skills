@@ -18,16 +18,20 @@ Make any operation safe to repeat and safe to crash in the middle, and prove it 
 
 ## Architecture & Design Pattern Mandate
 
-Follow [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you apply and why. Take the first row that fits:
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
+
+Take the first row that fits:
 
 | Technique | Fits when | Does not fit when |
 |---|---|---|
 | Natural idempotency (`SET x = 5`, upsert, delete by id, deterministic file name) | repeating gives the same state | increments, appends, "now" in the value, late repeats overwriting newer data |
 | Unique constraint on a business key | a key exists (`order_id, kind`) | callers may validly do it twice |
 | Conditional write (version, `If-Match`) | editing existing state | creating; a lost reply looks like a conflict unless you re-read |
-| Idempotency key with stored response, one transaction (`runAtomic`) | all effects are in one database | external calls inside: the rollback does not undo them |
-| Idempotency key with recorded steps (`runDurable`) | one request, a few external calls | hours, timers, human waits |
-| Outbox | database write plus event must not diverge | the caller needs the remote answer now |
+| Idempotency Key with stored response, one transaction (`runAtomic`, **Unit of Work**) | all effects are in one database | external calls inside: the rollback does not undo them |
+| Idempotency Key with recorded steps (`runDurable`, **Checkpoint**) | one request, a few external calls | hours, timers, human waits |
+| Transactional Outbox | database write plus event must not diverge | the caller needs the remote answer now |
 | Inbox (dedupe) | at-least-once messages or webhooks, effects in your database | effects elsewhere: pass the event id on as a key |
 | Checkpointed batch | many independent items | items depend on each other |
 | Saga with compensation | several owners, no common transaction | a step cannot be undone: put it last, after every step that can fail |
@@ -35,6 +39,10 @@ Follow [`software-engineering-architecture-patterns`](../software-engineering-ar
 | Reconciliation | always, beside any external effect | as the only protection |
 
 Costs: one extra row per request, recovery work for a person in `attention`, and stored inputs that need retention rules.
+
+**Usually wrong here:** a lease or lock without fencing; "check then insert" without a constraint; two separate writes for state and event; a workflow engine for one step (KISS).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -66,6 +74,8 @@ Standalone (default): schema and modules in the service that owns the database. 
 PostgreSQL 14+, Node 22+, `npm view pg version`. Tested with PostgreSQL 18.7, pg 8.23.1, Node 22.22. The HTTP header is still an Internet-Draft ([-09](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/)): check for a newer version or RFC. For an engine, read its current docs; see [durable-execution.md](references/durable-execution.md).
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
 
 1. Every side effect of the operation and its owner. For each provider: key support, **how long keys are kept**, lookup by your own reference, when "not found" is final.
 2. Which is worse here: twice or not at all.

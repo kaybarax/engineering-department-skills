@@ -16,12 +16,18 @@ Every untrusted input is parsed once, at the boundary, into a typed value. A fai
 
 ## Architecture & Design Pattern Mandate
 
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
+
+**Usually fits here:**
 
 - **Parse at the boundary:** code behind it receives the parsed value, never the raw input.
-- **Port over the Standard Schema interface** (`~standard`): `parse(schema, input)` takes a schema of any library that implements it.
-- Alternatives: the framework's own validation (preferred where it exists); a helper of one library in each handler (rejected: ties call sites, error shape and leak protection to that library).
+- **Adapter / port over the Standard Schema interface** (`~standard`): `parse(schema, input)` takes a schema of any library that implements it, so the library is plug and play.
 - **Fail closed on messages.** Several libraries print the rejected value. The port passes on only the part of a message known to be safe, otherwise `is not valid`. Trade-off: some messages are less specific.
+- **Anti-Corruption Layer**: map parsed values to the domain object by name.
+
+**Usually wrong here:** a second library where the framework already validates (its own validation is preferred there); a helper of one library in each handler (rejected: ties call sites, error shape and leak protection to that library); schemas built from user input (Interpreter on untrusted input).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -54,6 +60,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
+
 1. Which boundaries: HTTP bodies, queries, params, queue messages, webhooks, third-party responses, stored JSON?
 2. Library, by the first rule that applies:
    1. The framework validates this boundary (Elysia with TypeBox, FastAPI with Pydantic, NestJS DTOs): use that for it and do not add a second library there. It covers HTTP routes only. Queue messages, third-party responses and stored JSON have no framework in front of them: for those go on with the next rules.
@@ -62,7 +70,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    4. Browser bundle size is a measured problem: Valibot.
    5. JSON Schema or OpenAPI is the source of truth: TypeBox, through its framework.
    6. Plain JavaScript on Node with hapi or an existing Joi habit: Joi.
-   7. Joi to Zod: only with approval.
+   7. Joi to Zod: only when the request or a named need calls for it; state it.
 3. Existing service: which clients send extra fields or numbers as strings?
 
 ## Step-by-Step Procedure
@@ -117,7 +125,7 @@ What the port adds to every library (each is one entry in `fields`, so 422 at an
 2. Report unvalidated boundaries first, as security findings, then loose settings, then error bodies or logs that echo input.
 3. Add the port beside the existing library. Joi 18, Zod, Valibot and ArkType schemas plug in as they are; older Joi through the adapter. Move one route at a time, tests between steps.
 4. **Stop for a yes** before: rejecting unknown keys (breaks clients that send extra fields: count them in a log first, names only, then reject), turning off coercion, tightening a limit, or changing the error body, status or message texts. Putting `parse` in front of a route does several of these at once, so show them before the first route moves: `__proto__` and `constructor.prototype` keys, more than 64 levels, more than 20,000 values and long names change from accepted (for example 201) to 422, and library messages change to the safe part or `is not valid` (clients may compare texts).
-5. Joi to Zod: follow [joi-to-zod.md](references/joi-to-zod.md), after approval.
+5. Joi to Zod: follow [joi-to-zod.md](references/joi-to-zod.md), under rule 2.7 of the inputs.
 6. Swapping the library may change the number of tests (Joi has the adapter tests in addition) and the coverage. Where a count or coverage baseline exists (`quality-baseline.json`), a decrease needs the approval of a person, recorded there; do not lower it yourself.
 
 Day to day: a new route needs a schema, a test of one rejected input and a test that an unknown key is rejected.

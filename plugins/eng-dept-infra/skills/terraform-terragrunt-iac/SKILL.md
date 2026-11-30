@@ -16,11 +16,20 @@ Infrastructure as code with small state files, locked remote state, reviewed sav
 
 ## Architecture & Design Pattern Mandate
 
-MANDATORY: Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and report which patterns you apply and why.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first existing modules, state and provider resources (import before creating).
 
-- **Modules plus live units**: reusable modules in `infra/terraform/modules/`, one unit per deployable piece in `infra/terragrunt/<env>/`. Small state limits blast radius; the cost is ordering between units.
-- **Provider adapter**: modules for the same purpose share variable and output names, so a caller changes `source` only (example: the two firewalls in `self-managed-vps-cloud`). Do not force unlike services into one module.
-- **Plan as reviewed artifact**: what was read is what is applied.
+**Usually fits here:**
+
+- **Infrastructure as code, modules plus live units**: reusable modules in `infra/terraform/modules/`, one unit per deployable piece in `infra/terragrunt/<env>/`. Small state limits blast radius (bulkhead); the cost is ordering between units.
+- **Adapter by shared interface**: modules for the same purpose share variable and output names, so a caller changes `source` only (example: the two firewalls in `self-managed-vps-cloud`).
+- **Plan as reviewed artefact**: what was read is what is applied.
+- **Drift detection**: a scheduled plan must be empty.
+
+**Usually wrong here:**
+
+- Forcing unlike services into one module (a flag for every difference); Terragrunt for one small stack (plain Terraform or OpenTofu is enough); one state for everything.
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: state store creation, applies, unlocks and state surgery.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -63,6 +72,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 `terragrunt run --all -- apply` adds `-auto-approve` by itself. Never run it without `--out-dir` holding a reviewed plan.
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies. Accounts, targets, recipients and spending have no safe default: ask.
 
 1. Providers, regions, environments, and separate accounts per environment (strongly preferred for production).
 2. State store. For S3-compatible stores, prove that conditional writes work (Verification) and whether they accept server-side-encryption headers (`TG_STATE_SSE`).

@@ -29,7 +29,7 @@ Priority: must
 <What a reader might expect and will not get.>
 
 ## Assumptions
-<What was assumed because the user did not say. "None" if empty.>
+<One line each: assumed X, because Y; if wrong, Z changes. Only what the user did not say. "None" if empty.>
 
 ## Open questions
-<Must be "None" before approval.>
+<Only blocking questions: materially different products, money, personal data or access. Name the requirements each one holds back. Move those to a spec of their own so that this one can be "None" and pass.>

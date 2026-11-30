@@ -21,7 +21,15 @@ informed: []
 
 ## Decision Outcome
 
-Chosen option: "<option>", because <reason>.
+Chosen option: "<option>", because <reason>. Pattern and principle followed: <name>, because <problem it solves here>.
+
+### Assumptions
+
+- <what was assumed, why, and what changes if it is wrong; "none" if none>
+
+### Reuse
+
+<what already existed and is reused or extended, or what was searched for and not found>
 
 ### Consequences
 

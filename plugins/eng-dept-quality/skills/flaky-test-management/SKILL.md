@@ -16,10 +16,18 @@ Find, prove, fix and, only with approval, temporarily isolate unstable tests. A 
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Tell the user which patterns you apply and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Measure, then fix:** outcome per test over many runs of unchanged code.
-- **Time-boxed quarantine as data:** file name plus an approved, expiring entry, checked by a gate. The gate knows JavaScript, TypeScript, Python and Go file names. Trade-off: renaming the file is visible on purpose.
+**Usually fits here:**
+
+- **Measure, then fix** (no guess without evidence): outcome per test over many runs of unchanged code.
+- **Time-boxed quarantine as data** (policy as code): file name plus an approved, expiring entry, checked by a gate. The gate knows JavaScript, TypeScript, Python and Go file names. Trade-off: renaming the file is visible on purpose.
+- **Dependency Injection** of clock, random source and port: the usual real fix.
+- **Plug-in gate** through `scripts/verify.d/`.
+
+**Usually wrong here:** **Retry** as a fix (it hides races in test and product); longer timeouts or sleeps; a **Singleton** shared fixture.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -51,6 +59,8 @@ Standalone and monorepo: one `quarantine.json` at the root. **Greenfield:** inst
 Node 22+, Git. Runner flags below: confirm with the installed runner's `--help`.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists; approvals named below still hold.
 
 1. Which test and which runs failed (links or logs).
 2. Who may approve a quarantine, and who owns the fix.

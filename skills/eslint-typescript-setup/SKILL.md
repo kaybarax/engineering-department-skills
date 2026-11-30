@@ -16,10 +16,13 @@ Type-aware linting for TypeScript with one ESLint flat config: unhandled promise
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory companion:** [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). State the pattern and trade-off to the user before editing.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- **Layered composition**: base, type-aware, imports, framework, Prettier last. Trade-off: type-aware linting is slower than syntax-only linting.
-- **Single owner per rule**: ESLint alone reports unused variables; `typescript-strict-config` leaves `noUnused*` off.
+**Usually fits here:** **layered composition** (base, type-aware, imports, framework, Prettier last; trade-off: type-aware linting is slower) and **single owner per rule** (DRY): ESLint alone reports unused variables; `typescript-strict-config` leaves `noUnused*` off.
+
+**Usually wrong here:** custom rules or a plug-in of your own where a published rule exists; two linters for the same rule.
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -57,6 +60,8 @@ for p in eslint typescript typescript-eslint eslint-plugin-import-x; do npm view
 
 ## Inputs to Confirm
 
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+
 1. Runtime: Node, NestJS, Bun, React or Next.js.
 2. Existing project: fail on everything now, or new rules as `warn` first?
 
@@ -88,8 +93,8 @@ for p in eslint typescript typescript-eslint eslint-plugin-import-x; do npm view
    jq -r '.[].messages[].ruleId' /tmp/eslint-before.json | sort | uniq -c | sort -rn
    ```
 3. Move `.eslintignore` entries into `globalIgnores([...])`. Keep project overrides.
-4. Enable one new rule at a time. **Stop for a yes** before `--fix` on files outside the current task; show the file count first.
-5. Remove `.eslintrc*` and `.eslintignore` only after approval and a passing run.
+4. Enable one new rule at a time. Leave files outside the current task alone unless the request covers them; a wide `--fix` is its own commit, with the file count and reason stated.
+5. Remove `.eslintrc*` and `.eslintignore` only after a passing run that lost no rule; say so in the commit.
 6. Never add a file-wide disable to get to zero. A single-line disable needs a reason after `--`.
 
 ## Owned Files & Environment Contract

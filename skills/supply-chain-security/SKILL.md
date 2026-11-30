@@ -16,11 +16,20 @@ Know what is in the build, keep known-bad and unexpected code out, and prove whe
 
 ## Architecture & Design Pattern Mandate
 
-> **Mandatory Companion:** Read [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md). Before changing dependency or build policy, state to the user which patterns you apply and why, with trade-offs.
+Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and [software-engineering-principles](../software-engineering-principles/SKILL.md) before designing or changing anything, and reuse existing code, modules or configuration before writing new: first what is already installed or in the standard library.
+
+**Usually fits here:**
 
 - **Immutable references:** lockfiles, commit SHAs, image digests. Trade-off: updates need an automated bot.
-- **Policy gate** in `scripts/verify.d/` and one workflow; nothing is added to other skills' workflows.
+- **Policy gate (plug-in)** in `scripts/verify.d/` and one workflow; nothing is added to other skills' workflows.
 - **Provenance:** build once, attest the digest, verify before deploy.
+- **YAGNI for dependencies:** the safest package is the one not added.
+
+**Usually wrong here:**
+
+- Blanket `audit fix --force` (unreviewed majors); undated exceptions (they stay for ever).
+
+**Explain as you go:** state the choice, the reason and one rejected alternative in the reply and in the commit message or decision record, then continue. No approval stop for a design choice; working rule 3 still requires a yes first for: everything under STOP.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -52,6 +61,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 `git`, `jq`, Docker, `gh`. Look up current releases of `osv-scanner`, `syft`, and resolve SHAs and digests yourself (`git ls-remote --tags`, `docker buildx imagetools inspect`).
 
 ## Inputs to Confirm
+
+Take the stated default or infer from the project, state the assumption and continue; ask only when no safe default exists or working rule 3 applies.
 
 1. Severity that blocks (default high) and who approves exceptions, with expiry dates.
 2. GitHub plan: dependency review on private organisation repositories needs a Code Security licence; check which plan artifact attestations need for private repositories.

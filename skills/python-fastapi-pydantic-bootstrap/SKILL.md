@@ -16,11 +16,19 @@ Creates or hardens an async FastAPI service from tested files. Test and lint set
 
 ## Architecture & Design Pattern Mandate
 
-Consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) and tell the user which patterns you use and why.
+Before designing or changing code, consult [software-engineering-architecture-patterns](../software-engineering-architecture-patterns/SKILL.md) (architectures, design patterns) and [software-engineering-principles](../software-engineering-principles/SKILL.md), and look for existing code to reuse first.
 
-- Default: **layered** (`routes` -> `services` -> `repositories`); **hexagonal** when wrapping models or external APIs.
-- **Application factory**: `create_app(settings, verifier, checks)`; tests pass fakes, nothing is patched.
-- **Dependency injection** with `Annotated[..., Depends()]`; separate request, response and persistence models.
+**Usually fits here:**
+
+- **Layered** (default: `routes` -> `services` -> `repositories`); **hexagonal** when wrapping models or external APIs.
+- **Factory Method as a plain function** (application factory): `create_app(settings, verifier, checks)`; tests pass fakes, nothing is patched.
+- **Dependency Injection** with `Annotated[..., Depends()]`.
+- **Data Transfer Object, parse at the boundary**: separate request, response and persistence models.
+- **Chain of Responsibility** for request context, errors and CORS middleware.
+
+**Usually wrong here:** blocking clients or CPU work in `async def` (stalls every request; use a worker); one model for API and table; a global Singleton session (pass it per request).
+
+**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -52,6 +60,8 @@ These apply to every step below. Full version: `agent-working-agreement`.
 Tested with Python 3.14, FastAPI 0.165.0, pydantic-settings 2.16.3, uvicorn 0.55.0, uv 0.11. Check PyPI before pinning and python.org for supported versions.
 
 ## Inputs to Confirm
+
+Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
 
 1. Topology, name, port if 8000 is taken?
 2. PostgreSQL (SQLAlchemy async + Alembic), MongoDB (Beanie 2 or the PyMongo async API) or none? Motor is deprecated since 14 May 2025; do not add it.
@@ -85,7 +95,7 @@ Tested with Python 3.14, FastAPI 0.165.0, pydantic-settings 2.16.3, uvicorn 0.55
 2. Report: blocking calls in `async def`, Pydantic v1 patterns, Motor, missing probes, `proxy_headers` with `forwarded_allow_ips="*"`.
 3. Keep Poetry or pip if that is what the project uses.
 4. Add in this order, tests between: health router, error handlers, request context, settings, auth.
-5. **Stop for a yes** before: changing the error body, `extra="forbid"` on live request models, replacing Motor (follow MongoDB's migration guide, separate change), any migration.
+5. **Stop for a yes** before: changing the error body, `extra="forbid"` on live request models, any migration outside local or test. Replacing Motor is a separate change by MongoDB's migration guide, with its reason stated.
 
 Day to day: a new route needs models, a 401 test, a 422 test and a happy path. CPU-bound work goes to a worker (`async-queue-workflow-service`), not into a route.
 
