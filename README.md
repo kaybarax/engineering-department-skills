@@ -1,20 +1,50 @@
 # Engineering Department Skills
 
+<img src="shared/plugin-icon.png" alt="Engineering Department Skills mark: a hex nut lettered E, D and S" width="120">
+
 Agent Skills covering the work of a software engineering department: process, backend, web, mobile, data, infrastructure, security, testing and blockchain. Each skill is a folder with a `SKILL.md` that follows the [Agent Skills specification](https://agentskills.io/specification).
 
 Every skill carries the same working rules (evidence, no invention, approval before risky actions, test integrity) and the same shared contract for ports, health paths, env names, auth and file ownership. Design goes through one architecture-and-patterns skill, and code quality through one engineering-principles skill (SOLID, KISS, DRY, YAGNI and others). Skills default to standalone services; monorepo is optional. They are not tied to one cloud.
 
-[catalog.json](catalog.json) lists every skill with its department, description, requirements and bundles. It is generated.
+[catalog.json](catalog.json) lists every skill with its department, description, requirements and bundles. It is generated. Website: [ai.kibora.org/engineering-department](https://ai.kibora.org/engineering-department).
+
+## Quick start
+
+Install the core plugin, then ask your agent to "use the engineering department orchestrator to plan the next step in this project". The other plugins are listed under [Plugins](#plugins).
+
+Claude Code:
+
+```bash
+claude plugin marketplace add kaybarax/engineering-department-skills
+claude plugin install eng-dept-core@engineering-department
+```
+
+Codex:
+
+```bash
+codex plugin marketplace add kaybarax/engineering-department-skills
+codex plugin add eng-dept-core@engineering-department
+```
+
+Antigravity:
+
+```bash
+agy plugin install https://github.com/kaybarax/engineering-department-skills/tree/main/plugins/eng-dept-core
+```
+
+Other tools, or single skills instead of a plugin: see [Install](#install).
 
 ## Status
 
-- Version 0.1.2, tag `v0.1.2`. Not listed in any public marketplace or registry.
+- Version 0.1.2, tag `v0.1.2`. Installs from GitHub. Not listed in any vendor's directory.
 - Instructions, not a framework: an agent still has to read, decide and verify. Expect to review its work.
-- Structure, links, names and contract values are checked by a validator, run locally before each push (GitHub Actions does not run on this account). That does not prove every technical claim. A skill with `lastVerified` in the catalogue had claims checked against current documentation on that date, though not every claim; one without it had no recorded check. Where a skill names something as not verified, take that literally.
+- Structure, links, names and contract values are checked by a validator, run locally before each push (the GitHub workflow is manual-only). That does not prove every technical claim. A skill with `lastVerified` in the catalogue had claims checked against current documentation on that date, though not every claim; one without it had no recorded check. Where a skill names something as not verified, take that literally.
 - Measured on Claude Code, Codex, Antigravity and Devin with a small suite: see [docs/EVALUATION.md](docs/EVALUATION.md). In short: Codex, Antigravity and Devin pick the core skills well by themselves, Claude less so; on easy tasks the skills made no measurable difference; on hard ones there were more passes with skills, suggestive but not proof. Only the core process skills were measured.
 - **Licence:** [Apache-2.0](LICENSE), copyright Kevin Barasa. If you redistribute this project or work derived from it, keep the licence, the copyright notices and the attribution in [NOTICE](NOTICE). Each skill folder carries its own copy of NOTICE.
 
 ## Install
+
+Copies skills into a project, without a plugin. Clone this repository first and run the commands from it.
 
 Needs Node.js 20 or newer and Bash. No packages are installed, and the target project does not need a `package.json`.
 
@@ -81,12 +111,9 @@ The same skills are also packaged as plugins, generated into [plugins/](plugins)
 
 Install only what you need. Shared foundation skills ship in every plugin, so two plugins list them twice, and many plugins make a tool shorten descriptions.
 
-```bash
-claude plugin marketplace add <owner>/<repo>
-claude plugin install eng-dept-core@engineering-department
-```
+Commands for Claude Code, Codex and Antigravity are under [Quick start](#quick-start); replace `eng-dept-core` with the plugin you want. From vendor documentation and not run: GitHub Copilot CLI (`copilot plugin marketplace add`, `copilot plugin install`) and Devin (`devin plugins install "kaybarax/engineering-department-skills#plugins/eng-dept-core"`).
 
-Codex: `codex plugin marketplace add` and `codex plugin add`. GitHub Copilot CLI: `copilot plugin marketplace add` and `copilot plugin install`. Observed so far: install from GitHub and use in Claude Code and Codex; validation in Antigravity. See [docs/PLUGINS.md](docs/PLUGINS.md) and the [evidence](docs/audits/plugin-evidence). Not listed in any public marketplace.
+Observed so far: install from GitHub in Claude Code, Codex and Antigravity; use in Claude Code and Codex. See [docs/PLUGINS.md](docs/PLUGINS.md) and the [evidence](docs/audits/plugin-evidence).
 
 ## Repository layout
 
