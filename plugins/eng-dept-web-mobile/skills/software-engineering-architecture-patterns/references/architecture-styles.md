@@ -34,7 +34,7 @@ Continues [catalog.md](catalog.md), with the same rules: start from a requiremen
 | Style | Fits | Rules that make it work | Avoid when |
 |---|---|---|---|
 | Defence in depth | always | independent controls at edge, network, identity, application, data; none is the only one | - |
-| Zero trust | remote staff, several networks, service to service | no trust from location; verify user, device and workload before each session; protect resources, not segments | never skip the idea; stage the rollout |
+| Zero trust | remote staff, several networks, service to service | no trust from location; verify user, device and workload before each session; protect resources, not segments | one isolated host with no remote access; large estates: stage the rollout |
 | Segmentation, demilitarised zone | public edge before private systems | deny by default; small zones; outgoing limits | treated as the only control |
 | Federated identity, central policy | several applications or services | outside identity provider; decision apart from enforcement; check in the service too (`identity-provider-auth-contract`) | one internal tool |
 | Privilege separation, sandbox | untrusted input, code or plug-ins | least privilege per process; broker for risky calls | nothing is untrusted (rare) |
@@ -54,7 +54,7 @@ Use the lowest level that passes the evaluation: one call, then a fixed workflow
 | Routing | distinct kinds of input | explicit default route; deterministic code when it can | one kind |
 | Parallel, voting | independent parts or several opinions | a rule for combining and for conflicts | shared state; tight cost |
 | Evaluator-optimiser, maker-checker | clear criteria, refinement measurably helps | bounded rounds, independent check | criteria are vague |
-| Orchestrator-workers, planner with task ledger | parts unknown in advance | bounded plan, limits, resumable, one owner of the result | fixed parts |
+| Orchestrator-workers, planner with task ledger (magentic) | parts unknown in advance | bounded plan, limits, resumable, one owner of the result | fixed parts |
 | Agent with tools, multi-agent | open-ended tasks with checkable results | least privilege, sandbox, limits, approval for risky effects (`multi-agent-coordination`) | a fixed workflow solves it |
 | Handoff, group chat | the right specialist appears during work; debate helps | loop limits, small groups, one active owner | the order is known |
 | Tool protocol server | many agents use the same tools | narrow typed tools, authorisation per user, untrusted results kept as data | one caller |

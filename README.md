@@ -4,7 +4,9 @@
 
 Agent Skills covering the work of a software engineering department: process, backend, web, mobile, data, infrastructure, security, testing and blockchain. Each skill is a folder with a `SKILL.md` that follows the [Agent Skills specification](https://agentskills.io/specification).
 
-Every skill carries the same working rules (evidence, no invention, approval before risky actions, test integrity) and the same shared contract for ports, health paths, env names, auth and file ownership. Design goes through one architecture-and-patterns skill, and code quality through one engineering-principles skill (SOLID, KISS, DRY, YAGNI and others). Skills default to standalone services; monorepo is optional. They are not tied to one cloud.
+Every skill sends the agent to two core skills before it designs or changes code: [software-engineering-architecture-patterns](skills/software-engineering-architecture-patterns/SKILL.md) (all 23 classic design patterns, and the established architecture, integration, concurrency and other pattern families) and [software-engineering-principles](skills/software-engineering-principles/SKILL.md) (SOLID, KISS, DRY, YAGNI and the rest). The agent looks for existing code to reuse, states which architecture, pattern and principle it follows and why, and carries on. It asks first only before actions that are destructive, costly, public, on a shared or production system, weaken security, move money or cannot be undone, and before a guess about money, personal data or login.
+
+All skills share one set of working rules (evidence, no invention, test integrity) and one contract for ports, health paths, env names, auth and file ownership. Skills default to standalone services; monorepo is optional. They are not tied to one cloud.
 
 [catalog.json](catalog.json) lists every skill with its department, description, requirements and bundles. It is generated. Website: [ai.kibora.org/engineering-department](https://ai.kibora.org/engineering-department).
 

@@ -11,7 +11,7 @@ Source: shopper   Stimulus: submits payment   Environment: peak, one zone lost
 Artefact: checkout   Response: accepted once, no duplicate charge   Measure: p95 under 800 ms, 99.9 % in 30 days
 ```
 
-"Fast", "scalable" and "secure" are not requirements until they have a measure. Take numbers from `requirements-intake-and-spec`; if missing for a hard-to-reverse decision, ask.
+"Fast", "scalable" and "secure" are not requirements until they have a measure. Take numbers from `requirements-intake-and-spec`; if missing, assume the safest number that is cheap to reverse and state it with its reason; ask once only where `../SKILL.md` section 1 says so.
 
 ## 2. Keep the list short
 

@@ -23,7 +23,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
 2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
-3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+3. **Stop for a yes** before any action that is destructive, costly, public, aimed at a shared or production system, moves money, weakens security, or cannot be undone, and at every stop this skill names. Show the exact command and target first.
 4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
 5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
 6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
@@ -34,7 +34,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 ## Procedure
 
 1. **Read first.** Existing docs, manifest, code and earlier decisions. Do not ask what they already answer; state what you found.
-2. **Cover all seven topics.** A gap is **blocking** when the likely answers lead to materially different products, or the guess would touch money, personal data, or who may sign in and do what. Ask the blocking ones once, in one message, at most five, most consequential first, each with a recommended answer and its reason. Meanwhile do what holds under every answer: read, baseline, the other requirements, questions about the platform answered from documentation. Every other gap becomes an assumption (step 3).
+2. **Cover all seven topics.** A gap is **blocking** when the likely answers lead to materially different products, or it is a security, personal-data, money or legal question (including who may sign in and do what). Ask the blocking ones once, in one message, at most five, most consequential first, each with a recommended answer and its reason. Meanwhile do what holds under every answer: read, baseline, the other requirements, questions about the platform answered from documentation. Every other gap becomes an assumption (step 3).
 
    | Topic | Must be known |
    |---|---|
@@ -46,7 +46,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    | Budget and constraints | monthly cost, deadline, required or forbidden technology, laws, who will operate it |
    | Out of scope | what a reader would expect and will not get |
 
-3. **Assume, with the reason** under *Assumptions*: "Assumed X, because Y. If wrong: Z changes." Choose the default that is safest and cheapest to reverse; "I don't know" from the user gets one too. Never fill a gap silently. Blocking questions without an answer keep open only what they hold back: move those requirements with their question to a spec and stage of their own, so that this one can pass and the rest goes on.
+3. **Assume, with the reason** under *Assumptions*: "Assumed X, because Y. If wrong: Z changes." Choose the default that is safest and cheapest to reverse; "I don't know" from the user gets one too. Never fill a gap silently. **Security, personal-data, money and legal questions get an answer, not an assumption.** Blocking questions without an answer keep open only what they hold back: move those requirements with their question to a spec and stage of their own, so that this one can pass and the rest goes on.
 4. **Write** the spec from [spec-template.md](assets/spec-template.md). Each requirement: `### R-001 Title`, a priority (`must`, `should`, `later`), criteria in *Given, when, then* form. Every `must` has at least one failure or misuse criterion.
 5. **Challenge it once** yourself: contradictions, requirements that need one another, criteria nobody could check, a `must` that could be `later`. List what you changed.
 6. **Check**, then **show and continue:** the requirement list, the assumptions, what is out of scope, the first user action for the walking slice. Say that you go on now and that a correction is welcome at any time.

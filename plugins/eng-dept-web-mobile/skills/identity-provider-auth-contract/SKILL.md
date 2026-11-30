@@ -30,7 +30,7 @@ Before designing or changing code, consult [software-engineering-architecture-pa
 
 **Usually wrong here:** tokens in browser storage (any injected script reads them); a shared HS256 secret (every verifier can also issue); a verifier written per service (DRY for security code).
 
-**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
+**Explain as you go:** state the choice and reason at the size `software-engineering-architecture-patterns` gives (a rejected alternative from Significant up), in the reply or where the work is recorded, and continue. Working rule 3, `agent-working-agreement` Approval and every stop named in this skill still need a yes first.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -39,7 +39,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
 2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
-3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+3. **Stop for a yes** before any action that is destructive, costly, public, aimed at a shared or production system, moves money, weakens security, or cannot be undone, and at every stop this skill names. Show the exact command and target first.
 4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
 5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
 6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
@@ -63,7 +63,7 @@ Tested with `openid-client` 6.9.1, `ioredis` 6.1.0, Keycloak 26.8.2, `jose` 6.2.
 
 ## Inputs to Confirm
 
-Take the stated default or infer it from the project, state the assumption and continue; ask only when no safe default exists.
+Take the stated default or infer it from the project, state the assumption and continue. **No safe default, so ask once, up front, with a recommendation each:** which provider, where its data may be hosted, one or many tenants, and who may sign in. Meanwhile do what holds under every answer: the verifier and its tests, the port, the comparison table.
 
 1. Provider: already in use, or to be chosen? Hosting region and data-residency limits?
 2. Clients: browser, mobile, service-to-service?
@@ -75,7 +75,7 @@ Take the stated default or infer it from the project, state the assumption and c
 
 ### Greenfield Path
 
-1. Compare at most three providers on: OIDC discovery, asymmetric signing, custom API audience, tenant and role claims, data residency, export of users, cost. Show the table, choose the best fit, say why, and continue. **Stop for a yes** before creating an account, tenant or anything billable; the user does the sign-up and keeps the admin credentials.
+1. Compare at most three providers on: OIDC discovery, asymmetric signing, custom API audience, tenant and role claims, data residency, export of users, cost. Show the table with a recommendation and its reason. The user chooses the provider, tenancy and data region (Inputs); until then go on with the provider-independent steps 5, 7 and 8. **Stop for a yes** before creating an account, tenant or anything billable; the user does the sign-up and keeps the admin credentials.
 2. Read the facts from discovery instead of guessing:
    ```bash
    curl -fsS "$AUTH_ISSUER/.well-known/openid-configuration" | jq '{issuer, jwks_uri, id_token_signing_alg_values_supported, code_challenge_methods_supported}'

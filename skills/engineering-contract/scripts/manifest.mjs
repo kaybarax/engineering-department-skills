@@ -21,8 +21,11 @@ const HELP = `Usage: node manifest.mjs <command> [options]
        any command form: --needs-env A,B   names of variables it needs to run again, never values
        rationale: --rationale "<your choice and why>" --assumptions "a;b" (or none)   the agent's own, never an approval
        approval: --approved-by <name> --approval "<the user's own words>" --decision approved|rejected
-       new stage: --title "<text>" [--depends-on a,b] [--required-by x,y] [--evidence-required command|document]
-                  [--rationale-required true|false] [--approval-required true|false]
+       new stage: --title "<text>" --kind design|build|release|other [--depends-on a,b] [--required-by x,y]
+                  [--evidence-required command|document]
+       gates:    --approval-required true   the user asked to approve it; cannot be taken back
+                 --approval-required false  only on a design stage of an older manifest
+                 --rationale-required true
        other:    --owner <who> --files a,b --skills a,b --reason "<text>"
   record service <name> [--status planned|active|retired] [--port n] [--extra-port name=n ...]
        [--path p] [--runtime r] [--owner skill] [--live /p] [--ready /p] [--metrics /p] [--env A,B] [--note t]
@@ -42,8 +45,11 @@ Options: --file <path> (default ./engineering-manifest.json), --help
 A stage passes only when its dependencies passed, its approval is recorded if required, its rationale (or an
 approval) is recorded if that is required, and the latest run of every recorded command exited 0 (or matched its known failures). Approval words must name what
 was approved: the stage id, its title or the document, and --decision says yes or no: words alone never approve.
-A rationale never replaces a required approval. Stages named release, deploy, deployment, publish,
-cutover, production or go-live always require one.
+Kinds: design passes on a rationale (or an approval), build on evidence; release (anything that leaves this
+machine or changes a shared system) and other also need the user's approval. A release-like id (deploy, ship, prod,
+launch, rollout, publish, cutover, migration, dns, ...) needs approval whatever its kind. A rationale never replaces
+a required approval, and --title cannot be given together with an approval.
+schemaVersion 2 is written when kinds or rationales are used; older copies of this tool refuse such a file.
 --run executes the command in the manifest's folder with bash -o pipefail. Commands that hide a failure (";", "&",
 "|| <other command>") are refused: join checks with "&&" or put them in a script.
 Exit codes: 0 ok, 1 invalid or gate not met, 2 wrong usage, 3 file, lock or I/O problem.`;
@@ -216,11 +222,17 @@ function planTasks(m, stageId, dir) {
   }
   return out;
 }
+const RELEASE_WORD = /^(releas(e|es|ed|ing)|(re)?deploy(s|ed|ing|ment|ments)?|ship(s|ped)?|prod|production|launch(es|ed|ing)?|rollouts?|golive|publish(es|ed|ing)?|cutover|migrat(e|es|ed|ing|ion|ions)|dns)\d*$/;
+/** Ids that name work on a shared system. Writing release notes, a deploy plan and the like is not such work. */
+const releaseLike = (id) => id.replace(/(go)-(live)|(cut)-(over)|(roll)-(out)/g, '$1$2$3$4$5$6')
+  .replace(/(^|-)(release|deploy|deployment|rollout|launch|cutover|migration|dns)-(notes|guide|checklist|plan|runbook)(?=-|$)/g, '$1').split('-').some((w) => RELEASE_WORD.test(w));
+/** The one answer to "may this stage pass without the user". Kinds other than design and build are denied by default. */
+const needsApproval = (s) => s.approvalRequired || s.approvalRequestedBy !== undefined || s.kind === 'release' || s.kind === 'other' || releaseLike(s.id);
 function ownProblems(stage, m) {
   const p = [];
   if (stage.approval?.decision === 'rejected') p.push(`it was rejected by ${stage.approval.by}; change it, ask again and record the new answer`);
-  else if (stage.approvalRequired && !stage.approval) p.push('approval is required and not recorded');
-  else if (stage.rationaleRequired && !stage.rationale && !stage.approval) p.push('a rationale is required and not recorded: state the choice, why, and what you assume with --rationale and --assumptions');
+  else if (needsApproval(stage) && !stage.approval) p.push('approval is required and not recorded');
+  else if (!needsApproval(stage) && stage.rationaleRequired && !stage.rationale && !stage.approval) p.push('a rationale is required and not recorded: state the choice, why, and what you assume with --rationale and --assumptions');
   const kinds = new Set(stage.evidence.map((e) => e.kind));
   if (!kinds.has(stage.evidenceRequired)) p.push(`needs at least one ${stage.evidenceRequired} evidence entry`);
   const latest = new Map();
@@ -253,8 +265,8 @@ function loadSchema() {
 function inspect(m, dir) {
   const errors = [];
   const warnings = [];
-  if (typeOf(m) === 'object' && Number.isInteger(m.schemaVersion) && m.schemaVersion > 1) {
-    return { errors: [`schemaVersion ${m.schemaVersion} is newer than this tool understands (1); update engineering-contract`], warnings };
+  if (typeOf(m) === 'object' && Number.isInteger(m.schemaVersion) && m.schemaVersion > 2) {
+    return { errors: [`schemaVersion ${m.schemaVersion} is newer than this tool understands (1 and 2); update engineering-contract in every place it is installed, plugins included`], warnings };
   }
   const schema = loadSchema();
   check(schema, schema, m, '', errors);
@@ -265,6 +277,12 @@ function inspect(m, dir) {
     const seen = new Set();
     for (const x of list) { if (seen.has(x)) errors.push(`duplicate ${what} "${x}"`); seen.add(x); }
   };
+  if (m.schemaVersion === 1) {
+    for (const f of newFields(m)) errors.push(`${f} needs schemaVersion 2; set it with "record", which upgrades the file`);
+  } else {
+    for (const s of m.stages) if (!s.kind) errors.push(`stage "${s.id}" has no kind: design, build, release or other`);
+  }
+  for (const s of m.stages) if (s.approvalRequestedBy && !s.approvalRequired) errors.push(`stage "${s.id}": the user asked to approve it, so approvalRequired must be true`);
   dup(m.services.map((s) => s.name), 'service');
   dup(m.stages.map((s) => s.id), 'stage');
   dup(m.decisions.map((d) => d.id), 'decision');
@@ -323,7 +341,7 @@ function changedDocuments(stage, dir) {
     let buf = null;
     try { buf = fs.readFileSync(path.join(dir, e.path)); } catch { /* reported below */ }
     if (buf === null) out.push(`stage "${stage.id}": ${e.path} is missing`);
-    else if (sha(buf) !== e.sha256 && contentSha(buf) !== e.contentSha256) out.push(`stage "${stage.id}": ${e.path} changed since it was recorded${stage.approvalRequired ? '; get approval again and record it' : stage.rationaleRequired ? '; record it again with its rationale' : ''}`);
+    else if (sha(buf) !== e.sha256 && contentSha(buf) !== e.contentSha256) out.push(`stage "${stage.id}": ${e.path} changed since it was recorded${needsApproval(stage) ? '; get approval again and record it' : stage.rationaleRequired ? '; record it again with its rationale' : ''}`);
   }
   return out;
 }
@@ -336,6 +354,28 @@ function parseFile(file) {
   try { return JSON.parse(text); }
   catch (e) { throw gate(`${file} is not valid JSON: ${e.message}`); }
 }
+const V2_STAGE = ['kind', 'rationaleRequired', 'rationale', 'approvalRequestedBy'];
+/** What an older tool would refuse. */
+const newFields = (m) => [...m.stages.flatMap((s) => V2_STAGE.filter((k) => has(s, k)).map((k) => `stage "${s.id}": "${k}"`)),
+  ...m.decisions.filter((d) => has(d, 'rationale')).map((d) => `decision "${d.id}": "rationale"`)];
+/** Upgrades the file once it uses something an older tool would refuse. */
+function upgrade(m) {
+  if (m.schemaVersion !== 1 || !newFields(m).length) return;
+  m.schemaVersion = 2;
+  for (const s of m.stages) s.kind ??= KNOWN[s.id]?.kind ?? (releaseLike(s.id) ? 'release' : s.approvalRequired ? 'other' : 'build');
+  console.error('WARN the manifest is now schemaVersion 2; update engineering-contract wherever it is installed (plugins included), older copies refuse this file');
+}
+/** Older tools let release-like stages pass without approval. Such a stage is open again, so that the file can be repaired with record. */
+function reopenUnapproved(m) {
+  if (typeOf(m) !== 'object' || !Array.isArray(m.stages)) return m;
+  for (const s of m.stages) {
+    if (typeof s?.id !== 'string' || s.status !== 'passed' || s.approvalRequired || s.approval || !needsApproval(s)) continue;
+    s.status = 'in-progress';
+    console.error(`WARN stage "${s.id}" reopened: it needs the user's approval and has none`);
+  }
+  return m;
+}
+const load = (file) => reopenUnapproved(parseFile(file));
 function requireValid(m, file) {
   const { errors, warnings } = inspect(m, path.dirname(file));
   if (errors.length) throw gate(`${file} would be invalid, nothing written:\n  ${errors.join('\n  ')}`);
@@ -380,9 +420,10 @@ function update(file, change) {
   if (!fs.existsSync(file)) throw io(`${file} does not exist; run init first`);
   const real = fs.realpathSync(file);
   const { result, warnings } = withLock(real, () => {
-    const m = parseFile(real);
+    const m = load(real);
     requireValid(m, real);
     const r = change(m);
+    upgrade(m);
     const w = requireValid(m, real);
     atomicWrite(real, m, false);
     return { result: r, warnings: w };
@@ -486,30 +527,32 @@ function judge(ev, m) {
 }
 
 // --- commands
-/** needs: 'rationale' for design choices the agent makes and states, 'approval' for what only a person may allow, or null. */
-const stageOf = (id, title, dependsOn, needs, evidenceRequired, skills) =>
-  ({ id, title, status: 'pending', dependsOn, approvalRequired: needs === 'approval', ...(needs === 'rationale' ? { rationaleRequired: true } : {}), evidenceRequired, evidence: [], skills });
+const stageOf = (id, title, dependsOn, kind, evidenceRequired, skills) => ({ id, title, kind, status: 'pending', dependsOn, ...gatesOf(id, kind), evidenceRequired, evidence: [], skills });
+const gatesOf = (id, kind) => {
+  const approvalRequired = needsApproval({ id, kind });
+  return { approvalRequired, ...(kind === 'design' && !approvalRequired ? { rationaleRequired: true } : {}) };
+};
 /** Design stages: older manifests required approval here, which may be exchanged for a rationale. */
 const DESIGN = new Set(['requirements', 'architecture', 'adoption-plan']);
-const RELEASE = /(^|-)(release|deploy|deployment|publish|cutover|production|go-live)(-|$)/;
 const STAGES = {
   greenfield: () => [
-    stageOf('requirements', 'Specification complete', [], 'rationale', 'document', ['requirements-intake-and-spec']),
-    stageOf('architecture', 'Architecture decided', ['requirements'], 'rationale', 'document', ['software-engineering-architecture-patterns']),
-    stageOf('plan', 'Plan covers every requirement', ['architecture'], null, 'document', ['implementation-planning']),
-    stageOf('walking-slice', 'One user action works end to end with tests and CI', ['plan'], null, 'command', []),
-    stageOf('breadth', 'All planned capabilities pass', ['walking-slice'], null, 'command', []),
-    stageOf('hardening', 'Security, recovery and load checks pass', ['breadth'], null, 'command', []),
-    stageOf('release', 'Released and verified', ['hardening'], 'approval', 'command', ['completion-verification']),
+    stageOf('requirements', 'Specification complete', [], 'design', 'document', ['requirements-intake-and-spec']),
+    stageOf('architecture', 'Architecture decided', ['requirements'], 'design', 'document', ['software-engineering-architecture-patterns']),
+    stageOf('plan', 'Plan covers every requirement', ['architecture'], 'build', 'document', ['implementation-planning']),
+    stageOf('walking-slice', 'One user action works end to end with tests and CI', ['plan'], 'build', 'command', []),
+    stageOf('breadth', 'All planned capabilities pass', ['walking-slice'], 'build', 'command', []),
+    stageOf('hardening', 'Security, recovery and load checks pass', ['breadth'], 'build', 'command', []),
+    stageOf('release', 'Released and verified', ['hardening'], 'release', 'command', ['completion-verification']),
   ],
   brownfield: () => [
-    stageOf('discovery', 'Read-only discovery report', [], null, 'document', []),
-    stageOf('baseline', 'Current build, lint and test results captured', ['discovery'], null, 'document', []),
-    stageOf('adoption-plan', 'Increments chosen', ['baseline'], 'rationale', 'document', ['implementation-planning']),
-    stageOf('increments', 'All chosen increments pass', ['adoption-plan'], null, 'command', []),
-    stageOf('final-check', 'Compared with baseline', ['increments'], null, 'command', ['completion-verification']),
+    stageOf('discovery', 'Read-only discovery report', [], 'build', 'document', []),
+    stageOf('baseline', 'Current build, lint and test results captured', ['discovery'], 'build', 'document', []),
+    stageOf('adoption-plan', 'Increments chosen', ['baseline'], 'design', 'document', ['implementation-planning']),
+    stageOf('increments', 'All chosen increments pass', ['adoption-plan'], 'build', 'command', []),
+    stageOf('final-check', 'Compared with baseline', ['increments'], 'build', 'command', ['completion-verification']),
   ],
 };
+const KNOWN = Object.fromEntries(Object.values(STAGES).flatMap((f) => f()).map((s) => [s.id, s]));
 
 function cmdInit(file, o, pos) {
   if (pos.length) throw usage(`unexpected argument "${pos[0]}"`);
@@ -518,7 +561,7 @@ function cmdInit(file, o, pos) {
   if (fs.existsSync(file)) throw io(`${file} already exists; not overwritten`);
   if (!fs.existsSync(path.dirname(file))) throw io(`folder ${path.dirname(file)} does not exist`);
   const m = {
-    schemaVersion: 1, project: o.project, lifecycle: o.lifecycle, topology: o.topology ?? 'standalone',
+    schemaVersion: 2, project: o.project, lifecycle: o.lifecycle, topology: o.topology ?? 'standalone',
     ...(o['package-manager'] ? { packageManager: o['package-manager'] } : {}),
     ...(o['cloud-target'] ? { cloudTarget: o['cloud-target'] } : {}),
     commands: {}, services: [], edge: { kind: 'none' }, testRunner: {}, stages: STAGES[o.lifecycle](), skillsApplied: [], decisions: [],
@@ -541,7 +584,7 @@ function cmdValidate(file, o) {
 }
 
 function cmdNext(file, o) {
-  const m = parseFile(file);
+  const m = load(file);
   const dir = path.dirname(path.resolve(file));
   const { errors, warnings } = inspect(m, dir);
   if (errors.length) throw gate(`${file} is invalid:\n  ${errors.join('\n  ')}`);
@@ -600,18 +643,20 @@ function rationaleFrom(o) {
   if (o.rationale === undefined && o.assumptions === undefined) return null;
   if (!o.rationale?.trim() || !o.assumptions?.trim()) throw usage('--rationale and --assumptions go together (--assumptions none if there are none)');
   const list = o.assumptions.split(';').map((x) => x.trim()).filter(Boolean);
+  if (!list.length) throw usage('--assumptions names none of them: give at least one, or "none"');
   return { why: o.rationale.trim(), assumptions: list.length === 1 && /^none\.?$/i.test(list[0]) ? [] : list, at: now() };
 }
-/** Gates can be added, not removed, except that a design stage may exchange the approval for a rationale. */
+/** Gates can be added, not removed. Only an approval that init of an older version put on a design stage may become a rationale. */
 function setGates(s, o) {
   if (o['approval-required'] !== undefined) {
     const v = bool(o['approval-required'], '--approval-required');
-    if (!v && RELEASE.test(s.id)) throw gate(`"${s.id}" is a release stage: the user's approval cannot be switched off`);
-    if (!v && s.approvalRequired) {
-      if (!DESIGN.has(s.id)) throw gate(`the approval of "${s.id}" cannot be switched off; only design stages (${[...DESIGN].join(', ')}) may use a rationale instead`);
+    if (v) { s.approvalRequired = true; s.approvalRequestedBy = 'user'; }
+    else if (s.approvalRequestedBy) throw gate(`the user asked to approve "${s.id}", so this cannot be switched off. If they now agree to go on without reading it, record exactly those words as their approval`);
+    else if (needsApproval(s)) {
+      if (!s.approvalRequired || !DESIGN.has(s.id) || (s.kind ?? 'design') !== 'design') throw gate(`the approval of "${s.id}" cannot be switched off; only design stages (${[...DESIGN].join(', ')}) of an older manifest may use a rationale instead`);
+      s.approvalRequired = false;
       s.rationaleRequired = true;
     }
-    s.approvalRequired = v;
   }
   if (o['rationale-required'] !== undefined) {
     const v = bool(o['rationale-required'], '--rationale-required');
@@ -621,10 +666,14 @@ function setGates(s, o) {
 }
 
 async function recordStage(file, o, id) {
-  const before = parseFile(file); // fail before running a long command
+  const before = load(file); // fail before running a long command
   requireValid(before, file);
   const exists = before.stages.some((s) => s.id === id);
   if (!exists && !o.title) throw usage(`stage "${id}" does not exist; give --title to create it`);
+  if (!exists && !['design', 'build', 'release', 'other'].includes(o.kind)) throw usage('a new stage needs --kind design (a choice, passes on a rationale), build (local work, passes on evidence), release (leaves this machine or changes a shared system, passes on approval) or other (passes on approval)');
+  if (o.title !== undefined && (o.approval !== undefined || o.decision !== undefined)) throw gate('--title cannot be given together with an approval: the words must name what the user was asked about');
+  const old = before.stages.find((s) => s.id === id);
+  if (old && o.title !== undefined && o.title !== old.title && needsApproval(old)) throw gate(`the title of "${id}" is fixed, because an approval may name it`);
   if (exists && o.status === 'passed') {
     const s = before.stages.find((x) => x.id === id);
     const open = s.dependsOn.filter((d) => !done(before.stages.find((x) => x.id === d)));
@@ -637,9 +686,16 @@ async function recordStage(file, o, id) {
   return update(file, (m) => {
     let s = m.stages.find((x) => x.id === id);
     if (!s) {
-      s = { id, title: o.title, status: 'pending', dependsOn: csv(o['depends-on']) ?? [], approvalRequired: RELEASE.test(id), evidenceRequired: 'command', evidence: [] };
+      s = { id, title: o.title, kind: o.kind, status: 'pending', dependsOn: csv(o['depends-on']) ?? [], ...gatesOf(id, o.kind), evidenceRequired: 'command', evidence: [] };
       m.stages.push(s);
-    } else if (o['depends-on'] !== undefined) s.dependsOn = csv(o['depends-on']);
+    } else {
+      if (o['depends-on'] !== undefined) s.dependsOn = csv(o['depends-on']);
+      if (o.kind !== undefined && o.kind !== s.kind) {
+        if (o.kind !== 'release') throw gate(`the kind of "${id}" can only be changed to release`);
+        s.kind = 'release';
+        s.approvalRequired = true;
+      }
+    }
     put(s, 'title', o.title);
     put(s, 'owner', o.owner);
     put(s, 'files', csv(o.files));
@@ -663,9 +719,9 @@ async function recordStage(file, o, id) {
     if (o.approval !== undefined && !names(o.approval, approvable(s))) throw gate(`the approval must name what was approved: "${s.id}", "${s.title}" or the document. Ask the user again, naming it, and record those words`);
     if (wasDoc && wasDoc.sha256 !== ev.sha256 && wasDoc.contentSha256 !== ev.contentSha256) {
       // A rejection stays until the user answers again.
-      if ((s.approvalRequired || s.rationaleRequired) && o.approval === undefined && s.approval && s.approval.decision !== 'rejected') {
+      if ((needsApproval(s) || s.rationaleRequired) && o.approval === undefined && s.approval && s.approval.decision !== 'rejected') {
         delete s.approval;
-        console.error(`WARN approval for "${id}" removed: ${ev.path} changed${s.approvalRequired ? ', ask again' : ''}`);
+        console.error(`WARN approval for "${id}" removed: ${ev.path} changed${needsApproval(s) ? ', ask again' : ''}`);
       }
       if (s.rationale && !rationale) {
         delete s.rationale;
@@ -717,7 +773,7 @@ function recordService(file, o, name) {
 }
 
 async function recordSkill(file, o, name) {
-  requireValid(parseFile(file), file);
+  requireValid(load(file), file);
   const ev = await evidenceFrom(o, path.dirname(fs.realpathSync(file)), parseFile(file));
   return update(file, (m) => {
     m.skillsApplied.push({ skill: name, at: now(), files: csv(o.files) ?? [], evidence: ev ? [ev] : [], ...(o.note ? { note: o.note } : {}) });
@@ -728,7 +784,7 @@ async function recordSkill(file, o, name) {
 }
 
 async function recordKnownFailures(file, o) {
-  const before = parseFile(file);
+  const before = load(file);
   requireValid(before, file);
   if (o.run === undefined || (o.junit === undefined) === !o.tap) throw usage('known-failures needs --run and either --junit <report file> or --tap');
   const given = approvalFrom(o);
@@ -786,7 +842,7 @@ const setKey = (obj, k, value) => Object.defineProperty(obj, k, { value, enumera
 
 const EVIDENCE = ['run', 'command', 'exit-code', 'document', 'summary', 'timeout-seconds', 'needs-env'];
 const RECORD = {
-  stage: { opts: ['status', 'title', 'depends-on', 'required-by', 'evidence-required', 'rationale-required', 'approval-required', 'rationale', 'assumptions', 'approved-by', 'approval', 'decision', 'owner', 'files', 'skills', 'reason', ...EVIDENCE],
+  stage: { opts: ['status', 'title', 'kind', 'depends-on', 'required-by', 'evidence-required', 'rationale-required', 'approval-required', 'rationale', 'assumptions', 'approved-by', 'approval', 'decision', 'owner', 'files', 'skills', 'reason', ...EVIDENCE],
     run: (f, o, p) => { need(p, 1, 'stage id'); return recordStage(f, o, p[0]); } },
   service: { opts: ['status', 'port', 'extra-port', 'path', 'runtime', 'owner', 'live', 'ready', 'metrics', 'env', 'note'],
     run: (f, o, p) => { need(p, 1, 'service name'); return recordService(f, o, p[0]); } },

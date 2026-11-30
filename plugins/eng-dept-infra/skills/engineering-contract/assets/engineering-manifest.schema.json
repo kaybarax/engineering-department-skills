@@ -8,7 +8,7 @@
   "required": ["schemaVersion", "project", "lifecycle", "topology", "commands", "services", "edge", "testRunner", "stages", "skillsApplied", "decisions"],
   "properties": {
     "$schema": { "type": "string" },
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": { "description": "2 when stage kinds or rationales are used; 1 in older files.", "enum": [1, 2] },
     "project": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,99}$" },
     "lifecycle": { "enum": ["greenfield", "brownfield"] },
     "topology": { "enum": ["standalone", "monorepo", "polyrepo"] },
@@ -158,6 +158,8 @@
         "title": { "type": "string", "minLength": 1 },
         "status": { "enum": ["pending", "in-progress", "blocked", "passed", "skipped"] },
         "dependsOn": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "kind": { "description": "design passes on a rationale, build on evidence, release and other only on the user's approval. Required from schemaVersion 2.", "enum": ["design", "build", "release", "other"] },
+        "approvalRequestedBy": { "description": "The user asked to approve this stage; the gate cannot be lifted.", "const": "user" },
         "approvalRequired": { "description": "Only the user's recorded approval passes it.", "type": "boolean" },
         "rationaleRequired": { "description": "Passes with a stated rationale, or with an approval.", "type": "boolean" },
         "evidenceRequired": { "enum": ["command", "document"] },

@@ -21,7 +21,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
 2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
-3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+3. **Stop for a yes** before any action that is destructive, costly, public, aimed at a shared or production system, moves money, weakens security, or cannot be undone, and at every stop this skill names. Show the exact command and target first.
 4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
 5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
 6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
@@ -35,7 +35,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    ```bash
    node <skill-dir>/scripts/worktree-snapshot.mjs save <scratch>/worktree-before
    ```
-2. **Say it back** in one sentence with how it will be proved. State what you assume and why, and proceed. Ask first, once, only if the likely readings lead to materially different products or the guess would touch money, personal data or access; meanwhile do the safe part (`agent-working-agreement`, Assume or ask).
+2. **Say it back** in one sentence with how it will be proved. State what you assume and why, and proceed. Ask first, once, only if the likely readings lead to materially different products or it is a security, personal-data, money, legal or access question; meanwhile do the safe part (`agent-working-agreement`, Assume or ask).
 3. **Size it** by the worst row that applies:
 
    | Size | When | Steps |
@@ -46,7 +46,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    | **Large** | schema or data change, auth, payments, breaking contract, new service, infrastructure, unclear requirement | spec (`requirements-intake-and-spec`), design with stated reasons and an ADR (`software-engineering-architecture-patterns`), plan, 4-9 |
 
    Work grows past its size: say so, re-size and go on with the steps of the larger size. Do not finish a Large change under Small rules.
-4. **Baseline.** Work on a new branch; if commits are not allowed, in the working tree, and say so. Run the recorded `commands.verify` or `bash scripts/verify.sh`; otherwise the project's own build, lint and test. Keep counts and exit codes. Already red: report it and go on, comparing with this state; do not fix it unasked. Only if the user accepts the failing tests for now, record them (`manifest.mjs record known-failures`).
+4. **Baseline.** A new local branch if the user allows commits; otherwise the working tree, and say so. Run the recorded `commands.verify` or `bash scripts/verify.sh`; otherwise the project's own build, lint and test. Keep counts and exit codes. Already red: report it and go on, comparing with this state; do not fix it unasked. Only if the user accepts the failing tests for now, record them (`manifest.mjs record known-failures`).
 5. **Load only what applies:**
 
    | Change | Use |
@@ -79,7 +79,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 8. **Verify** with `completion-verification`: same commands as the baseline, compared; `worktree-snapshot.mjs check <scratch>/worktree-before` (1: something of the user's is lost, stop and tell them; 3: a person looks). Update what the change made untrue: docs, `.env.example`, manifest, runbook, changelog.
 9. **Review** with `code-review-workflow`, report choices with their reasons and assumptions, then ask before push, merge or deploy.
 
-**Stop and ask** only before: data or schema changes on shared systems, new paid services, new dependencies with install scripts or unusual licences, public API breaks, weaker security settings, deleting anything you did not create, force-push. Every other choice: state it with its reason, record it, continue.
+**Stop and ask** before everything in working rule 3 and `agent-working-agreement` Approval, and at every stop a skill names. Here that includes: data or schema changes on shared systems, new paid services, new dependencies with install scripts or unusual licences, breaking a published contract, smart contract upgradeability, security settings, DNS, publishing, value transfer, deleting anything you did not create, force-push. Every other choice: state it with its reason, record it, continue.
 
 ## Verification
 

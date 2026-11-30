@@ -26,8 +26,9 @@ const bad = (code, pattern, ...a) => {
 const init = (l = 'greenfield') => ok('init', '--project', 'demo', '--lifecycle', l);
 const APPROVE = (what) => ['--approved-by', 'owner', '--approval', `yes, ${what} is approved`, '--decision', 'approved'];
 const WHY = (assume = 'one region') => ['--rationale', 'Modular monolith, because one team runs it', '--assumptions', assume];
-/** What init wrote before rationales existed. */
-const oldGates = () => edit((m) => { for (const s of m.stages) { if (s.rationaleRequired) s.approvalRequired = true; delete s.rationaleRequired; } });
+/** What init wrote before kinds and rationales existed. */
+const oldGates = () => edit((m) => { m.schemaVersion = 1; for (const s of m.stages) { if (s.rationaleRequired) s.approvalRequired = true; delete s.rationaleRequired; delete s.kind; } });
+const add = (id, kind, ...a) => ['record', 'stage', id, '--title', `Do ${id}`, '--kind', kind, ...a];
 const passDoc = (id, name, approve) => {
   fs.writeFileSync(path.join(dir, name), 'content');
   ok('record', 'stage', id, '--document', name, '--summary', 's', ...(approve ? APPROVE(id) : []), '--status', 'passed');
@@ -62,7 +63,7 @@ test('validate: missing, malformed, wrong shape, newer version', () => {
   for (const t of ['null', '[]', '"x"', '1']) { fs.writeFileSync(file(), t); bad(1, /expected object/, 'validate'); }
   fs.writeFileSync(file(), '{}'); bad(1, /missing "schemaVersion"/, 'validate');
   fs.rmSync(file()); init();
-  edit((m) => { m.schemaVersion = 2; }); bad(1, /newer/, 'validate');
+  edit((m) => { m.schemaVersion = 3; }); bad(1, /newer[\s\S]*plugins included/, 'validate');
 });
 
 const INVALID = {
@@ -126,7 +127,7 @@ test('approval and evidence gates', () => {
 test('run: passes on exit 0, refuses on failure, keeps the failure, recovers after a good run', () => {
   init('brownfield');
   passDoc('discovery', 'd.md'); passDoc('baseline', 'b.md'); passDoc('adoption-plan', 'p.md', true);
-  ok('record', 'stage', 'ci', '--title', 'CI', '--depends-on', 'adoption-plan', '--required-by', 'increments', '--run', 'test -d .', '--summary', 's', '--status', 'passed');
+  ok('record', 'stage', 'ci', '--title', 'CI', '--kind', 'build', '--depends-on', 'adoption-plan', '--required-by', 'increments', '--run', 'test -d .', '--summary', 's', '--status', 'passed');
   bad(1, /exited 7/, 'record', 'stage', 'increments', '--run', 'test -f flag || exit 7', '--summary', 's', '--status', 'passed');
   const s = read().stages[3];
   assert.equal(s.status, 'in-progress'); assert.equal(s.evidence[0].exitCode, 7);
@@ -185,8 +186,8 @@ test('next: start, resume, blocked, added stage, complete', () => {
   assert.match(ok('next').stdout, /RESUME requirements.*agent-a/);
   passDoc('requirements', 'a.md', true); passDoc('architecture', 'b.md', true); passDoc('plan', 'c.md');
   ok('record', 'stage', 'walking-slice', '--run', 'test -d .', '--summary', 's', '--status', 'passed');
-  ok('record', 'stage', 'billing', '--title', 'Billing', '--depends-on', 'walking-slice', '--required-by', 'breadth');
-  ok('record', 'stage', 'media', '--title', 'Media', '--depends-on', 'walking-slice', '--required-by', 'breadth');
+  ok('record', 'stage', 'billing', '--title', 'Billing', '--kind', 'build', '--depends-on', 'walking-slice', '--required-by', 'breadth');
+  ok('record', 'stage', 'media', '--title', 'Media', '--kind', 'build', '--depends-on', 'walking-slice', '--required-by', 'breadth');
   const j = JSON.parse(ok('next', '--json').stdout);
   assert.deepEqual(j.ready.map((s) => s.id), ['billing', 'media']);
   bad(2, /blocked needs/, 'record', 'stage', 'media', '--status', 'blocked');
@@ -368,7 +369,7 @@ test('breadth needs a passed capability stage and every planned task done; next 
   fs.writeFileSync(path.join(dir, 'plan.md'), PLAN('done'));
   assert.doesNotMatch(ok('validate').stderr, /changed since/);
   bad(1, /no capability stage has passed/, 'record', 'stage', 'breadth', '--status', 'passed');
-  ok('record', 'stage', 'complete-task', '--title', 'Complete', '--depends-on', 'walking-slice', '--required-by', 'breadth', '--run', 'test -d .', '--summary', 's', '--status', 'passed');
+  ok('record', 'stage', 'complete-task', '--title', 'Complete', '--kind', 'build', '--depends-on', 'walking-slice', '--required-by', 'breadth', '--run', 'test -d .', '--summary', 's', '--status', 'passed');
   ok('record', 'stage', 'breadth', '--run', 'test -d .', '--summary', 's', '--status', 'passed');
   fs.writeFileSync(path.join(dir, 'plan.md'), PLAN('done').replace('Complete', 'Delete'));
   assert.match(ok('validate').stderr, /plan\.md changed since/);
@@ -457,20 +458,97 @@ test('a changed document needs its rationale again, and a rejection outlives bot
   bad(1, /rejected by o/, ...rec(...WHY(), '--status', 'passed'));
   assert.equal(read().stages[0].approval.decision, 'rejected');
 });
-test('a rationale never replaces a required approval, and release approval cannot be switched off', () => {
+test('a rationale never replaces a required approval', () => {
   init();
-  for (const s of ['release', 'deploy-staging', 'dns-cutover']) {
-    ok('record', 'stage', s, '--title', 'T', '--run', 'test -d .', '--summary', 's');
-    assert.equal(read().stages.find((x) => x.id === s).approvalRequired, true);
-    bad(1, /cannot be switched off/, 'record', 'stage', s, '--approval-required', 'false');
+  for (const [id, kind] of [['notify', 'release'], ['misc', 'other']]) {
+    ok(...add(id, kind, '--run', 'test -d .', '--summary', 's'));
+    bad(1, /approval is required/, 'record', 'stage', id, ...WHY(), '--status', 'passed');
+    bad(1, /cannot be switched off/, 'record', 'stage', id, '--approval-required', 'false');
+    for (const k of ['build', 'design']) bad(1, /only be changed to release/, 'record', 'stage', id, '--kind', k);
+    ok('record', 'stage', id, ...APPROVE(id), '--status', 'passed');
   }
-  bad(1, /approval is required/, 'record', 'stage', 'deploy-staging', ...WHY(), '--status', 'passed');
-  bad(1, /cannot be switched off/, 'record', 'stage', 'go-live', '--title', 'T', '--approval-required', 'false');
-  assert.equal(read().stages.some((x) => x.id === 'go-live'), false);
-  ok('record', 'stage', 'import', '--title', 'Import', '--approval-required', 'true', '--run', 'test -d .', '--summary', 's');
-  bad(1, /cannot be switched off/, 'record', 'stage', 'import', '--approval-required', 'false');
-  bad(1, /approval is required/, 'record', 'stage', 'import', ...WHY(), '--status', 'passed');
+  bad(2, /needs --kind/, 'record', 'stage', 'x1', '--title', 'T');
+  bad(2, /needs --kind/, ...add('x1', 'harmless'));
   bad(1, /cannot be switched off/, 'record', 'stage', 'requirements', '--rationale-required', 'false');
+  ok(...add('tighten', 'build', '--run', 'test -d .', '--summary', 's'));
+  ok('record', 'stage', 'tighten', '--kind', 'release');
+  bad(1, /approval is required/, 'record', 'stage', 'tighten', '--status', 'passed');
+});
+test('an approval the user asked for cannot be exchanged for a rationale', () => {
+  for (const old of [false, true]) {
+    init(); if (old) oldGates();
+    fs.writeFileSync(path.join(dir, 'spec.md'), 'spec');
+    ok('record', 'stage', 'requirements', '--approval-required', 'true');
+    assert.equal(read().stages[0].approvalRequestedBy, 'user');
+    bad(1, /user asked to approve/, 'record', 'stage', 'requirements', '--approval-required', 'false');
+    bad(1, /user asked to approve/, 'record', 'stage', 'requirements', '--approval-required', 'false', ...APPROVE('requirements'));
+    bad(1, /approval is required/, 'record', 'stage', 'requirements', '--document', 'spec.md', '--summary', 's', ...WHY(), '--status', 'passed');
+    ok('record', 'stage', 'requirements', ...APPROVE('requirements'), '--status', 'passed');
+    edit((m) => { m.stages[0].approvalRequired = false; });
+    bad(1, /user asked to approve/, 'validate');
+    fs.rmSync(file());
+  }
+  init(); fs.writeFileSync(path.join(dir, 'spec.md'), 'spec');
+  ok('record', 'stage', 'requirements', '--document', 'spec.md', '--summary', 's', ...WHY(), '--status', 'passed');
+  bad(1, /reopened/, 'record', 'stage', 'requirements', '--approval-required', 'true'); // asked for after it passed
+});
+const RELEASES = ['ship', 'prod', 'launch', 'rollout-prod', 'go-to-prod', 'deploys', 'releases', 'golive', 'go-live', 'database-migration', 'dns-change', 'deploy', 'deploy-staging', 'release-v2', 'publish-release-notes', 'cut-over', 'production', 'migrate-users2'];
+for (const id of RELEASES) {
+  test(`release-like stage needs approval whatever its kind or age: ${id}`, () => {
+    init();
+    for (const kind of ['build', 'design']) {
+      const x = kind === 'build' ? id : `${id}-x`;
+      bad(1, /approval is required/, ...add(x, kind, '--run', 'test -d .', '--summary', 's', ...WHY(), '--status', 'passed'));
+      bad(1, /cannot be switched off/, 'record', 'stage', x, '--approval-required', 'false');
+    }
+    edit((m) => { const s = m.stages.find((y) => y.id === id); s.approvalRequired = false; s.status = 'passed'; });
+    bad(1, /passed but approval is required/, 'validate');
+    // the same stage, as an older tool left it
+    fs.rmSync(file()); init(); oldGates();
+    edit((m) => { m.stages.push({ id, title: 'Old', status: 'passed', dependsOn: [], approvalRequired: false, evidenceRequired: 'command', evidence: [{ kind: 'command', command: 'npm test', exitCode: 0, source: 'captured', shell: 'bash -o pipefail', summary: 's', at: '2026-01-01T00:00:00Z' }] }); });
+    bad(1, /passed but approval is required/, 'validate');
+    assert.match(ok('next').stdout, new RegExp(`(START|RESUME) ${id}`));
+    assert.match(ok('record', 'command', 'lint', 'eslint .').stderr, /reopened/);
+    assert.equal(read().schemaVersion, 1);
+    bad(1, /approval is required/, 'record', 'stage', id, '--status', 'passed');
+    ok('record', 'stage', id, ...APPROVE(id), '--status', 'passed');
+    ok('validate');
+  });
+}
+test('work that only sounds like a release is not gated', () => {
+  init();
+  for (const id of ['release-notes', 'deploy-plan', 'migration-guide', 'billing', 'product-page', 'shipping-labels', 'reproduction']) ok(...add(id, 'build', '--run', 'test -d .', '--summary', 's', '--status', 'passed'));
+});
+test('a title cannot be set to match the words of an approval', () => {
+  init();
+  const yes = ['--approved-by', 'o', '--approval', 'looks good', '--decision', 'approved'];
+  bad(1, /--title cannot be given together/, 'record', 'stage', 'release', '--title', 'Looks good', ...yes);
+  bad(1, /--title cannot be given together/, ...add('ship', 'release', ...yes));
+  bad(1, /title of "release" is fixed/, 'record', 'stage', 'release', '--title', 'Looks good');
+  ok('record', 'stage', 'breadth', '--title', 'All of it');
+});
+test('an assumption list must hold something', () => {
+  init();
+  for (const a of [';', ' ; ;', ' ']) bad(2, /assumptions/, 'record', 'decision', 'd1', '--title', 'T', '--rationale', 'because', '--assumptions', a);
+});
+test('schemaVersion 2 is written only when new fields are used, and says so', () => {
+  init(); assert.equal(read().schemaVersion, 2);
+  oldGates();
+  ok('record', 'service', 'api', '--port', '3001'); passDoc('requirements', 'a.md', true);
+  assert.equal(read().schemaVersion, 1);
+  for (const s of read().stages) for (const k of ['kind', 'rationale', 'rationaleRequired', 'approvalRequestedBy']) assert.equal(k in s, false);
+  edit((m) => { m.stages[1].kind = 'build'; });
+  bad(1, /needs schemaVersion 2/, 'validate');
+  edit((m) => { delete m.stages[1].kind; m.stages.push({ id: 'own', title: 'Own', status: 'pending', dependsOn: [], approvalRequired: true, evidenceRequired: 'command', evidence: [] }); });
+  assert.match(ok('record', 'decision', 'd1', '--title', 'T', ...WHY()).stderr, /schemaVersion 2[\s\S]*plugins/);
+  const m = read();
+  assert.equal(m.schemaVersion, 2);
+  assert.deepEqual(m.stages.map((s) => s.kind), ['design', 'design', 'build', 'build', 'build', 'build', 'release', 'other']);
+  assert.equal(m.stages[0].status, 'passed'); assert.equal(m.stages[1].approvalRequired, true);
+  bad(1, /cannot be switched off/, 'record', 'stage', 'own', '--approval-required', 'false');
+  ok('validate');
+  edit((x) => { delete x.stages[2].kind; });
+  bad(1, /has no kind/, 'validate');
 });
 test('older manifests stay valid and keep their approvals; a design stage may change to a rationale', () => {
   init(); oldGates(); passDoc('requirements', 'a.md', true);

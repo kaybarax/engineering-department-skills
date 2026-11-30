@@ -72,7 +72,7 @@ First sort subdomains: core (build with the most care), supporting (keep simple)
 | Hypermedia, HTML over the wire | server-rich applications with modest interaction | server returns fragments; addresses stay meaningful | offline or heavy client state |
 | Static generation, incremental regeneration | content read much more than changed | rebuild trigger, stated staleness | per-user pages |
 | Islands / static first | content sites | interactive or personal parts only where needed, each loads alone | application-like screens |
-| Server components | data-heavy screens with little client code | server code holds data access; client boundary small; authorise on the server | the framework does not support them; static hosting only |
+| Server components | data-heavy screens with little client code | server code holds data access; client boundary small; authorise on the server | the framework does not support them; mostly interactive client state (static hosting works when rendered at build time) |
 | Server-driven UI | UI changes without app release | versioned component contract, fallbacks | stable screens |
 | Micro-frontends | separate teams release parts of one site | shared shell, contracts and design system; run-time integration, size budget | one team; build-time coupling that forces joint releases |
 

@@ -11,7 +11,7 @@ metadata:
 
 ## Purpose & When to Use
 
-How every skill here makes design decisions. It is loaded often, so it holds the method only; the catalogues are the references below. Read the matching one before choosing. Code-level quality (SOLID, KISS, DRY, YAGNI, coupling and the rest) is in `software-engineering-principles`; apply it inside the chosen design.
+How every skill here makes design decisions. It is loaded often, so it holds the method only; the catalogues are the references below. Open only the reference that matches the question, and in it only the matching section (search its headings); never load them all. Code-level quality (SOLID, KISS, DRY, YAGNI, coupling and the rest) is in `software-engineering-principles`; apply it inside the chosen design.
 
 | Question | Read |
 |---|---|
@@ -35,9 +35,9 @@ Every task states its reason **at the size given below**: a lint rule gets a few
 | **None** | formatting, lint and compiler config, copying a file this repository ships, a fix inside an existing design | a few words: the existing design, convention or code you reuse, or "no pattern needed" and why |
 | **Local** | structure inside one module, easy to reverse in a day | one line: choice, reason, what you reuse |
 | **Significant** | new dependency or service, boundary, data store or schema style, sync or async, integration with an outside system, anything several skills must follow | the decision block below, before code; record it; continue |
-| **Hard to reverse** | public contract, data ownership, auth model, runtime, cloud, splitting or merging services, smart contract upgradeability | decision block, ADR, an undo or migration path, assumptions named first in the reply; continue |
+| **Hard to reverse** | public contract, data ownership, auth model, runtime, cloud, splitting or merging services, smart contract upgradeability | decision block, ADR, an undo or migration path, assumptions named first in the reply; continue. **Ask once, up front:** auth model, data ownership, personal data, money. **Yes first, as irreversible actions:** breaking a published contract; smart contract upgradeability |
 
-**Ask once, up front,** only if the requirement is so unclear that the likely readings lead to materially different products, or the guess would touch money, personal data or auth; do the safe part meanwhile (`agent-working-agreement`, Assume or ask). **Stop for a yes** only before an *action* that is destructive, costly, public, on a shared or production system, weakens security, moves money or cannot be undone: choosing a cloud needs a reason, creating its paid resources needs a yes. A hard-to-reverse choice: build the reversible part first and keep the choice behind one boundary where that costs little.
+**Ask once, up front,** only if the requirement is so unclear that the likely readings lead to materially different products, or the guess would touch money, personal data, security, law or auth; do the safe part meanwhile (`agent-working-agreement`, Assume or ask). **Stop for a yes** (working rule 3, every stop a skill names) before an *action* that is destructive, costly, public, on a shared or production system, weakens security, moves money or cannot be undone: choosing a cloud needs a reason, creating its paid resources needs a yes. A hard-to-reverse choice: build the reversible part first and keep the choice behind one boundary where that costs little.
 
 Unsure between two sizes: take the larger. A default already recorded in `engineering-contract`, the manifest or an ADR is not decided again; follow it.
 
@@ -99,7 +99,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
 2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
-3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+3. **Stop for a yes** before any action that is destructive, costly, public, aimed at a shared or production system, moves money, weakens security, or cannot be undone, and at every stop this skill names. Show the exact command and target first.
 4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
 5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
 6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
@@ -123,7 +123,7 @@ Any claim about what a technology supports, costs or limits comes from its curre
 
 ## Inputs to Confirm
 
-Quality targets, budget, team skills, forbidden or required technology, what may never break. Missing: assume the option that is safest and cheapest to reverse, and state it with its reason; ask only as section 1 says.
+Quality targets, budget, team skills, forbidden or required technology, what may never break. Missing: assume the option that is safest and cheapest to reverse, and state it with its reason; ask as section 1 says.
 
 ## Step-by-Step Procedure
 

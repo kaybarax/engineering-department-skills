@@ -32,4 +32,4 @@ Priority: must
 <One line each: assumed X, because Y; if wrong, Z changes. Only what the user did not say. "None" if empty.>
 
 ## Open questions
-<Only blocking questions: materially different products, money, personal data or access. Name the requirements each one holds back. Move those to a spec of their own so that this one can be "None" and pass.>
+<Only blocking questions: materially different products, security, personal data, money or law. Name the requirements each one holds back. Move those to a spec of their own so that this one can be "None" and pass.>

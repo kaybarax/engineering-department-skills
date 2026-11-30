@@ -26,7 +26,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
 2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
-3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+3. **Stop for a yes** before any action that is destructive, costly, public, aimed at a shared or production system, moves money, weakens security, or cannot be undone, and at every stop this skill names. Show the exact command and target first.
 4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
 5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
 6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
@@ -58,7 +58,7 @@ A named skill is not installed: say which, and give the install command once (`i
 
 ## Inputs to Confirm
 
-Only what decides the path: goal, new or existing, where the code lives, whether you may commit. Not stated: assume the safe one (brownfield, this folder, commits on a new branch only), say so and go on. All product questions belong to `requirements-intake-and-spec`; do not ask them twice.
+Only what decides the path: goal, new or existing, where the code lives, who approves (record the name in the discovery report or spec), whether you may commit. Not stated: assume brownfield, this folder, the person you talk to as approver, and **no commits** (keep the work in the tree and save a snapshot); say so and go on. Commits allowed: a new local branch. All product questions belong to `requirements-intake-and-spec`; do not ask them twice.
 
 ## Step-by-Step Procedure
 
@@ -67,7 +67,7 @@ Only what decides the path: goal, new or existing, where the code lives, whether
 **The gate, after every stage.** A stage is finished only when
 1. its exit condition holds and its evidence was captured: `manifest record stage <id> --run "<command>" --summary "<result>" --status passed` (or `--document <file>` for documents);
 2. your reason is recorded where the stage needs one (`--rationale "<choice and why>" --assumptions "a;b"`): architecture, pattern and principle followed, alternatives rejected. **Do not wait for a yes on design or scope: state, record, continue.**
-3. an approval is recorded where the stage requires one (release, deploy, or a stage the user asked to approve), in the user's own words (`--approved-by`, `--approval`, plus `--decision approved` or `rejected`), naming the stage or document. A rationale never replaces it. Never record an approval the user did not give, or reuse one given for something else;
+3. an approval is recorded where the stage requires one (kind `release` or `other`, a release-like id, or a stage the user asked to approve: set `--approval-required true` as soon as they ask), in the user's own words (`--approved-by`, `--approval`, plus `--decision approved` or `rejected`), naming the stage or document. A rationale never replaces it. Never record an approval the user did not give, or reuse one given for something else;
 4. you reported: done, evidence, choices with reasons and assumptions, not verified, next stage, cost or risk ahead.
 
 `record` refuses otherwise. Do not edit the manifest by hand to get past it. Red stays red: fix the cause, or set `--status blocked --reason`, report it and go on with another stage that can start. Skipping a stage drops a check or requested work, so it needs the user's words and a reason. While one stage waits for an approval, do the work that does not depend on it.
@@ -98,7 +98,7 @@ Only what decides the path: goal, new or existing, where the code lives, whether
 
 **Breadth:** for each capability
 ```bash
-manifest record stage <capability> --title "<title>" --depends-on walking-slice --required-by breadth --skills <a,b> --owner <who> --files <paths>
+manifest record stage <capability> --title "<title>" --depends-on walking-slice --required-by breadth --kind build --skills <a,b> --owner <who> --files <paths>
 ```
 then plan tasks, build test-first (applying `software-engineering-principles`), verify, review (`code-review-workflow`), record. Order by risk and user value. Each capability leaves the whole verify green.
 
@@ -111,7 +111,7 @@ then plan tasks, build test-first (applying `software-engineering-principles`), 
 | `discovery` | `bash <skill-dir>/scripts/discover.sh <project> > <scratch>/discovery.md`, then the manual reads and report format in [references/brownfield-discovery.md](references/brownfield-discovery.md) | report complete, unknowns listed; stored in `docs/discovery/` (a public repository: ask first, it lists weaknesses) |
 | `baseline` | run the project's own install, build, lint, test; record command, exit code, counts, time, existing failures; save the user's uncommitted work (`worktree-snapshot.mjs save`, `everyday-change-workflow`; before installing skills, or commit them first, so they do not count as user work); note production state read-only | baseline file exists; failures are named, not fixed; tests the user lets fail for now are in `manifest record known-failures` (needs TAP or JUnit output; Jest: add a JUnit reporter as a command-line option, not to the config) |
 | `adoption-plan` | gaps ranked by risk reduced per effort; PR-sized increments; what will not be touched | list and order stated with reasons and assumptions, recorded as the rationale |
-| `increments` | one stage per increment, `--depends-on adoption-plan --required-by increments` | baseline re-run and compared each time |
+| `increments` | one stage per increment, `--kind build --depends-on adoption-plan --required-by increments`; an increment that changes a shared system is `--kind release` | baseline re-run and compared each time |
 | `final-check` | full comparison with the baseline, documents and manifest true | `completion-verification` passes |
 
 Record existing ports, paths, env names and runners as they are. The manifest describes the project; the project is not changed to match defaults.

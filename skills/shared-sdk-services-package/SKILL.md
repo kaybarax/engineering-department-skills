@@ -23,11 +23,11 @@ Before designing or changing code, consult [software-engineering-architecture-pa
 - **Dependency Injection, ports passed by configuration**: `fetch`, token source, refresh and clock come from the host; the package reads no globals and no environment.
 - **Facade** per domain over one `HttpClient`; endpoint types are generated, not typed by hand (DRY).
 - **Timeout, Retry with backoff and jitter** for `GET` and `HEAD` only, one shared refresh.
-- **Factory Method with an Adapter** per network, only if blockchain support is really needed.
+- **Factory function with an Adapter** per network, only if blockchain support is really needed.
 
 **Usually wrong here:** the package for one consumer (YAGNI: generate types); a Singleton client (two hosts, two sessions); retrying writes in the client.
 
-**Explain as you go:** state the choice, the reason and a rejected alternative in the reply and in the commit message or decision record; do not stop for approval unless working rule 3 applies.
+**Explain as you go:** state the choice and reason at the size `software-engineering-architecture-patterns` gives (a rejected alternative from Significant up), in the reply or where the work is recorded, and continue. Working rule 3, `agent-working-agreement` Approval and every stop named in this skill still need a yes first.
 
 <!-- working-rules:start -->
 ## Working Rules
@@ -36,7 +36,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
 2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
-3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+3. **Stop for a yes** before any action that is destructive, costly, public, aimed at a shared or production system, moves money, weakens security, or cannot be undone, and at every stop this skill names. Show the exact command and target first.
 4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
 5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
 6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.

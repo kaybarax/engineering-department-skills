@@ -21,7 +21,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
 
 1. **Look it up.** Take versions, flags, API names, config keys and addresses from current official docs or the installed tool's `--help`, never from memory. Cannot confirm it? Say so.
 2. **Read before writing.** Detect the package manager, conventions and existing files first. Never overwrite an existing file without showing the diff.
-3. **Stop for a yes** before anything destructive, costly, public, or aimed at a shared or production system. Show the exact command and target first.
+3. **Stop for a yes** before any action that is destructive, costly, public, aimed at a shared or production system, moves money, weakens security, or cannot be undone, and at every stop this skill names. Show the exact command and target first.
 4. **Prove it.** Report the command, its exit code and the relevant output. "No tests found" is a failure.
 5. **When a check fails, fix the cause or stop and report.** Never skip, delete, weaken or quarantine a test, lower a threshold, or bypass a hook to get a pass.
 6. **Undo only your own changes.** Never use `git checkout -- .`, `git reset --hard` or `git clean` as rollback.
@@ -64,7 +64,7 @@ These apply to every step below. Full version: `agent-working-agreement`.
    - **The user's uncommitted work** is still there: `worktree-snapshot.mjs check <folder>` from `everyday-change-workflow`, if a snapshot was saved.
 5. **Read the diff** once as a stranger: `git status --short`, `git diff --text --no-textconv --no-ext-diff <base>` (attributes can hide a file from a plain diff). Leftovers, secrets, unrelated files, files written outside your scope.
 6. **Failed?** Fix the cause and start again at 2, or report it as failing. Never relabel it.
-7. **Reasons:** each design choice in the diff has its reason and assumptions written down (`software-engineering-architecture-patterns`, Disclose), with what was reused. Missing: write it now and say it was written afterwards. No record claims an approval the user did not give.
+7. **Reasons:** each design choice in the diff has its reason and assumptions written down (`software-engineering-architecture-patterns`, Disclose), with what was reused. Missing: write it now, marked as written afterwards (`agent-working-agreement`, Choose deliberately). No record claims an approval the user did not give.
 8. **Record** it, so a reviewer can repeat it:
    ```bash
    node <engineering-contract>/scripts/manifest.mjs record skill <skill> --files <a,b> --run "<verify command>" --summary "<result>"

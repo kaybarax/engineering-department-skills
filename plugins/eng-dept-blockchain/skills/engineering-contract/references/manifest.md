@@ -17,11 +17,12 @@ manifest() { node "<skill-dir>/scripts/manifest.mjs" "$@"; }
 | A stage is done | `manifest record stage walking-slice --run "bash scripts/verify.sh" --summary "<result>" --status passed` |
 | A design stage is done: your choice, why, what you assume | `manifest record stage requirements --document docs/spec.md --summary "<one line>" --rationale "<choice and why>" --assumptions "<a>;<b>" --status passed` |
 | A decision was made | `manifest record decision <id> --title "<text>" --alternatives "a;b" --rationale "<why>" --assumptions "<a>;<b>" --status accepted` |
+| The user asks to approve a stage | `manifest record stage <id> --approval-required true` |
 | An older manifest still asks approval for a design stage and the user did not ask to approve it | the stage command above with `--approval-required false` |
 | The user approved a document | `manifest record stage requirements --document docs/spec.md --summary "<one line>" --approved-by <name> --approval "<their words, naming the stage or document>" --decision approved --status passed` |
 | The user said no, or withdrew an approval | `manifest record stage requirements --approved-by <name> --approval "<their words, naming it>" --decision rejected` |
 | Tests already fail and the user agrees to go on | `manifest record known-failures --run "npm test" --tap --summary "<result>" --approved-by <name> --approval "<their words, saying known failures>" --decision approved` |
-| A capability is added | `manifest record stage billing --title "Billing" --depends-on walking-slice --required-by breadth` |
+| A capability is added | `manifest record stage billing --title "Billing" --kind build --depends-on walking-slice --required-by breadth` |
 
 Rules the tool enforces:
 - `passed` needs passed (or approved-as-skipped) dependencies, recorded approval where required, evidence of the right kind, and exit 0 on the latest run of every recorded command.
@@ -29,8 +30,10 @@ Rules the tool enforces:
 - Commands that cannot fail (`true`, `echo`, `|| true`, `--version`) and values that look like secrets are refused.
 - `--run` uses `bash -o pipefail`, so `npm test | tail -5` fails when the tests fail; without bash nothing is recorded. `;`, line breaks, `&`, `|| <another command>` and an inner `sh -c` with a pipe are refused, because they can hide a failure: join checks with `&&` or put them in a script.
 - Recorded commands that could hide a failure (older evidence) are listed by `validate`; run them again.
-- **Rationale** (`--rationale` with `--assumptions`, `none` if none) is the agent's own reason. It passes `requirements`, `architecture`, `adoption-plan` and any stage with `--rationale-required true`; a recorded approval passes them too. It holds no name and never counts as an approval. `validate` lists assumptions the user has not confirmed.
-- **Approval** stays mandatory for stages named release, deploy, deployment, publish, cutover, production or go-live, and for any stage with `--approval-required true`. It cannot be switched off, except on the three design stages above, where the rationale takes its place.
+- **Rationale** (`--rationale` with `--assumptions`, `none` if none) is the agent's own reason. It passes design stages and any stage with `--rationale-required true`; a recorded approval passes them too. It holds no name and never counts as an approval. `validate` lists assumptions the user has not confirmed.
+- **Kind**, required for a new stage, decides the gate: `design` (a choice; rationale), `build` (local work; evidence), `release` (leaves this machine or changes a shared system; approval), `other` (approval). It can only be tightened to `release`.
+- **Approval** cannot be switched off for kind `release` and `other`, for a release-like id whatever its kind (deploy, ship, prod, launch, rollout, publish, cutover, migration, dns and their forms; not `release-notes`, `deploy-plan` and the like), or when the user asked (`approvalRequestedBy`). Only an approval that an older `init` put on `requirements`, `architecture` or `adoption-plan` may become a rationale.
+- The title of a stage that needs approval is fixed, and `--title` is refused together with an approval.
 - If a document changes, its rationale is removed: state it again with the new version. A rejection stays until the user answers again.
 - Skipping a stage needs a reason and the user's words.
 - An approval must name the stage id, its title or the document. "Yes" or an approval of something else is refused: ask again, naming it. Never complete the user's words yourself.
@@ -40,6 +43,10 @@ Rules the tool enforces:
 - If an approved document changes, `validate` warns; recording the new version removes the approval and the rationale.
 - Changing only `- Status:` lines of a plan is not a change of the document.
 - Writes are locked and atomic. An invalid result is never written.
+
+## Versions
+
+`init` writes `schemaVersion` 2. A version 1 file stays 1 until something new is recorded (a kind, a rationale, a user-requested approval); then it becomes 2, every stage gets a kind, and the tool says so. Copies of the tool from before version 2 refuse such a file with "newer than this tool understands": update `engineering-contract` in every place it is installed (project skill folders, user folders, plugins) at the same time, and in CI. A release-like stage that an older tool passed without approval makes `validate` fail; any `record` reopens it, and it passes with the user's approval.
 
 ## Known failures
 

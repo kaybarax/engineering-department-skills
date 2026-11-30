@@ -49,7 +49,7 @@ Every row cites a file and line or a command output. "None found" is stated with
 
 ## Baseline
 
-Say what you will install or start, then do it locally. Ask first if it needs credentials, costs money, reaches a shared system, or runs code of doubtful origin. Use the lockfile-respecting install of the detected package manager and the project's own scripts, in this order: install, build, lint, types, unit, integration. Point tests at throwaway databases only. Record failing checks as they are; do not fix anything in this stage. If nothing runs, that is the finding, and making it run is the first increment. Tests the user agrees may fail for now: `manifest.mjs record known-failures` (`engineering-contract`), never a note alone.
+**Ask before installing dependencies or starting services, unless you have shown it is local:** install scripts are read or disabled, no `.env`, config or default points to a shared system, ports and data are throwaway, nothing is billed. Then say what you checked and go on. Use the lockfile-respecting install of the detected package manager and the project's own scripts, in this order: install, build, lint, types, unit, integration. Point tests at throwaway databases only. Record failing checks as they are; do not fix anything in this stage. If nothing runs, that is the finding, and making it run is the first increment. Tests the user agrees may fail for now: `manifest.mjs record known-failures` (`engineering-contract`), never a note alone.
 
 ## Increment format
 

@@ -13,6 +13,8 @@ The single place where skills agree. Project-specific values live in `engineerin
 
 **Precedence:** explicit user decision > `engineering-manifest.json` > what an existing project already does > defaults here. On an existing project, record its current values in the manifest. Do not rename working paths or variables to match the defaults.
 
+Design choices beyond these defaults: [`software-engineering-architecture-patterns`](../software-engineering-architecture-patterns/SKILL.md) (architectures and patterns) and [`software-engineering-principles`](../software-engineering-principles/SKILL.md) (the code inside them).
+
 Pattern: **shared contract with plug-in points**. Skills attach through the manifest, `scripts/verify.d/`, and marked blocks, so changing CI or adding a check does not require editing other skills' files.
 
 ## Runtime defaults
@@ -119,7 +121,7 @@ Tests: unit `*.test.*`, integration `*.int.test.*`, end-to-end `e2e/**/*.e2e.*`.
 
 ## Manifest
 
-`engineering-manifest.json` at the project root. Schema: [engineering-manifest.schema.json](assets/engineering-manifest.schema.json). Use [manifest.mjs](scripts/manifest.mjs) (`init`, `validate`, `record`, `next`; Node 18+); run it with `--help` for arguments. Examples: [manifest.md](references/manifest.md). Each skill records its services, ports, files and verification evidence when it finishes. Design stages pass on a recorded rationale with assumptions; release-type stages only on the user's approval; the two are separate fields and one never stands in for the other. The manifest holds no secrets.
+`engineering-manifest.json` at the project root. Schema: [engineering-manifest.schema.json](assets/engineering-manifest.schema.json). Use [manifest.mjs](scripts/manifest.mjs) (`init`, `validate`, `record`, `next`; Node 18+); run it with `--help` for arguments. Examples: [manifest.md](references/manifest.md). Each skill records its services, ports, files and verification evidence when it finishes. Design stages pass on a recorded rationale with assumptions; stages of kind `release` or `other`, with a release-like id, or that the user asked to approve pass only on the user's approval; the two are separate fields and one never stands in for the other. The manifest holds no secrets. New files are `schemaVersion` 2, which older copies of the tool refuse: update this skill everywhere it is installed, plugins included ([manifest.md](references/manifest.md), Versions).
 
 ## Verification
 
