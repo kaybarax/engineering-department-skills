@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "eng-dept-blockchain",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Skills for smart contract development, testing and review on several networks, and for services that read from them.",
   "author": {
     "name": "Kevin Barasa",

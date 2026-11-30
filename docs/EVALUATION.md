@@ -36,6 +36,12 @@ Antigravity is left out: its sandbox ended too many sessions on refused commands
 | Codex | 13 of 30 | 5 of 30 |
 | Claude Sonnet | 14 of 30 | 10 of 30 |
 | Codex, again with, after one skill text was corrected | 11 of 30 | not repeated |
+| Codex, 0.2.0 candidate, explain instead of stopping (`9a2011d`) | 11 of 30 | not repeated |
+| Codex, 0.2.0 candidate, after review fixes (`9b632e6`) | 10 of 30 | not repeated |
+
+The last two show no measurable change from 0.1.2. Release 0.2.0 differs from `9b632e6` only in working rule 8, the reply form of two skills and documents; the hard suite was not run again for it.
+
+**Reuse probe** (0.2.0, Codex, one small project with near-duplicate notification channels, 3 runs each, not blinded, made after the skill text): copies of the same validation were 1 in all 3 runs with skills and 4 in all 3 without. Two earlier drafts of the text gave 1, 1, 1 and 1, 4, 1. With the final text all 3 replies had the `Why this path:` line; it described the reason and the reuse, but mostly did not name a principle.
 
 Reading: more passes with skills on both, suggestive and not proof. A naive test gives p = 0.05 for Codex and 0.43 for Claude, and runs of one project are not independent, so the real uncertainty is larger. About 40% of the gain (5 of 12 runs) is one project, where the skills make the agent ask before building a vague payment feature (3 of 3 and 2 of 3 with; none without). On that project building anything counts as wrong, which is debatable. Four of the ten projects were never solved by Codex in either arm. With skills, runs used about 1.4 (Claude) to 2.6 (Codex) times the fresh input tokens.
 

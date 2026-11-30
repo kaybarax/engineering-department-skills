@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "eng-dept-backend-data",
   "displayName": "Eng Department: Backend, Data",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Skills for APIs, gateways, databases, queues, workers and AI agent services, from setup to safe schema changes.",
   "suggestedPrompts": [
     "Add a NestJS API with health checks and tests",

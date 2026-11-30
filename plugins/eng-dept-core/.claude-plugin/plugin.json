@@ -1,7 +1,7 @@
 {
   "name": "eng-dept-core",
   "displayName": "Engineering Department: Core",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Engineering process skills: specification, planning, test-first work, debugging, review, completion checks and shared project contracts.",
   "author": {
     "name": "Kevin Barasa",

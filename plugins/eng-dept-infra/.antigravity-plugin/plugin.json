@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "eng-dept-infra",
   "displayName": "Eng Department: Infrastructure",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Skills for containers, infrastructure as code and deployment to cloud platforms, Kubernetes and virtual servers.",
   "suggestedPrompts": [
     "Write a production Dockerfile for this service",

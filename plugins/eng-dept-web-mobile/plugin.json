@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "eng-dept-web-mobile",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Skills for web and mobile front ends and design systems: project setup, shared components, performance and release builds.",
   "author": {
     "name": "Kevin Barasa",

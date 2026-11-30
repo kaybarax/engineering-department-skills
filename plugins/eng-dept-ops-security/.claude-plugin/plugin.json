@@ -1,7 +1,7 @@
 {
   "name": "eng-dept-ops-security",
   "displayName": "Eng Department: Ops, Security",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Skills for logging, tracing, error monitoring, secrets, threat modelling, supply-chain security, backups and incident response.",
   "author": {
     "name": "Kevin Barasa",
