@@ -1,25 +1,77 @@
 # Architecture and pattern catalogue
 
-Look up a candidate here after sizing the decision. A row is a starting point, not a justification. "Avoid when" matters as much as "fits".
+Look up a candidate here after sizing the decision. Design patterns, with all 23 classic ones: [design-patterns.md](design-patterns.md). A row is a starting point, not a justification. "Avoid when" matters as much as "fits".
 
 ## Architecture styles
+
+Every style an agent should know by name. Choose the simplest that meets a named requirement; styles combine.
+
+### Inside one application
 
 | Style | Fits | Rules that make it work | Avoid when |
 |---|---|---|---|
 | Modular monolith | default for a backend | modules own their tables and expose an interface; no cross-module table access | parts need separate scaling, security or release |
-| Layered | simple data-entry services | no business rules in controllers | rules are complex |
+| Monolith, single deploy | small product, one team | clear folders, one database | modules are already fought over |
+| Layered (n-tier) | simple data-entry services | no business rules in controllers | rules are complex |
 | Hexagonal (ports and adapters) | several real outside systems, or core rules to test alone | core imports no framework or driver | one database and little logic |
 | Clean / onion | large, long-lived rules | dependencies point inwards only | small service; the mapping cost is never repaid |
+| Domain-driven design (bounded contexts, aggregates) | complex domain with experts and its own language | one model per context, explicit context map | simple data entry |
 | Vertical slices | many independent use cases | each slice holds its handler, rules and tests | heavy shared rules |
-| Gateway / BFF | several clients or backends behind one edge | routing, auth check, limits, composition; owns no domain tables | one client and one backend |
-| Event-driven | side effects that may happen later, many consumers | versioned events, idempotent consumers, dead-letter handling, replay | caller needs the result now |
+| Microkernel (plug-in) | a stable core that others extend | small versioned plug-in contract; the core works with none | no third party or variant exists |
+| Pipes and filters | staged processing of data | stages independent, typed and restartable | stages share much state |
+| Blackboard | many specialists improve one shared solution | controlled writes, clear stop condition | a fixed sequence solves it |
+| Rule engine | rules change often, by non-developers | versioned, tested, explainable rules | a few stable rules |
+| Batch processing | large scheduled volumes | checkpoints, idempotent, bounded windows | results are needed at once |
+
+### User interfaces
+
+| Style | Fits | Rules that make it work | Avoid when |
+|---|---|---|---|
+| MVC | server-rendered or classic UI frameworks | thin controllers, no logic in views | the framework uses another model |
+| MVP | UI logic tested without the view | presenter knows a view interface | components already separate it |
+| MVVM | data-binding platforms (mobile, desktop) | view model has no view reference | no binding |
+| Unidirectional data flow (Flux, Redux, MVI) | complex shared client state | one direction, pure updates | server state, or local state is enough |
+| Component-based, feature-based | web and mobile clients | feature owns UI, state and data access; primitives stay pure | a few pages |
+| Atomic design | design systems | tokens, then primitives, then composites | no shared library |
+| Islands / static first | content sites | interactive parts only where needed | application-like screens |
+| Server-driven UI | UI changes without app release | versioned component contract, fallbacks | stable screens |
+| Micro-frontends | separate teams release parts of one site | shared shell, contracts and design system | one team |
+
+### Across services
+
+| Style | Fits | Rules that make it work | Avoid when |
+|---|---|---|---|
+| Client-server | almost every networked product | server owns the truth, clients are untrusted | offline-only |
+| Peer-to-peer | no central owner, local sync, collaboration | identity, conflict rules, discovery | a server is acceptable |
+| Service-oriented (SOA) | existing enterprise services to reuse | contracts owned by services, no logic in the bus | new small product |
+| Service-based | a few coarse services, often one database | clear ownership in that database | one deploy is enough |
 | Microservices | separate ownership, scaling or security need named by a requirement | one data owner each, versioned contracts, tracing, independent deploy | one team, unclear boundaries |
+| Gateway / BFF | several clients or backends behind one edge | routing, auth check, limits, composition; owns no domain tables | one client and one backend |
+| Event-driven (broker or mediator) | side effects that may happen later, many consumers | versioned events, idempotent consumers, dead-letter handling, replay | caller needs the result now |
+| Orchestration / choreography | a process across services | one owner of the flow, or events with clear owners | one service can do it |
 | CQRS / read models | reads and writes differ strongly, projections, indexers | rebuildable read side, stated staleness | ordinary data entry |
 | Event sourcing | history is the product (ledger, audit) | immutable events, snapshots, schema evolution | only an audit log is needed |
+| Actor model | very many independent, stateful, concurrent entities | one mailbox each, no shared memory, supervision | little concurrency |
+| Space-based | extreme, spiky concurrent load | in-memory grid, asynchronous persistence | normal load |
 | Serverless functions | spiky or rare work | stateless, idempotent, bounded time, pooled connections | steady load, long jobs, low latency |
+| Service mesh | many services need uniform network policy | platform owns it | few services |
+| Cell-based | limit the blast radius at large scale | routing by tenant, isolated cells | one region or small scale |
+| Multi-tenant (pool, bridge, silo) | one product, many customers | enforced isolation (see Patterns by problem) | single customer |
+| Edge / CDN compute | work close to users | small state, graceful origin fallback | strong consistency needed |
 | Strangler / branch by abstraction | replacing a running system | route by route, comparison before cutover, removal date | small enough to replace at once |
-| Feature-based UI | web and mobile clients | feature owns UI, state and data access; primitives stay pure | a few pages |
-| Islands / static first | content sites | interactive parts only where needed | application-like screens |
+
+### Data, AI and chains
+
+| Style | Fits | Rules that make it work | Avoid when |
+|---|---|---|---|
+| Streaming (Kappa) | one code path for live and replayed data | replayable log, idempotent processing | batch is enough |
+| Lambda architecture | separate batch and speed layers are required | one definition of each metric | two code paths can be avoided |
+| Warehouse, lake, lakehouse | analytics over many sources | owned schemas, quality checks, lineage | one operational database answers it |
+| Data mesh | many domains own data products | platform, contracts, governance | one data team |
+| Retrieval-augmented generation | answers from your own documents | access checks on retrieval, citations, evaluation | a search page is enough |
+| Agent with tools, multi-agent | open-ended tasks with checkable results | least privilege, sandbox, limits, approval for risky effects | a fixed workflow solves it |
+| On-chain core, off-chain services | smart contracts | minimal chain state, indexer rebuildable from events | a database is enough |
+| Infrastructure as code, immutable infrastructure, GitOps | all managed infrastructure | reviewed plans, digests, drift detection | throw-away experiments |
 
 ## Principles
 

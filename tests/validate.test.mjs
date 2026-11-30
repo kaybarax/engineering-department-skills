@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseFrontmatter } from '../scripts/lib/frontmatter.mjs';
@@ -312,4 +312,22 @@ test('the maintenance scripts ignore copies under plugins/', () => {
   assert.equal(inst(root, '--target', target, '--all').code, 0);
   assert.ok(!existsSync(join(target, '.agents/skills/copied-skill')));
   assert.notEqual(inst(root, '--target', target, '--skill', 'copied-skill').code, 0);
+});
+
+test('the pattern catalogues name every classic pattern and the main architecture styles', () => {
+  const dir = join(REPO, 'skills/software-engineering-architecture-patterns');
+  const [skill, patterns, styles] = ['SKILL.md', 'references/design-patterns.md', 'references/catalog.md'].map((f) => readFileSync(join(dir, f), 'utf8'));
+  const classic = ['Singleton', 'Factory Method', 'Abstract Factory', 'Builder', 'Prototype', 'Adapter', 'Bridge', 'Composite', 'Decorator', 'Facade', 'Flyweight', 'Proxy',
+    'Chain of Responsibility', 'Command', 'Interpreter', 'Iterator', 'Mediator', 'Memento', 'Observer', 'State', 'Strategy', 'Template Method', 'Visitor'];
+  assert.equal(classic.length, 23);
+  for (const p of classic) {
+    assert.match(skill, new RegExp(`[*,] ${p}[,.]`), `SKILL.md: ${p}`);
+    assert.match(patterns, new RegExp(`^\\| ${p} \\| [^|]+ \\| [^|]+ \\| [^|]+ \\|$`, 'm'), `design-patterns.md: ${p}`);
+  }
+  for (const s of ['Modular monolith', 'Layered', 'Hexagonal', 'Clean / onion', 'Domain-driven design', 'Vertical slices', 'Microkernel', 'Pipes and filters', 'MVC', 'MVP', 'MVVM', 'Client-server', 'Peer-to-peer',
+    'Service-oriented', 'Microservices', 'Event-driven', 'CQRS', 'Event sourcing', 'Actor model', 'Space-based', 'Serverless', 'Service mesh', 'Strangler', 'Micro-frontends', 'Data mesh']) {
+    assert.match(styles, new RegExp(`^\\| ${s.replace(/[/()]/g, '\\$&')}[^|]* \\|`, 'm'), `catalog.md: ${s}`);
+  }
+  const rules = readFileSync(join(REPO, 'shared/working-rules.md'), 'utf8');
+  assert.match(rules, /`software-engineering-architecture-patterns`[^]*`software-engineering-principles`[^]*State which architecture, pattern and principle/);
 });
