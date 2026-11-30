@@ -1,6 +1,6 @@
 {
   "name": "eng-dept-infra",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Skills for containers, infrastructure as code and deployment to cloud platforms, Kubernetes and virtual servers.",
   "author": {
     "name": "Kevin Barasa"

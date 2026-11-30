@@ -1,7 +1,7 @@
 {
   "name": "eng-dept-blockchain",
   "displayName": "Eng Department: Blockchain",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Skills for smart contract development, testing and review on several networks, and for services that read from them.",
   "author": {
     "name": "Kevin Barasa",

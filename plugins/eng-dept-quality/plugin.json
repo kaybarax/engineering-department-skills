@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "eng-dept-quality",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Skills for automated tests, linting, formatting, workspace layout and continuous integration, with checks that can fail.",
   "author": {
     "name": "Kevin Barasa",
@@ -37,6 +37,7 @@
           "Add end-to-end tests for the checkout page"
         ],
         "privacyPolicyURL": "https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md",
+        "termsOfServiceURL": "https://github.com/kaybarax/engineering-department-skills/blob/main/TERMS.md",
         "composerIcon": "./assets/icon.png",
         "logo": "./assets/icon.png"
       }

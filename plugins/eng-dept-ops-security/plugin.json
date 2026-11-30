@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "eng-dept-ops-security",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Skills for logging, tracing, error monitoring, secrets, threat modelling, supply-chain security, backups and incident response.",
   "author": {
     "name": "Kevin Barasa",
@@ -37,6 +37,7 @@
           "Write a backup and restore plan for our database"
         ],
         "privacyPolicyURL": "https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md",
+        "termsOfServiceURL": "https://github.com/kaybarax/engineering-department-skills/blob/main/TERMS.md",
         "composerIcon": "./assets/icon.png",
         "logo": "./assets/icon.png"
       }

@@ -13,7 +13,7 @@ const README_TEMPLATE = 'shared/plugin-readme.template.md';
 const OUT = 'plugins';
 const LICENSE_ID = 'Apache-2.0';
 
-const TOP_KEYS = ['marketplace', 'author', 'repository', 'homepage', 'supportUrl', 'privacyPolicyUrl', 'category', 'packs'];
+const TOP_KEYS = ['marketplace', 'author', 'repository', 'homepage', 'supportUrl', 'privacyPolicyUrl', 'termsOfServiceUrl', 'category', 'packs'];
 const PACK_KEYS = ['name', 'displayName', 'tagline', 'description', 'departments', 'keywords', 'prompts'];
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -40,7 +40,7 @@ function checkMeta(data, unknown, err) {
   if (!isLine(a?.name, 80)) err('author.name must be one line of at most 80 characters');
   if (!isHttps(a?.url)) err('author.url must be an https URL');
   for (const k of ['repository', 'homepage', 'supportUrl']) if (!isHttps(data[k])) err(`${k} must be an https URL`);
-  if (data.privacyPolicyUrl !== undefined && !isHttps(data.privacyPolicyUrl)) err('privacyPolicyUrl must be an https URL when set');
+  for (const k of ['privacyPolicyUrl', 'termsOfServiceUrl']) if (data[k] !== undefined && !isHttps(data[k])) err(`${k} must be an https URL when set`);
   if (!isLine(data.category)) err('category must be one line of text');
 }
 
@@ -113,8 +113,8 @@ export function loadPacks(root, skills) {
     if (n === 0) err(`department "${d}" is in no pack`);
     if (n > 1) err(`department "${d}" is in more than one pack`);
   }
-  const { marketplace, author, repository, homepage, supportUrl, privacyPolicyUrl, category } = data;
-  const meta = { version, license: LICENSE_ID, marketplace, author, repository, homepage, supportUrl, privacyPolicyUrl, category, hasIcon: existsSync(join(root, ICON_FILE)) };
+  const { marketplace, author, repository, homepage, supportUrl, privacyPolicyUrl, termsOfServiceUrl, category } = data;
+  const meta = { version, license: LICENSE_ID, marketplace, author, repository, homepage, supportUrl, privacyPolicyUrl, termsOfServiceUrl, category, hasIcon: existsSync(join(root, ICON_FILE)) };
   return { meta, packs, errors };
 }
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 (2026-11-30)
+
+- `TERMS.md` and a terms link in the OpenAI listing data; `PRIVACY.md` goes through the list OpenAI asks for.
+- `docs/PLUGINS.md`: install commands tested in Antigravity, and what each directory asks for.
+
 ## 0.1.1 (2026-11-30)
 
 - Plugins: homepage is https://ai.kibora.org/engineering-department. The version change lets installed 0.1.0 plugins update, including copies installed from a commit before the `v0.1.0` tag.

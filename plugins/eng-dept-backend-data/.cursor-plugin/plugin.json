@@ -1,6 +1,6 @@
 {
   "name": "eng-dept-backend-data",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Skills for APIs, gateways, databases, queues, workers and AI agent services, from setup to safe schema changes.",
   "author": {
     "name": "Kevin Barasa"

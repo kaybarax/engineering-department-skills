@@ -47,8 +47,8 @@ Known points:
 
 - `agy plugin validate --strict` exits 1 with one warning: the root `plugin.json` is ignored. Antigravity documents this as expected in repositories for several tools; its documented filter passes, so use `agy plugin validate` without `--strict`.
 - The Antigravity marketplace file format differs from the Claude one; a pack folder validates, the marketplace file does not.
-- No terms-of-service document exists, so none is emitted. OpenAI does not require one for a plugin with skills only. Cursor's publisher terms expect the plugin's terms and privacy policy to be visible to users; decide before submitting there.
-- The OpenAI privacy guideline lists categories, purposes, recipients, retention and controls. `PRIVACY.md` says no data is collected and does not go through that list.
+- Terms: `TERMS.md`. OpenAI's submission guide (Plugin Creator 0.1.28, `prepare-plugin-submission`) requires website, support, privacy and terms URLs; its web documentation calls them optional for skills only. Cursor's publisher terms expect the plugin's terms and privacy policy to be visible to users.
+- Antigravity installs from GitHub without a listing: `agy plugin install https://github.com/kaybarax/engineering-department-skills/tree/<tag>/plugins/eng-dept-core` (tested with 1.5.20, 2026-11-30; the bare repository URL installs all seven packs). Devin: `devin plugins install "kaybarax/engineering-department-skills#plugins/eng-dept-core"` (from its help, not run).
 - Devin reads a `logo` and the Claude manifest has `icon`, so a Devin card may have no image.
 - The blockchain pack is valid for every format but not meant for the Anthropic and OpenAI directories (their cryptocurrency rules).
 - Two plugins installed together list the shared skills twice; an unprefixed skill name then matches several.
@@ -115,7 +115,7 @@ The page does not say whether text in `SKILL.md` counts; only the neighbouring r
 
 Agents do none of this. Common fields, from `shared/plugin-packs.json`:
 
-- Repository `https://github.com/kaybarax/engineering-department-skills`, folder `plugins/eng-dept-core`, ref: the release tag (`v0.1.1`).
+- Repository `https://github.com/kaybarax/engineering-department-skills`, folder `plugins/eng-dept-core`, ref: the release tag (`v0.1.2`).
 - Name `eng-dept-core`; display name `Engineering Department: Core`; short description `Process for software work`; description: "Engineering process skills: specification, planning, test-first work, debugging, review, completion checks and shared project contracts."
 - Prompts: "Use the engineering department orchestrator to plan the next step in this project"; "Find the root cause of this failing test before changing any code"; "Review my uncommitted changes and list the problems by severity".
 - Support `https://github.com/kaybarax/engineering-department-skills/issues`; privacy `https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md`; website `https://ai.kibora.org/engineering-department`; licence Apache-2.0; author Kevin Barasa.

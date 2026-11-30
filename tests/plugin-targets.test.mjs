@@ -23,6 +23,7 @@ const meta = (over = {}) => ({
   homepage: 'https://github.com/someone/demo#readme',
   supportUrl: 'https://github.com/someone/demo/issues',
   privacyPolicyUrl: undefined,
+  termsOfServiceUrl: undefined,
   category: 'development',
   hasIcon: false,
   ...over,
@@ -91,15 +92,16 @@ const real = loadPacks(REPO, loadSkills(REPO));
 
 test('openai extension carries the required presentation fields', () => {
   assert.equal(openai.namespace, 'com.openai');
-  const { interface: i, ...rest } = openaiOf(pack('alpha'), meta({ hasIcon: true, privacyPolicyUrl: 'https://example.com/p' }));
+  const { interface: i, ...rest } = openaiOf(pack('alpha'), meta({ hasIcon: true, privacyPolicyUrl: 'https://example.com/p', termsOfServiceUrl: 'https://example.com/t' }));
   assert.deepEqual(rest, {});
-  for (const k of ['displayName', 'shortDescription', 'longDescription', 'developerName', 'category', 'websiteURL', 'supportURL', 'privacyPolicyURL', 'composerIcon', 'logo']) assert.ok(typeof i[k] === 'string' && i[k], k);
+  for (const k of ['displayName', 'shortDescription', 'longDescription', 'developerName', 'category', 'websiteURL', 'supportURL', 'privacyPolicyURL', 'termsOfServiceURL', 'composerIcon', 'logo']) assert.ok(typeof i[k] === 'string' && i[k], k);
   assert.deepEqual(Object.keys(i).filter((k) => !OPENAI_FIELDS.includes(k)), []);
   assert.equal(i.displayName, 'Demo: alpha');
   assert.equal(i.shortDescription, 'Demo skills');
   assert.match(i.longDescription, /^Skills of alpha\..*\bx\b/s);
   assert.deepEqual(i.defaultPrompt, ['a', 'b', 'c']);
   assert.equal(i.supportURL, 'https://github.com/someone/demo/issues');
+  assert.equal(i.termsOfServiceURL, 'https://example.com/t');
 });
 
 test('openai extension names no image and no policy that does not exist', () => {
@@ -124,7 +126,7 @@ test('the real packs stay inside the openai submission limits', () => {
     i.capabilities.forEach((c) => line(c, 120));
     assert.ok(i.defaultPrompt.length <= 3 && new Set(i.defaultPrompt.map((x) => x.normalize('NFKC').replace(/\s+/g, ' ').trim())).size === i.defaultPrompt.length);
     i.defaultPrompt.forEach((x) => { line(x, 128); assert.ok(!x.includes('@'), x); });
-    for (const k of ['websiteURL', 'supportURL', 'privacyPolicyURL']) { assert.equal(new URL(i[k]).protocol, 'https:'); line(i[k], 1024); }
+    for (const k of ['websiteURL', 'supportURL', 'privacyPolicyURL', 'termsOfServiceURL']) { assert.equal(new URL(i[k]).protocol, 'https:'); line(i[k], 1024); }
     assert.match(p.name, /^[a-z0-9]+(-[a-z0-9]+)*$/);
     for (const s of p.skills) assert.ok(`${p.name}:${s}`.length <= 64, s);
     for (const k of ['logo', 'composerIcon']) {

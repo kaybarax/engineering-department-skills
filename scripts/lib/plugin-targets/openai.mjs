@@ -23,7 +23,7 @@ export default {
       defaultPrompt: [...pack.prompts],
     };
     if (meta.privacyPolicyUrl) presentation.privacyPolicyURL = meta.privacyPolicyUrl;
-    // No termsOfServiceURL: optional for a plugin with skills only, and there is no such document.
+    if (meta.termsOfServiceUrl) presentation.termsOfServiceURL = meta.termsOfServiceUrl;
     if (meta.hasIcon) Object.assign(presentation, { composerIcon: ICON, logo: ICON });
     return { interface: presentation };
   },

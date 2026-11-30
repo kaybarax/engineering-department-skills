@@ -100,7 +100,7 @@ test('a broken package.json is an error, not an exception', () => {
 test('marketplace, author and links are required and links must be https', () => {
   fails(packFile({ marketplace: { name: 'Bad Name', description: 'x', owner: { name: 'x' } } }), /marketplace\.name/);
   fails(packFile({ marketplace: { name: 'ok', description: '', owner: {} } }), /marketplace\.owner\.name/);
-  for (const k of ['repository', 'homepage', 'supportUrl', 'privacyPolicyUrl']) {
+  for (const k of ['repository', 'homepage', 'supportUrl', 'privacyPolicyUrl', 'termsOfServiceUrl']) {
     fails(packFile({ [k]: 'http://example.com' }), new RegExp(`${k} must be an https URL`));
     fails(packFile({ [k]: 'https://user:pw@example.com' }), new RegExp(`${k} must be an https URL`));
   }
