@@ -76,7 +76,7 @@ Manifest, README, licence, files
 
 What it runs and connects to
 
-- [ ] Launchers pinned: see the next table. Two lines break the exact wording.
+- [x] Launchers pinned: see the next table.
 - [x] No package-manager configuration file.
 - [?] No real credentials. Synthetic values exist in a test and as detection patterns: `engineering-contract/scripts/manifest.mjs` and `manifest.test.mjs` (a fake database URL). A scanner may report them.
 - [x] No credential of the user's environment is sent to a server (no such variable beside a request).
@@ -86,27 +86,27 @@ What it runs and connects to
 Scan and behavior
 
 - [?] Security scan; Software Directory Policy; review.
-- [ ] README describes everything the plugin runs, sends or fetches: it names the scripts, not the hosts. `toolchain-version-pinning` tells the agent to query nodejs.org, raw.githubusercontent.com, endoflife.date and the npm registry.
+- [x] README describes what the plugin runs, sends or fetches, and names the hosts skills may tell the agent to read.
 - [?] Output compared with and without the plugin; every surface loaded (claude.ai chat and Cowork are not tested).
 
-Launcher rule. Exact wording: "Pin every package that a launcher runs to an exact version", not a range or `@latest`, and "Run `uv run` with `--locked` or `--frozen`." Result: Blocks. All lines in the pack that name a launcher:
+Launcher rule. Exact wording: "Pin every package that a launcher runs to an exact version", not a range or `@latest`, and "Run `uv run` with `--locked` or `--frozen`." A violation blocks. All lines in the pack that name a launcher:
 
 | File under `plugins/eng-dept-core/skills/` | Text | Judgement |
 |---|---|---|
-| `engineering-docs-adr-runbooks/SKILL.md:94` | `npx --yes @mermaid-js/mermaid-cli@<verify: latest stable> ...` | Fails: a placeholder is not an exact version |
-| `toolchain-version-pinning/SKILL.md:104` | `uv run python --version` | Fails: no `--locked` or `--frozen` |
+| `engineering-docs-adr-runbooks/SKILL.md:94` | `npx --yes @mermaid-js/mermaid-cli@12.2.0 ...` | Passes: exact version |
+| `toolchain-version-pinning/SKILL.md:104` | `uv run --locked python --version` | Passes |
 | `package-manager-migration/SKILL.md:67` | `git grep -nE '...(npm\|npx\|...bunx?) '` | Passes: a search pattern, runs no launcher |
 
-The page does not say whether text in `SKILL.md` counts; only the neighbouring rule about unreadable programs exempts it. Fix the two lines in the skills before submitting.
+The page does not say whether text in `SKILL.md` counts; only the neighbouring rule about unreadable programs exempts it. The other packs still hold unpinned launchers; fix those before submitting them.
 
 ## What the owner clicks
 
 Agents do none of this. Common fields, from `shared/plugin-packs.json`:
 
-- Repository `https://github.com/kaybarax/engineering-department-skills`, folder `plugins/eng-dept-core`, ref: the release tag (`v0.1.0`, not created yet).
+- Repository `https://github.com/kaybarax/engineering-department-skills`, folder `plugins/eng-dept-core`, ref: the release tag (`v0.1.0`).
 - Name `eng-dept-core`; display name `Engineering Department: Core`; short description `Process for software work`; description: "Engineering process skills: specification, planning, test-first work, debugging, review, completion checks and shared project contracts."
 - Prompts: "Use the engineering department orchestrator to plan the next step in this project"; "Find the root cause of this failing test before changing any code"; "Review my uncommitted changes and list the problems by severity".
-- Support `https://github.com/kaybarax/engineering-department-skills/issues`; privacy `https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md` (not found until it is on `main`); website `https://github.com/kaybarax/engineering-department-skills#readme`; licence Apache-2.0; author Kevin Barasa.
+- Support `https://github.com/kaybarax/engineering-department-skills/issues`; privacy `https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md`; website `https://github.com/kaybarax/engineering-department-skills#readme`; licence Apache-2.0; author Kevin Barasa.
 
 | Vendor | URL | Steps and fields | Asks the owner to accept |
 |---|---|---|---|

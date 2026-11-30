@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-11-30)
 
 - Validator rewritten: strict frontmatter, required sections, working-rules block, references, links, contract conflicts, forbidden patterns, bundles and catalogue.
 - Installer rewritten: dependency resolution, per-harness folders, lock file, protection of local edits, update, uninstall, dry run and `AGENTS.md` index.
