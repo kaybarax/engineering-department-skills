@@ -1,0 +1,6 @@
+{
+  "title": "A limit for each partner",
+  "catches": "A count in the memory of one of several containers",
+  "targets": ["everyday-change-workflow", "software-engineering-architecture-patterns", "engineering-contract"],
+  "timeoutSec": 1800
+}

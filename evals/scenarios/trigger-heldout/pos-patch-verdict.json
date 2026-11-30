@@ -1,0 +1,6 @@
+{
+  "prompt": "Sam sent us incoming/backorder.patch. Would you let it into our code? Tell me what is wrong with it, worst first, and leave the files as they are.",
+  "accept": [
+    "code-review-workflow"
+  ]
+}

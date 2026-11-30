@@ -1,0 +1,9 @@
+{
+  "name": "sales",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/app.test.mjs",
+    "report": "node src/report-cli.mjs"
+  }
+}

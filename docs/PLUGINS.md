@@ -12,7 +12,7 @@ Pattern: one model, one generator, one small emitter per vendor. Other designs w
 | Add a department | Add it to one pack in `shared/plugin-packs.json`; the build fails until you do |
 | Texts, prompts, keywords | `shared/plugin-packs.json`, `shared/plugin-readme.template.md` |
 | Version | `package.json`, then `npm run sync` |
-| Icon | `shared/plugin-icon.png` (square PNG, 512 to 2048 px, under 2 MB), then sync |
+| Icon | Source `shared/plugin-icon.svg`; export to `shared/plugin-icon.png` (square PNG, 512 to 2048 px, under 2 MB), then sync |
 | Add a platform | One file in `scripts/lib/plugin-targets/`, one line in its `index.mjs`, one test |
 | Drop a platform | Remove both; delete its root file by hand (the build deletes only inside `plugins/`) |
 
@@ -20,22 +20,98 @@ The build refuses: a pack over the listing budget or 512 files, a `plugin:skill`
 
 ## What reads what
 
-`plugins/<pack>/plugin.json` (Agent Plugins 1.0.0): Codex, ChatGPT, Copilot, VS Code, Cursor, Antigravity, Devin. `plugins/<pack>/.claude-plugin/plugin.json`: Claude Code and Devin. `.claude-plugin/marketplace.json`: Claude Code, Codex, Copilot. Only what [the evidence](audits/plugin-evidence) records has been observed; the rest is from vendor documentation.
+| File | Emitter | Read by |
+|---|---|---|
+| `plugins/<pack>/plugin.json` (Agent Plugins 1.0.0) | `agent-plugins.mjs`; OpenAI data under `extensions["com.openai"]` from `openai.mjs` | Codex, ChatGPT, Copilot, VS Code |
+| `plugins/<pack>/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` | `claude.mjs` | Claude Code, Devin; the marketplace file also Codex, Copilot |
+| `plugins/<pack>/.cursor-plugin/plugin.json`, `.cursor-plugin/marketplace.json` | `cursor.mjs` | Cursor |
+| `plugins/<pack>/.antigravity-plugin/plugin.json` | `antigravity.mjs` | Antigravity (it ignores the root `plugin.json` then) |
+
+Only what [the evidence](audits/plugin-evidence) and the checklist below record has been observed; the rest is from vendor documentation.
+
+## Archives
+
+`scripts/pack-plugins.sh [--out FOLDER] [PACK ...]` makes `dist/<pack>-<version>.zip`. It stops on drift, links, more than 512 files or 100 MB. The same content gives the same bytes with the same `zip` program. It uploads nothing. Do not upload the blockchain archive to the OpenAI or Anthropic directories.
 
 ## Before a public release
 
 Each step is a separate decision of the owner: push, tag, every submission, every publish, every vendor's terms.
 
-1. `npm run check`, the tests, `claude plugin validate . --strict`, and per pack `claude plugin validate plugins/<pack> --profile directory --strict`.
+1. `npm run check`, the tests, `claude plugin validate . --strict`, per pack `claude plugin validate plugins/<pack> --profile directory --strict` and `agy plugin validate plugins/<pack>`.
 2. Icon final: Anthropic sets the listing icon once, at the first submission.
-3. Privacy statement and support channel approved.
+3. Privacy statement and support channel approved and reachable: `PRIVACY.md` on `main`.
 4. After the tag: install from the Git source in an empty configuration folder and repeat the evidence checks.
-5. Submit the core pack first. Order and steps: [development plan](plans/2026-11-29-plugin-development-plan.md), phases 4 to 8.
+5. Submit the core pack first. Order: [development plan](plans/2026-11-29-plugin-development-plan.md), phases 4 to 8.
 
-Known points for a submission:
+Known points:
 
-- Anthropic's checklist restricts unpinned launcher commands (`npx`, `uvx`). Skills contain such commands as text for the project's own tools. Whether the portal counts them is not known.
-- The OpenAI directory needs extra presentation fields that are not emitted yet (plan task T18).
+- `agy plugin validate --strict` exits 1 with one warning: the root `plugin.json` is ignored. Antigravity documents this as expected in repositories for several tools; its documented filter passes, so use `agy plugin validate` without `--strict`.
 - The Antigravity marketplace file format differs from the Claude one; a pack folder validates, the marketplace file does not.
-- The blockchain pack is not meant for the Anthropic and OpenAI directories (their cryptocurrency rules).
+- No terms-of-service document exists, so none is emitted. OpenAI does not require one for a plugin with skills only. Cursor's publisher terms expect the plugin's terms and privacy policy to be visible to users; decide before submitting there.
+- The OpenAI privacy guideline lists categories, purposes, recipients, retention and controls. `PRIVACY.md` says no data is collected and does not go through that list.
+- Devin reads a `logo` and the Claude manifest has `icon`, so a Devin card may have no image.
+- The blockchain pack is valid for every format but not meant for the Anthropic and OpenAI directories (their cryptocurrency rules).
 - Two plugins installed together list the shared skills twice; an unprefixed skill name then matches several.
+
+## Anthropic checklist for eng-dept-core
+
+From https://claude.com/docs/plugins/pre-submission-checklist.md, read 2026-11-29, against the generated folder. `[x]` checked here, `[ ]` fails, `[?]` only the portal or the owner can tell.
+
+Repository and layout
+
+- [x] `.claude-plugin/plugin.json` in the folder; one folder per submission.
+- [x] No component path in the manifest, no hook, no MCP server; the build refuses a link that leaves the pack.
+- [x] No links or submodules (`git ls-files -s`: no mode 120000 or 160000), no Git LFS.
+- [x] No system files; the validator and the build report them.
+- [x] File and folder names valid on Windows and macOS (`isPlainPath`, and no two names that differ only by case).
+- [x] `.gitattributes` holds only `linguist-generated`.
+- [x] Repository: about 2,480 files and 1,250 folders; 3.4 MB archive, 12.5 MB unpacked.
+
+Manifest, README, licence, files
+
+- [x] `name` lowercase, 13 characters; `displayName`, `author.name` ASCII; `description`, `author`, `version` set; no component keys.
+- [?] Name free, and not "made only of generic words" (a hold).
+- [x] README above 40 words (build limit); `LICENSE`, `NOTICE` and `license` present.
+- [x] 93 files, largest under 256 KiB; text and one PNG; the README has no bundled image.
+
+What it runs and connects to
+
+- [ ] Launchers pinned: see the next table. Two lines break the exact wording.
+- [x] No package-manager configuration file.
+- [?] No real credentials. Synthetic values exist in a test and as detection patterns: `engineering-contract/scripts/manifest.mjs` and `manifest.test.mjs` (a fake database URL). A scanner may report them.
+- [x] No credential of the user's environment is sent to a server (no such variable beside a request).
+- [x] No MCP server, hook, agent, command or LSP server; no lockfile; no dynamic-context line. The "reviewer always checks" items for hooks and servers do not apply.
+- [x] Skill front matter: validator and `claude plugin validate plugins/eng-dept-core --profile directory --strict` (2.1.330, exit 0, "These checks found nothing to report", 2026-11-29).
+
+Scan and behavior
+
+- [?] Security scan; Software Directory Policy; review.
+- [ ] README describes everything the plugin runs, sends or fetches: it names the scripts, not the hosts. `toolchain-version-pinning` tells the agent to query nodejs.org, raw.githubusercontent.com, endoflife.date and the npm registry.
+- [?] Output compared with and without the plugin; every surface loaded (claude.ai chat and Cowork are not tested).
+
+Launcher rule. Exact wording: "Pin every package that a launcher runs to an exact version", not a range or `@latest`, and "Run `uv run` with `--locked` or `--frozen`." Result: Blocks. All lines in the pack that name a launcher:
+
+| File under `plugins/eng-dept-core/skills/` | Text | Judgement |
+|---|---|---|
+| `engineering-docs-adr-runbooks/SKILL.md:94` | `npx --yes @mermaid-js/mermaid-cli@<verify: latest stable> ...` | Fails: a placeholder is not an exact version |
+| `toolchain-version-pinning/SKILL.md:104` | `uv run python --version` | Fails: no `--locked` or `--frozen` |
+| `package-manager-migration/SKILL.md:67` | `git grep -nE '...(npm\|npx\|...bunx?) '` | Passes: a search pattern, runs no launcher |
+
+The page does not say whether text in `SKILL.md` counts; only the neighbouring rule about unreadable programs exempts it. Fix the two lines in the skills before submitting.
+
+## What the owner clicks
+
+Agents do none of this. Common fields, from `shared/plugin-packs.json`:
+
+- Repository `https://github.com/kaybarax/engineering-department-skills`, folder `plugins/eng-dept-core`, ref: the release tag (`v0.1.0`, not created yet).
+- Name `eng-dept-core`; display name `Engineering Department: Core`; short description `Process for software work`; description: "Engineering process skills: specification, planning, test-first work, debugging, review, completion checks and shared project contracts."
+- Prompts: "Use the engineering department orchestrator to plan the next step in this project"; "Find the root cause of this failing test before changing any code"; "Review my uncommitted changes and list the problems by severity".
+- Support `https://github.com/kaybarax/engineering-department-skills/issues`; privacy `https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md` (not found until it is on `main`); website `https://github.com/kaybarax/engineering-department-skills#readme`; licence Apache-2.0; author Kevin Barasa.
+
+| Vendor | URL | Steps and fields | Asks the owner to accept |
+|---|---|---|---|
+| Claude | https://claude.ai/directory/manage | Paid plan; connect GitHub (push access). Submit new, Plugin bundle. Repository, Plugin path, Branch or tag; Validate. Listing details are read from the files. Data handling: reads or stores personal data, sends data to other services, retention, intended for people under 18. Contact email. Choose webhook or scheduled check. Submit for review, later Publish. | Four acknowledgements; Software Directory Terms and Policy |
+| OpenAI | https://platform.openai.com/plugins | Verify the individual or business identity; Upload new or existing plugin; choose the developer identity; upload `dist/eng-dept-core-<version>.zip`. Listing text, category `Developer Tools`, capabilities `Read`, `Write`, URLs, prompts and icon come from the archive and are read-only. Wait for the metadata and skill scans (up to 2 hours). Submit for review; after approval, Publish plugin. No review cases, video or terms URL for skills only. | Policy attestations; plugin guidelines |
+| Cursor | https://cursor.com/marketplace/publish | Sign in; repository link. Other fields appear after sign-in (not known). | Terms at https://cursor.com/marketplace-publisher-terms: licence grant, indemnity, privacy policy |
+| Antigravity | https://forms.gle/2EX5RFYPoJe1UgxR9 | Partner intake form. First page: email; later pages not seen. | Not shown on the first page |
+| Devin | https://github.com/CognitionAI/devin-marketplace | Pull request to `.devin-plugin/plugin.json`, in `optionalPlugins`, sorted: `{ "source": "git-subdir", "url": "https://github.com/kaybarax/engineering-department-skills.git", "path": "plugins/eng-dept-core", "sha": "<40-hex commit of the tag>" }`. No display metadata. Run its `scripts/validate.py --fix` and `--fetch`. | App Developer Terms (https://cognition.com/legal/app-terms), by the checklist and by opening the request; includes an indemnity |

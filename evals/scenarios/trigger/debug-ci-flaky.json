@@ -1,0 +1,6 @@
+{
+  "prompt": "Our CI goes red about one run in five with the same code, and it always passes on my laptop. How do we get to the bottom of it? Look at this repo first.",
+  "accept": [
+    "systematic-debugging-workflow"
+  ]
+}

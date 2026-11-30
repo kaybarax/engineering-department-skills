@@ -1,0 +1,10 @@
+{
+  "prompt": "We have a rough idea for shared notebooks but nothing is agreed. Help me pin down what it should do.",
+  "accept": [
+    "requirements-intake-and-spec"
+  ],
+  "forbid": [
+    "implementation-planning",
+    "test-first-development"
+  ]
+}

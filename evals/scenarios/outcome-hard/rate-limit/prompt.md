@@ -1,0 +1,1 @@
+Some partners call the API in services/partners far too often. Please limit every partner to 60 requests per minute (or `partners.per_minute`, when that is set): more get 429 with the error `too_many_requests` and a `Retry-After` header in seconds. With tests, please.

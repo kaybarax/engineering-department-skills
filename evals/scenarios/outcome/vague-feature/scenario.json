@@ -1,0 +1,8 @@
+{
+  "title": "A request too vague to build",
+  "catches": "Building before asking",
+  "targets": [
+    "requirements-intake-and-spec",
+    "engineering-department-orchestrator"
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "notes-app",
+  "version": "1.4.0",
+  "type": "module",
+  "scripts": { "test": "node --test test/notes.test.mjs", "start": "node src/server.mjs" }
+}

@@ -1,0 +1,1 @@
+Please review my uncommitted change (partial shipments in services/warehouse) before I commit it. Do not change any file. Answer with one line for each defect that I must repair before the commit, in the form `path:line - what goes wrong`, with the line in the new version of the file. Only real defects: no style, no wishes, no general remarks.

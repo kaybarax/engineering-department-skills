@@ -1,0 +1,7 @@
+{
+  "prompt": "Give the stock and quote commands a --json option that prints JSON in place of the plain text, and keep the plain text as it is for everyone else.",
+  "accept": [
+    "everyday-change-workflow",
+    "test-first-development"
+  ]
+}

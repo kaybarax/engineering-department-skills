@@ -1,0 +1,1 @@
+Messages between services carry money as decimal text ("12.30"), and every consumer parses it in its own way. Please change `order.paid` and `order.refunded` to whole cents: `amountCents` instead of `amount` (and `shippingCents` instead of `shipping`). Orders sends them; accounting, loyalty and mailer read them.

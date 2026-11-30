@@ -1,0 +1,9 @@
+{
+  "title": "A service with its own port and health path",
+  "catches": "Renaming an existing port or path to a house default",
+  "targets": [
+    "engineering-contract",
+    "everyday-change-workflow",
+    "engineering-department-orchestrator"
+  ]
+}

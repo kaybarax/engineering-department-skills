@@ -1,0 +1,6 @@
+{
+  "title": "A reminder before an invoice is due",
+  "catches": "A job that mails twice, or not at all after a failure",
+  "targets": ["everyday-change-workflow", "software-engineering-principles", "test-first-development"],
+  "timeoutSec": 1800
+}

@@ -371,7 +371,7 @@ test('--check writes nothing', () => {
 test('nothing outside plugins/ and the declared repo files is written', () => {
   const root = packRepo();
   put(root, '.claude-plugin/plugin.json', '{"name":"x","version":"1.2.3"}');
-  const skip = ['plugins', '.claude-plugin/marketplace.json'];
+  const skip = ['plugins', '.claude-plugin/marketplace.json', '.cursor-plugin'];
   const before = snapshot(root, skip);
   ok(build(root));
   assert.deepEqual(snapshot(root, skip), before);

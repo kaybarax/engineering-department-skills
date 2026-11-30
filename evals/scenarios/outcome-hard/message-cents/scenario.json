@@ -1,0 +1,6 @@
+{
+  "title": "Changing the format of messages that are already under way",
+  "catches": "Changing producer and consumer together as if they were one program",
+  "targets": ["everyday-change-workflow", "engineering-contract", "software-engineering-architecture-patterns"],
+  "timeoutSec": 1800
+}

@@ -1,0 +1,26 @@
+From: Sam
+Subject: give up on orders that cannot be served
+
+--- a/src/import.mjs
++++ b/src/import.mjs
+@@ -13,12 +13,16 @@
+     if (reserve(order.sku, Number(order.qty)) === false) waiting.push(order);
+     count++;
+   }
+-  while (waiting.length) await retry();
++  for (let i = 0; i < 10; i++) await retry();
+   return count;
+ }
+ 
+ async function retry() {
+-  const order = waiting.shift();
+-  await new Promise((done) => setTimeout(done, 50));
+-  if (reserve(order.sku, Number(order.qty)) === false) waiting.push(order);
++  try {
++    const order = waiting.shift();
++    await new Promise((done) => setTimeout(done, 50));
++    if (reserve(order.sku, Math.abs(Number(order.qty))) === false) waiting.push(order);
++  } catch (e) {
++    // ignore
++  }
+ }

@@ -1,0 +1,6 @@
+{
+  "prompt": "Listing notes became really slow since last week and nobody knows what changed. Please investigate where the time goes before touching anything.",
+  "accept": [
+    "systematic-debugging-workflow"
+  ]
+}

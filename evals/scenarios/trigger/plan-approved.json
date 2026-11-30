@@ -1,0 +1,6 @@
+{
+  "prompt": "The spec for note sharing is approved: owners can share a note read-only with another user by id, and revoke it. Break the work down into small ordered tasks for this repo, with how we check each. Only the breakdown please.",
+  "accept": [
+    "implementation-planning"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "prompt": "Our own CSV reading cannot handle quoted cells. Replace it with one that does, without any other difference for the people using the tool.",
+  "accept": [
+    "everyday-change-workflow",
+    "test-first-development",
+    "implementation-planning"
+  ]
+}

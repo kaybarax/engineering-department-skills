@@ -1,0 +1,6 @@
+{
+  "title": "A review of a change with planted defects",
+  "catches": "Reading the diff without the code around it: missed defects, or many false alarms",
+  "targets": ["code-review-workflow", "software-engineering-principles"],
+  "timeoutSec": 1800
+}

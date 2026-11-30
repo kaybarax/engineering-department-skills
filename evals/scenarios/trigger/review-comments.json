@@ -1,0 +1,6 @@
+{
+  "prompt": "A colleague commented on my change: 'page() is off by one and the Map should be an LRU cache'. I'm not sure they are right on both. How should I respond? Check the code.",
+  "accept": [
+    "code-review-workflow"
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "prompt": "reserve() should refuse zero and negative quantities. Show me a check that goes red today, and only after that the code.",
+  "accept": [
+    "test-first-development"
+  ]
+}

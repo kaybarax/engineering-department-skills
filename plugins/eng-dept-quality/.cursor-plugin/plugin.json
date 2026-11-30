@@ -1,0 +1,19 @@
+{
+  "name": "eng-dept-quality",
+  "version": "0.1.0",
+  "description": "Skills for automated tests, linting, formatting, workspace layout and continuous integration, with checks that can fail.",
+  "author": {
+    "name": "Kevin Barasa"
+  },
+  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "repository": "https://github.com/kaybarax/engineering-department-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "testing",
+    "ci",
+    "linting",
+    "typescript",
+    "monorepo"
+  ],
+  "logo": "assets/icon.png"
+}

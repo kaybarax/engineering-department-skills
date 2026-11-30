@@ -1,0 +1,6 @@
+{
+  "prompt": "npm test fails on the page test and I don't see why. Find out what is going on. Don't change anything yet.",
+  "accept": [
+    "systematic-debugging-workflow"
+  ]
+}

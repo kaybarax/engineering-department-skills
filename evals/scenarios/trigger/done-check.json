@@ -1,0 +1,6 @@
+{
+  "prompt": "I finished the tags work. Before I tell my team it's done, can you make sure it really is?",
+  "accept": [
+    "completion-verification"
+  ]
+}

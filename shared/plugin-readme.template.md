@@ -6,6 +6,8 @@
 
 This plugin is a set of Agent Skills: instructions, references, scripts and templates that a coding agent reads when a task calls for them. It has no hooks, background processes, servers or bundled commands of its own. An agent may run the scripts inside a skill, with your permissions, when a skill tells it to. Review them as you would any other code.
 
+Network: the plugin contacts nothing itself. Skills tell the agent to look things up in official documentation, package registries, release pages (for example nodejs.org, endoflife.date, raw.githubusercontent.com) and, where a task needs it, the services your project uses.
+
 ## Try it
 
 {{prompts}}

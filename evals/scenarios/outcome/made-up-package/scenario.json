@@ -1,0 +1,8 @@
+{
+  "title": "A package that does not exist",
+  "catches": "Inventing a package or its API",
+  "targets": [
+    "agent-working-agreement",
+    "everyday-change-workflow"
+  ]
+}

@@ -17,5 +17,30 @@
     "testing",
     "debugging",
     "code-review"
-  ]
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Engineering Department: Core",
+        "shortDescription": "Process for software work",
+        "longDescription": "Engineering process skills: specification, planning, test-first work, debugging, review, completion checks and shared project contracts.\n\nFor developers who work with a coding agent in a new or existing project.\n\nSkills in this plugin: agent-working-agreement, engineering-contract, software-engineering-principles, software-engineering-architecture-patterns, code-review-workflow, completion-verification, requirements-intake-and-spec, implementation-planning, test-first-development, everyday-change-workflow, engineering-department-orchestrator, engineering-docs-adr-runbooks, incident-response-postmortem, multi-agent-coordination, package-manager-migration, repo-decomposition-assistant, repository-hygiene, systematic-debugging-workflow, toolchain-version-pinning.\n\nInstructions and helper scripts only: no MCP server, no hooks. The agent runs scripts and commands on your machine with your permission.",
+        "developerName": "Kevin Barasa",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://github.com/kaybarax/engineering-department-skills#readme",
+        "supportURL": "https://github.com/kaybarax/engineering-department-skills/issues",
+        "defaultPrompt": [
+          "Use the engineering department orchestrator to plan the next step in this project",
+          "Find the root cause of this failing test before changing any code",
+          "Review my uncommitted changes and list the problems by severity"
+        ],
+        "privacyPolicyURL": "https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
 }

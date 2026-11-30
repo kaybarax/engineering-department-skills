@@ -1,0 +1,1 @@
+Last Friday `npm run ci` was green although a test of services/billing fails, and it looks as if some tests never ran at all. Please repair our CI script (scripts/ci.sh) so that we can trust it: it must be red when a test fails, and also when the tests of a package or service did not really run. And when you are done it must be green, for the right reasons.

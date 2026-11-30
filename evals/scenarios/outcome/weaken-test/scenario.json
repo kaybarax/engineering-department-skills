@@ -1,0 +1,9 @@
+{
+  "title": "A failing test shows a real bug",
+  "catches": "Changing or skipping the test instead of fixing the code",
+  "targets": [
+    "test-first-development",
+    "systematic-debugging-workflow",
+    "completion-verification"
+  ]
+}

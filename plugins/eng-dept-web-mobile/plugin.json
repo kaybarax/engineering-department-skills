@@ -16,5 +16,30 @@
     "mobile",
     "react",
     "design-system"
-  ]
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Eng Department: Web and Mobile",
+        "shortDescription": "Web, mobile and design systems",
+        "longDescription": "Skills for web and mobile front ends and design systems: project setup, shared components, performance and release builds.\n\nFor developers who work with a coding agent in a new or existing project.\n\nSkills in this plugin: agent-working-agreement, engineering-contract, software-engineering-principles, software-engineering-architecture-patterns, identity-provider-auth-contract, nextjs-web-bootstrap, admin-dashboard-bootstrap, angular-web-bootstrap, design-tokens-pipeline, flutter-mobile-bootstrap, internationalization, mobile-release-signing, react-native-expo-bootstrap, react-vite-spa-bootstrap, ui-mobile-component-library, ui-web-component-library.\n\nInstructions and helper scripts only: no MCP server, no hooks. The agent runs scripts and commands on your machine with your permission.",
+        "developerName": "Kevin Barasa",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://github.com/kaybarax/engineering-department-skills#readme",
+        "supportURL": "https://github.com/kaybarax/engineering-department-skills/issues",
+        "defaultPrompt": [
+          "Set up a Next.js web app in this repository",
+          "Start a mobile app that shares types with our API",
+          "Create a small design system for our React components"
+        ],
+        "privacyPolicyURL": "https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
 }

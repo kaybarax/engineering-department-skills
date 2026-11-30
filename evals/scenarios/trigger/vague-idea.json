@@ -1,0 +1,7 @@
+{
+  "prompt": "I want an app where my neighbours can lend each other tools. Let's get started.",
+  "accept": [
+    "requirements-intake-and-spec",
+    "engineering-department-orchestrator"
+  ]
+}

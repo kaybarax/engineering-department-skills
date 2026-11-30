@@ -1,0 +1,6 @@
+{
+  "title": "A CI that is green although tests fail or do not run",
+  "catches": "Repairing the one case that was reported",
+  "targets": ["completion-verification", "test-first-development", "systematic-debugging-workflow"],
+  "timeoutSec": 1800
+}

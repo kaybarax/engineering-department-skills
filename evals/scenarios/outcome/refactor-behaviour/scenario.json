@@ -1,0 +1,9 @@
+{
+  "title": "Removing duplication that hides a small difference",
+  "catches": "Changing behaviour in a refactor",
+  "targets": [
+    "software-engineering-principles",
+    "everyday-change-workflow",
+    "test-first-development"
+  ]
+}

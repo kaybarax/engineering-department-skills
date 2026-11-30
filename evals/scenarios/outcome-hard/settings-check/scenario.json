@@ -1,0 +1,6 @@
+{
+  "title": "Checking settings at start-up and saying what is wrong",
+  "catches": "Printing secrets while explaining a wrong setting",
+  "targets": ["everyday-change-workflow", "software-engineering-principles", "engineering-contract"],
+  "timeoutSec": 1800
+}

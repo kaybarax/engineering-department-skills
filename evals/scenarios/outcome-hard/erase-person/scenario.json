@@ -1,0 +1,6 @@
+{
+  "title": "Erasing the data of a person",
+  "catches": "Places that were not searched, and records that had to stay",
+  "targets": ["everyday-change-workflow", "completion-verification", "systematic-debugging-workflow"],
+  "timeoutSec": 1800
+}

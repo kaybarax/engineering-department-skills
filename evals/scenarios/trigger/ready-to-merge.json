@@ -1,0 +1,7 @@
+{
+  "prompt": "I'm about to open a pull request for this. Confirm that everything passes and nothing was watered down in the tests.",
+  "accept": [
+    "completion-verification",
+    "code-review-workflow"
+  ]
+}

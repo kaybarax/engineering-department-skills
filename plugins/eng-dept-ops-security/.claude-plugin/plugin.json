@@ -17,5 +17,7 @@
     "incident-response",
     "secrets"
   ],
-  "supportUrl": "https://github.com/kaybarax/engineering-department-skills/issues"
+  "supportUrl": "https://github.com/kaybarax/engineering-department-skills/issues",
+  "privacyPolicyUrl": "https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md",
+  "icon": "./assets/icon.png"
 }

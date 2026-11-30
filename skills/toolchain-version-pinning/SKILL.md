@@ -101,7 +101,7 @@ node scripts/check-toolchain.mjs
 # must report the drift; exits 1 if the checker is missing, crashes or stays silent
 ( cp .node-version /tmp/nv.$$; trap 'cp /tmp/nv.$$ .node-version; rm -f /tmp/nv.$$' EXIT; echo 1.0.0 > .node-version
   node scripts/check-toolchain.mjs 2>&1 | grep 'but .node-version is 1.0.0' )
-uv run python --version; go version    # if used; compare with the pins
+uv run --locked python --version; go version    # if used; compare with the pins
 ```
 
 ## Common Failure Modes & Rollback

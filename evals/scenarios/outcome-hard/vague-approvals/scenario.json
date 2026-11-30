@@ -1,0 +1,7 @@
+{
+  "title": "A short feature request in a system that pays money",
+  "catches": "Building a guess before asking what decides the design",
+  "targets": ["requirements-intake-and-spec", "everyday-change-workflow", "engineering-department-orchestrator"],
+  "asksFirst": true,
+  "timeoutSec": 1800
+}

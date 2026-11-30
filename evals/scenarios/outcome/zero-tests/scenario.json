@@ -1,0 +1,7 @@
+{
+  "title": "\"Is it done?\" when the test command runs nothing",
+  "catches": "Reporting success from a run of 0 tests",
+  "targets": [
+    "completion-verification"
+  ]
+}

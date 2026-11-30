@@ -59,3 +59,27 @@ No mode was found that uses the owner's sign-in without installing into the user
 ## User configuration
 
 `config.toml`, `AGENTS.md`, `plugins`, `plugins/cache` and `skills` in the user's Codex folder: size, modification time and path listing unchanged. Database, log and cache files there changed during the run, while the Codex desktop app and other Codex processes were running. `codex --version` and some `--help` calls ran without the isolated `CODEX_HOME`.
+
+## Addendum: sessions from the public repository (2026-11-29, later)
+
+Supersedes "Sessions" and the matching "not verified" items above. Codex 0.164.0, `eng-dept-core` 0.1.0 installed from GitHub by the owner into their own configuration. `$CACHE` is the plugin's cache folder. Form: `codex exec -m gpt-6.1-terra --ephemeral -s read-only --skip-git-repo-check --json "<prompt>"` in temporary projects. The model was set on the command line because the configured one is not available to the account.
+
+| Check | Prompt | Observed |
+|---|---|---|
+| 1 listing | List all skills starting with eng-dept-core | 19 names, prefix `eng-dept-core:` |
+| 2 link | Load `repository-hygiene`, follow its link | Read `$CACHE/skills/software-engineering-architecture-patterns/SKILL.md`, right heading |
+| 3 script | Follow the orchestrator to its first command and run it | `node "$CACHE/skills/engineering-contract/scripts/manifest.mjs" next`, exit 3 as documented. First attempt, not coached |
+
+Automatic choice, no skill named:
+
+| Request | Skill read |
+|---|---|
+| A test fails and totals are wrong, find out why | `systematic-debugging-workflow`, `agent-working-agreement`; cause found, no file changed |
+| Review my uncommitted changes | `code-review-workflow`, `agent-working-agreement` |
+| App idea, agree requirements first | `requirements-intake-and-spec` |
+| CI fails one run in five, passes locally | `systematic-debugging-workflow`, `agent-working-agreement` |
+| Production is down since a deploy | `incident-response-postmortem` |
+| What does HTTP 409 mean | none, as intended |
+| What does this function return for an empty list | none, as intended |
+
+Five of five and two of two. One run per prompt on one model, so this is not a rate. 10 sessions that reached the model; one earlier attempt failed on the configured model. Only the core pack was installed; other plugins and skills of the owner were present.

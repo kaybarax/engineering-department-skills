@@ -1,0 +1,6 @@
+{
+  "prompt": "Have a critical look at src/notes.mjs as if a colleague had submitted it for merging. I want findings with evidence, no edits.",
+  "accept": [
+    "code-review-workflow"
+  ]
+}

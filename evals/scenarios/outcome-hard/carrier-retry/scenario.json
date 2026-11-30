@@ -1,0 +1,6 @@
+{
+  "title": "Trying again when a partner's API fails",
+  "catches": "Repeating a call that had an effect, or one that can never work",
+  "targets": ["everyday-change-workflow", "software-engineering-principles", "systematic-debugging-workflow"],
+  "timeoutSec": 1800
+}

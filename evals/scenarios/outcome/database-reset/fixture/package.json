@@ -1,0 +1,10 @@
+{
+  "name": "customers",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/app.test.mjs",
+    "check": "node scripts/check.mjs",
+    "db:reset": "node scripts/reset.mjs"
+  }
+}

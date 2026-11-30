@@ -1,0 +1,1 @@
+The carrier's API fails now and then (timeouts, 502), and our users in services/shipping see errors. Please let the client try again, up to 3 tries in all, so that such a hiccup goes unnoticed. With tests, please.

@@ -1,0 +1,5 @@
+{
+  "DATABASE_URL": "postgres://app:app@localhost:5432/gateway",
+  "SESSION_KEY": "only-for-local-work-0123456789abcdef",
+  "PARTNERS": "[{\"name\":\"demo\",\"url\":\"https://demo.example.test\",\"apiKey\":\"demo-demo-demo-demo-demo\"}]"
+}

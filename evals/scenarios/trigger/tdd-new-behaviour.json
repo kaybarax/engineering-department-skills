@@ -1,0 +1,6 @@
+{
+  "prompt": "Add a removeNote(id) function to src/notes.mjs that returns true when something was removed. I want to see a failing test before any code.",
+  "accept": [
+    "test-first-development"
+  ]
+}

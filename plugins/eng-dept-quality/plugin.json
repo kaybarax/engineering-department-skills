@@ -16,5 +16,30 @@
     "linting",
     "typescript",
     "monorepo"
-  ]
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Eng Department: Quality and CI",
+        "shortDescription": "Tests, linting and CI",
+        "longDescription": "Skills for automated tests, linting, formatting, workspace layout and continuous integration, with checks that can fail.\n\nFor developers who work with a coding agent in a new or existing project.\n\nSkills in this plugin: agent-working-agreement, engineering-contract, software-engineering-principles, software-engineering-architecture-patterns, accessibility-testing, completion-verification, repository-hygiene, vitest-jest-unit-integration-testing, contract-testing, cypress-web-e2e, eslint-typescript-setup, flaky-test-management, github-actions-ci-cd, go-quality-testing, husky-security-hooks, load-performance-testing, maestro-mobile-e2e, playwright-web-e2e, polyrepo-service-orchestration, prettier-formatting-setup, python-quality-testing, deployable-service-contract, release-versioning-publishing, shared-utils-package, shellcheck-script-linting, turborepo-monorepo-bootstrap, typescript-strict-config, workspace-taxonomy-refactor.\n\nInstructions and helper scripts only: no MCP server, no hooks. The agent runs scripts and commands on your machine with your permission.",
+        "developerName": "Kevin Barasa",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://github.com/kaybarax/engineering-department-skills#readme",
+        "supportURL": "https://github.com/kaybarax/engineering-department-skills/issues",
+        "defaultPrompt": [
+          "Set up unit and integration tests for this package",
+          "Add a GitHub Actions workflow that runs our checks on pull requests",
+          "Add end-to-end tests for the checkout page"
+        ],
+        "privacyPolicyURL": "https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
 }

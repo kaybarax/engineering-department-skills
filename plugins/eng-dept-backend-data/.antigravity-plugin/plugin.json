@@ -1,0 +1,28 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "eng-dept-backend-data",
+  "displayName": "Eng Department: Backend, Data",
+  "version": "0.1.0",
+  "description": "Skills for APIs, gateways, databases, queues, workers and AI agent services, from setup to safe schema changes.",
+  "suggestedPrompts": [
+    "Add a NestJS API with health checks and tests",
+    "Plan a safe PostgreSQL migration for a large table",
+    "Add a background worker with retries for email sending"
+  ],
+  "author": {
+    "name": "Kevin Barasa",
+    "url": "https://github.com/kaybarax"
+  },
+  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "repository": "https://github.com/kaybarax/engineering-department-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "backend",
+    "api",
+    "database",
+    "queues",
+    "workers",
+    "ai-agents"
+  ],
+  "logo": "assets/icon.png"
+}

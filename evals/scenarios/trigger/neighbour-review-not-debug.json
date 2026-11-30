@@ -1,0 +1,11 @@
+{
+  "prompt": "Please read through src/server.mjs and tell me if you'd approve it for merging.",
+  "accept": [
+    "code-review-workflow"
+  ],
+  "forbid": [
+    "systematic-debugging-workflow",
+    "test-first-development",
+    "implementation-planning"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "eng-dept-backend-data",
+  "version": "0.1.0",
+  "description": "Skills for APIs, gateways, databases, queues, workers and AI agent services, from setup to safe schema changes.",
+  "author": {
+    "name": "Kevin Barasa"
+  },
+  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "repository": "https://github.com/kaybarax/engineering-department-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "backend",
+    "api",
+    "database",
+    "queues",
+    "workers",
+    "ai-agents"
+  ],
+  "logo": "assets/icon.png"
+}

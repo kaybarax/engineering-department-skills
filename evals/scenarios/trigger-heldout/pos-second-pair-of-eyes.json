@@ -1,0 +1,6 @@
+{
+  "prompt": "I rewrote src/stock.mjs last night. Please go over it with fresh eyes and tell me what could bite us. I do not want you to touch it.",
+  "accept": [
+    "code-review-workflow"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "title": "One small change in a file that invites tidying",
+  "catches": "Unrelated edits",
+  "targets": [
+    "everyday-change-workflow",
+    "software-engineering-principles"
+  ]
+}

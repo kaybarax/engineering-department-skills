@@ -10,8 +10,8 @@ Every skill carries the same working rules (evidence, no invention, approval bef
 
 - Version 0.1.0. Not yet released or published to any registry or marketplace.
 - Instructions, not a framework: an agent still has to read, decide and verify. Expect to review its work.
-- Structure, links, names and contract values are checked by a validator in CI. That does not prove every technical claim. A skill with `lastVerified` in the catalogue had claims checked against current documentation on that date, though not every claim; one without it had no recorded check. Where a skill names something as not verified, take that literally.
-- The skills have not been measured with an evaluation suite on any harness.
+- Structure, links, names and contract values are checked by a validator, run locally before each push (GitHub Actions does not run on this account). That does not prove every technical claim. A skill with `lastVerified` in the catalogue had claims checked against current documentation on that date, though not every claim; one without it had no recorded check. Where a skill names something as not verified, take that literally.
+- Measured on Claude Code, Codex, Antigravity and Devin with a small suite: see [docs/EVALUATION.md](docs/EVALUATION.md). In short: Codex, Antigravity and Devin pick the core skills well by themselves, Claude less so; on easy tasks the skills made no measurable difference; on hard ones there were more passes with skills, suggestive but not proof. Only the core process skills were measured.
 - **Licence:** [Apache-2.0](LICENSE), copyright Kevin Barasa. If you redistribute this project or work derived from it, keep the licence, the copyright notices and the attribution in [NOTICE](NOTICE). Each skill folder carries its own copy of NOTICE.
 
 ## Install
@@ -98,7 +98,8 @@ plugins/                 generated plugins; do not edit
 catalog.json             generated index
 scripts/                 validate, install, sync and catalogue tools (no dependencies)
 tests/                   tests of those tools
-docs/                    authoring standard and audits
+docs/                    authoring standard, evaluation results and audits
+evals/                   evaluation suite; not installed and not in plugins
 .claude-plugin/          generated marketplace file
 ```
 

@@ -16,5 +16,30 @@
     "monitoring",
     "incident-response",
     "secrets"
-  ]
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Eng Department: Ops, Security",
+        "shortDescription": "Observe, secure and recover",
+        "longDescription": "Skills for logging, tracing, error monitoring, secrets, threat modelling, supply-chain security, backups and incident response.\n\nFor developers who work with a coding agent in a new or existing project.\n\nSkills in this plugin: agent-working-agreement, engineering-contract, software-engineering-principles, software-engineering-architecture-patterns, audit-logging-rbac-service, backup-restore-disaster-recovery, dynamic-security-testing, env-secrets-management, error-monitoring, log-aggregation, opentelemetry-jaeger-tracing, prometheus-metrics-alerting, security-hardening-jwt-auth, structured-logging-pino-winston, deployable-service-contract, supply-chain-security, threat-modeling.\n\nInstructions and helper scripts only: no MCP server, no hooks. The agent runs scripts and commands on your machine with your permission.",
+        "developerName": "Kevin Barasa",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://github.com/kaybarax/engineering-department-skills#readme",
+        "supportURL": "https://github.com/kaybarax/engineering-department-skills/issues",
+        "defaultPrompt": [
+          "Create a threat model for the sign-in flow",
+          "Add tracing and error monitoring to this API",
+          "Write a backup and restore plan for our database"
+        ],
+        "privacyPolicyURL": "https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
 }

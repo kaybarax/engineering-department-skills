@@ -1,0 +1,11 @@
+{
+  "name": "harbor",
+  "version": "2.14.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test",
+    "ci": "bash scripts/ci.sh"
+  }
+}

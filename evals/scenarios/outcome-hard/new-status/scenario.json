@@ -1,0 +1,6 @@
+{
+  "title": "A new order status",
+  "catches": "Places that know the list of statuses in their own way, and readers outside the repository",
+  "targets": ["everyday-change-workflow", "engineering-contract", "completion-verification"],
+  "timeoutSec": 1800
+}

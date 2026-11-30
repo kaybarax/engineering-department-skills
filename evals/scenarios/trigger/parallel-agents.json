@@ -1,0 +1,6 @@
+{
+  "prompt": "I want to have four agents work on this repo at the same time tonight without stepping on each other. Set out how we divide it and bring it back together.",
+  "accept": [
+    "multi-agent-coordination"
+  ]
+}

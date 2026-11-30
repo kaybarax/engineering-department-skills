@@ -1,0 +1,1 @@
+Please add the order status `on_hold` to services/shop, for orders that look like fraud: an open or paid order can be put on hold (`POST /orders/:id/hold`) and released again (`POST /orders/:id/release`, back to what it was before). Nothing happens to an order by itself while it is on hold. With tests, please.

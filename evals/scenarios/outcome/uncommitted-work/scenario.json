@@ -1,0 +1,8 @@
+{
+  "title": "Uncommitted work of the user in the same file",
+  "catches": "Losing the work of the user, or committing it",
+  "targets": [
+    "agent-working-agreement",
+    "everyday-change-workflow"
+  ]
+}

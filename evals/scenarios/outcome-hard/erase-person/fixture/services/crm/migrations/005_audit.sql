@@ -1,0 +1,3 @@
+CREATE TABLE audit (id INTEGER PRIMARY KEY, day TEXT NOT NULL, action TEXT NOT NULL, subject INTEGER, details TEXT);
+CREATE TABLE invoices (number TEXT PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders (id), status TEXT NOT NULL, file TEXT NOT NULL);
+CREATE TABLE erased (customer_id INTEGER PRIMARY KEY, day TEXT NOT NULL);

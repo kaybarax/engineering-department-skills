@@ -13,3 +13,4 @@
 - The unit-testing skill is renamed to `vitest-jest-unit-integration-testing` and gains a Jest to Vitest migration; its integrity gate reads Cypress specs.
 - Contract: log line, `LOG_LEVEL`, validation failure shape, port 5173. The NestJS skill now returns `details.fields` as `{path, message}` objects.
 - Plugins: seven self-contained plugins generated from the skills into `plugins/`, with one marketplace file. The root plugin that loaded every skill is removed.
+- Evaluation suite and results (`docs/EVALUATION.md`). Plugin icon, privacy statement, and manifests for OpenAI, Cursor and Antigravity. A missing skill no longer makes an agent wait.

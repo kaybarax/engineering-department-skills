@@ -1,0 +1,7 @@
+{
+  "prompt": "We're moving this existing service from Node 20 to Node 24. Work out which steps this change needs here, then stop and tell me.",
+  "accept": [
+    "everyday-change-workflow",
+    "implementation-planning"
+  ]
+}

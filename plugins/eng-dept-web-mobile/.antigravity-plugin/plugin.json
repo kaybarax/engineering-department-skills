@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "eng-dept-web-mobile",
+  "displayName": "Eng Department: Web and Mobile",
+  "version": "0.1.0",
+  "description": "Skills for web and mobile front ends and design systems: project setup, shared components, performance and release builds.",
+  "suggestedPrompts": [
+    "Set up a Next.js web app in this repository",
+    "Start a mobile app that shares types with our API",
+    "Create a small design system for our React components"
+  ],
+  "author": {
+    "name": "Kevin Barasa",
+    "url": "https://github.com/kaybarax"
+  },
+  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "repository": "https://github.com/kaybarax/engineering-department-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "frontend",
+    "web",
+    "mobile",
+    "react",
+    "design-system"
+  ],
+  "logo": "assets/icon.png"
+}

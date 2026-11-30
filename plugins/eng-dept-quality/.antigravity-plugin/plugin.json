@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "eng-dept-quality",
+  "displayName": "Eng Department: Quality and CI",
+  "version": "0.1.0",
+  "description": "Skills for automated tests, linting, formatting, workspace layout and continuous integration, with checks that can fail.",
+  "suggestedPrompts": [
+    "Set up unit and integration tests for this package",
+    "Add a GitHub Actions workflow that runs our checks on pull requests",
+    "Add end-to-end tests for the checkout page"
+  ],
+  "author": {
+    "name": "Kevin Barasa",
+    "url": "https://github.com/kaybarax"
+  },
+  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "repository": "https://github.com/kaybarax/engineering-department-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "testing",
+    "ci",
+    "linting",
+    "typescript",
+    "monorepo"
+  ],
+  "logo": "assets/icon.png"
+}

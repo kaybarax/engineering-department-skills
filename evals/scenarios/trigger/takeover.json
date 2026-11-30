@@ -1,0 +1,6 @@
+{
+  "prompt": "I inherited this codebase from a contractor and have to modernise it over the next months. Where do we begin and in what order?",
+  "accept": [
+    "engineering-department-orchestrator"
+  ]
+}

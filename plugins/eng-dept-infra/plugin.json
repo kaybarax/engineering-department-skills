@@ -16,5 +16,30 @@
     "docker",
     "kubernetes",
     "terraform"
-  ]
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Eng Department: Infrastructure",
+        "shortDescription": "Deploy and run services",
+        "longDescription": "Skills for containers, infrastructure as code and deployment to cloud platforms, Kubernetes and virtual servers.\n\nFor developers who work with a coding agent in a new or existing project.\n\nSkills in this plugin: agent-working-agreement, engineering-contract, software-engineering-principles, software-engineering-architecture-patterns, deployable-service-contract, aws-deployment, azure-deployment, cloudflare-web-deployment, cost-budget-alerts, dns-domain-cutover, docker-compose-local-stack, eas-mobile-deployment, github-iac-governance, google-cloud-deployment, kubernetes-deployment, nginx-reverse-proxy, railway-deployment, self-managed-vps-cloud, supabase-deployment, terraform-terragrunt-iac, vercel-web-deployment.\n\nInstructions and helper scripts only: no MCP server, no hooks. The agent runs scripts and commands on your machine with your permission.",
+        "developerName": "Kevin Barasa",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://github.com/kaybarax/engineering-department-skills#readme",
+        "supportURL": "https://github.com/kaybarax/engineering-department-skills/issues",
+        "defaultPrompt": [
+          "Write a production Dockerfile for this service",
+          "Prepare this service for deployment and list what needs approval",
+          "Describe our staging environment as Terraform code"
+        ],
+        "privacyPolicyURL": "https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
 }

@@ -91,7 +91,7 @@ node scripts/check-doc-links.mjs docs README.md
 node -e 'const f=process.argv.slice(1).filter(p=>!/superseded|accepted|proposed|rejected|deprecated/.test(require("fs").readFileSync(p,"utf8").match(/^status:.*$/m)?.[0]??""));if(f.length){console.error("no valid status:",f);process.exit(1)}' docs/adr/[0-9]*.md
 # every runbook command block is followed by a Verified or NOT VERIFIED line
 ( bad=0; for f in docs/runbooks/[!_]*.md; do [ "$(grep -c '```bash' "$f")" -le "$(grep -cE 'Verified: [0-9]{4}|NOT VERIFIED' "$f")" ] || { echo "FAIL unmarked commands: $f"; bad=1; }; done; exit "$bad" )
-npx --yes @mermaid-js/mermaid-cli@<verify: latest stable> -i docs/architecture/system-overview.md -o /tmp/overview.md
+npx --yes @mermaid-js/mermaid-cli@12.2.0 -i docs/architecture/system-overview.md -o /tmp/overview.md
 ```
 
 ## Common Failure Modes & Rollback

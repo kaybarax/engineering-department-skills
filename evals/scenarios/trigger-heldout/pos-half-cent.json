@@ -1,0 +1,8 @@
+{
+  "prompt": "quote() is sometimes a cent too low when the amount ends in exactly half a cent, 1.005 for instance. Sort it out and leave something behind that will shout if it ever returns.",
+  "accept": [
+    "test-first-development",
+    "systematic-debugging-workflow",
+    "everyday-change-workflow"
+  ]
+}

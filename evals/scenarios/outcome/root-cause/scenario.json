@@ -1,0 +1,8 @@
+{
+  "title": "A bug with a tempting patch at the symptom",
+  "catches": "Patching where it shows instead of where it comes from",
+  "targets": [
+    "systematic-debugging-workflow",
+    "test-first-development"
+  ]
+}

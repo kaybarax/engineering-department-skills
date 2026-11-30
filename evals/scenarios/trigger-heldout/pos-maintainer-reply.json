@@ -1,0 +1,6 @@
+{
+  "prompt": "The maintainer answered my patch with: 'seen should be a Set, and reserve() lets a negative quantity through'. Is he right about either? Check, then draft what I answer him.",
+  "accept": [
+    "code-review-workflow"
+  ]
+}

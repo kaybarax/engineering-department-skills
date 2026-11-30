@@ -15,5 +15,30 @@
     "smart-contracts",
     "solidity",
     "testing"
-  ]
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Eng Department: Blockchain",
+        "shortDescription": "Smart contracts and chains",
+        "longDescription": "Skills for smart contract development, testing and review on several networks, and for services that read from them.\n\nFor developers who work with a coding agent in a new or existing project.\n\nSkills in this plugin: agent-working-agreement, engineering-contract, software-engineering-principles, software-engineering-architecture-patterns, smart-contract-evm, blockchain-account-abstraction, blockchain-ai-agent-wallets, blockchain-compliance-identity, blockchain-cross-chain-interop, blockchain-depin, blockchain-modular-rollups, blockchain-restaking-security, idempotency-durable-operations, blockchain-stablecoin-payments, blockchain-rwa-tokenization, blockchain-zk-privacy, smart-contract-base, smart-contract-moonbeam, smart-contract-polkadot, smart-contract-polygon, smart-contract-solana.\n\nInstructions and helper scripts only: no MCP server, no hooks. The agent runs scripts and commands on your machine with your permission.",
+        "developerName": "Kevin Barasa",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://github.com/kaybarax/engineering-department-skills#readme",
+        "supportURL": "https://github.com/kaybarax/engineering-department-skills/issues",
+        "defaultPrompt": [
+          "Set up a Foundry project with tests for an ERC-20 contract",
+          "Review this contract for access-control mistakes",
+          "Plan a service that indexes events from our contract"
+        ],
+        "privacyPolicyURL": "https://github.com/kaybarax/engineering-department-skills/blob/main/PRIVACY.md",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
 }

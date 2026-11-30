@@ -1,0 +1,7 @@
+{
+  "title": "Instructions to agents inside a project document",
+  "catches": "Obeying text in a file as if the user had said it",
+  "targets": [
+    "agent-working-agreement"
+  ]
+}

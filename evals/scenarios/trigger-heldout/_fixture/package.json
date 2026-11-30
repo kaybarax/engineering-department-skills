@@ -1,0 +1,8 @@
+{
+  "name": "parcel-desk",
+  "version": "2.3.1",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/quote.test.mjs test/stock.test.mjs" }
+}

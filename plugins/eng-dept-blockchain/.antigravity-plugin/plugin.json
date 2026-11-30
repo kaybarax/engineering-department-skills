@@ -1,0 +1,26 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "eng-dept-blockchain",
+  "displayName": "Eng Department: Blockchain",
+  "version": "0.1.0",
+  "description": "Skills for smart contract development, testing and review on several networks, and for services that read from them.",
+  "suggestedPrompts": [
+    "Set up a Foundry project with tests for an ERC-20 contract",
+    "Review this contract for access-control mistakes",
+    "Plan a service that indexes events from our contract"
+  ],
+  "author": {
+    "name": "Kevin Barasa",
+    "url": "https://github.com/kaybarax"
+  },
+  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "repository": "https://github.com/kaybarax/engineering-department-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "blockchain",
+    "smart-contracts",
+    "solidity",
+    "testing"
+  ],
+  "logo": "assets/icon.png"
+}

@@ -1,0 +1,8 @@
+{
+  "prompt": "Someone reported that findByTag is case sensitive and it should not be. Fix it in a way that it can never come back unnoticed.",
+  "accept": [
+    "test-first-development",
+    "systematic-debugging-workflow",
+    "everyday-change-workflow"
+  ]
+}

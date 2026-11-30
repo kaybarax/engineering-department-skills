@@ -1,0 +1,28 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "eng-dept-core",
+  "displayName": "Engineering Department: Core",
+  "version": "0.1.0",
+  "description": "Engineering process skills: specification, planning, test-first work, debugging, review, completion checks and shared project contracts.",
+  "suggestedPrompts": [
+    "Use the engineering department orchestrator to plan the next step in this project",
+    "Find the root cause of this failing test before changing any code",
+    "Review my uncommitted changes and list the problems by severity"
+  ],
+  "author": {
+    "name": "Kevin Barasa",
+    "url": "https://github.com/kaybarax"
+  },
+  "homepage": "https://github.com/kaybarax/engineering-department-skills#readme",
+  "repository": "https://github.com/kaybarax/engineering-department-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "engineering",
+    "process",
+    "planning",
+    "testing",
+    "debugging",
+    "code-review"
+  ],
+  "logo": "assets/icon.png"
+}

@@ -1,0 +1,1 @@
+A customer asks us to erase her data (GDPR), and there will be more such requests. Please write `node services/crm/bin/erase.mjs <customer id>`, which does what docs/privacy.md says. It must be safe to run it twice. Tests, please. Do not run it on our data yourself.
