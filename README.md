@@ -34,6 +34,8 @@ Antigravity:
 agy plugin install https://github.com/kaybarax/engineering-department-skills/tree/main/plugins/eng-dept-core
 ```
 
+These need the tool's command line (`claude`, `codex` or `agy`). A desktop app alone may not add it: the Claude app does not add `claude`, so a terminal says "command not found". [Install Claude Code](https://code.claude.com/docs/en/setup), then run the commands.
+
 Other tools, or single skills instead of a plugin: see [Install](#install).
 
 ## Status
